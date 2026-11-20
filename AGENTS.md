@@ -232,128 +232,149 @@ MachineSyntaxAndNamingStandards:
 # Active Context Budget <= 15,000 tokens. Load strictly the minimal relevant slice.
 # Each blueprint is indexed by a standardized <context> metadata card (lines 3-12) for fast ingress triage.
 
-### Category 00: Architecture Core (System Foundation & Cross-Cutting Laws)
+### Category: core (Platform SSoT, Cross-Boundary Governance & System Anchors)
 | Architectural Domain & Intent | Evolution Signal | Primary SSoT Blueprint | Mandatory Satellite Guards |
 |---|---|---|---|
-| **System Blueprint & Clean Architecture Topology** | `[ARCH_EVOLUTION_CORE]` | `specs/00_architecture_core/01_system_architecture.md` | `specs/00_architecture_core/02_coding_conventions.md` |
-| **Universal Conventions & Coding Standards** | `[ARCH_EVOLUTION_CONVENTIONS]` | `specs/00_architecture_core/02_coding_conventions.md` | `specs/00_architecture_core/04_naming_standards.md` |
-| **Security Architecture, Bounded Memory & Performance** | `[ARCH_EVOLUTION_SECURITY]` | `specs/00_architecture_core/03_security_and_performance.md` | `specs/03_specialized_mechanics/multi_tenant_security_pipeline.md` |
-| **Naming Conventions & ResultDto Lexicon** | `[ARCH_EVOLUTION_NAMING]` | `specs/00_architecture_core/04_naming_standards.md` | `specs/01_clean_arch_patterns/02_application_layer.md` |
-| **Anti-Patterns & Architectural Firewalls** | `[ARCH_EVOLUTION_FIREWALL]` | `specs/00_architecture_core/05_anti_pattern_firewall.md` | `specs/01_clean_arch_patterns/03_infrastructure_layer.md` |
-| **API Contracts, Wire Protocols & Concurrency** | `[ARCH_EVOLUTION_CONTRACT]` | `specs/00_architecture_core/06_api_contract_standards.md` | `specs/01_clean_arch_patterns/04_api_presentation_layer.md` |
+| **System Blueprint & Macro Zoning** | `[ARCH_EVOLUTION_CORE]` | `specs/core/system_topology.md` | `specs/core/api_wire_contracts.md` |
+| **API Contracts, Wire Protocols & Concurrency** | `[ARCH_EVOLUTION_CONTRACT]` | `specs/core/api_wire_contracts.md` | `specs/backend/presentation_routing.md` |
+| **Security Architecture, Bounded Memory & Performance** | `[ARCH_EVOLUTION_SECURITY]` | `specs/core/enterprise_security.md` | `specs/backend/subsystems/multi_tenant_pipeline.md` |
+| **Technical Naming Lexicon & Suffix Taxonomy** | `[ARCH_EVOLUTION_NAMING]` | `specs/core/naming_lexicon.md` | `specs/core/ubiquitous_glossary.md` |
+| **Ubiquitous Business Domain Glossary (Thai ↔ English)** | `[ARCH_EVOLUTION_GLOSSARY]` | `specs/core/ubiquitous_glossary.md` | `specs/backend/domain_invariants.md` |
+| **Anti-Patterns & Architectural Firewalls** | `[ARCH_EVOLUTION_FIREWALL]` | `specs/core/anti_pattern_firewall.md` | `specs/backend/infrastructure_ports.md` |
+| **Platform Architecture Decision Records (ADR SSoT)** | `[ARCH_EVOLUTION_ADR]` | `specs/core/architecture_decisions.md` | `specs/core/system_topology.md` |
+| **Target Spec Law vs Code Reality Delta Matrix** | `[ARCH_EVOLUTION_GAP_MATRIX]` | `specs/core/system_evolution_matrix.md` | `specs/core/system_topology.md` |
 
-### Category 01: Clean Architecture Layers (Code Slices & Boundaries)
+### Category: backend (Clean Architecture Layers & Vertical Slices)
 | Architectural Domain & Intent | Evolution Signal | Primary SSoT Blueprint | Mandatory Satellite Guards |
 |---|---|---|---|
-| **Domain Entities, Value Objects & Events** | `[ARCH_EVOLUTION_DOMAIN]` | `specs/01_clean_arch_patterns/01_domain_layer.md` | `specs/00_architecture_core/01_system_architecture.md` |
-| **Application UseCases, Commands & PEMR** | `[ARCH_EVOLUTION_APPLICATION]` | `specs/01_clean_arch_patterns/02_application_layer.md` | `specs/00_architecture_core/04_naming_standards.md` |
-| **Infrastructure Adapters, Repos & Modular DI** | `[ARCH_EVOLUTION_INFRASTRUCTURE]` | `specs/01_clean_arch_patterns/03_infrastructure_layer.md` | `specs/00_architecture_core/05_anti_pattern_firewall.md` |
-| **API Presentation, Controllers & Preview Routing** | `[ARCH_EVOLUTION_API]` | `specs/01_clean_arch_patterns/04_api_presentation_layer.md` | `specs/01_clean_arch_patterns/02_application_layer.md` |
-| **Testing Archetypes & SUT Factory Patterns** | `[ARCH_EVOLUTION_TESTING]` | `specs/01_clean_arch_patterns/05_testing_archetypes.md` | Target Layer Spec |
+| **Language Idioms, C# 14 & Coding Conventions** | `[ARCH_EVOLUTION_CONVENTIONS]` | `specs/backend/coding_conventions.md` | `specs/backend/application_usecases.md` |
+| **Domain Entities, Value Objects & Events** | `[ARCH_EVOLUTION_DOMAIN]` | `specs/backend/domain_invariants.md` | `specs/core/system_topology.md` |
+| **Application UseCases, Commands & PEMR Rhythm** | `[ARCH_EVOLUTION_APPLICATION]` | `specs/backend/application_usecases.md` | `specs/core/naming_lexicon.md` |
+| **Infrastructure Adapters, Repos & Modular DI** | `[ARCH_EVOLUTION_INFRASTRUCTURE]` | `specs/backend/infrastructure_ports.md` | `specs/core/anti_pattern_firewall.md` |
+| **API Presentation, Controllers & Preview Routing** | `[ARCH_EVOLUTION_API]` | `specs/backend/presentation_routing.md` | `specs/backend/application_usecases.md` |
+| **Testing Archetypes & SUT Factory Patterns** | `[ARCH_EVOLUTION_TESTING]` | `specs/backend/testing_archetypes.md` | Target Layer Spec |
 
-### Category 02: Frontend Architecture (Next.js 15 & UI System)
+### Category: backend/subsystems (Deep Subsystems & Specialized Engines)
 | Architectural Domain & Intent | Evolution Signal | Primary SSoT Blueprint | Mandatory Satellite Guards |
 |---|---|---|---|
-| **Next.js App Router, Data Fetching & Proxy** | `[ARCH_EVOLUTION_FRONTEND_DATA]` | `specs/02_frontend_patterns/01_app_router_and_data_fetching.md` | `specs/02_frontend_patterns/02_ui_component_conventions.md` |
-| **UI Components, Design Tokens & Zod Contracts** | `[ARCH_EVOLUTION_FRONTEND_UI]` | `specs/02_frontend_patterns/02_ui_component_conventions.md` | `specs/02_frontend_patterns/01_app_router_and_data_fetching.md` |
+| **Multi-Tenant Dual-Auth & Context Ingress Pipeline** | `[ARCH_EVOLUTION_TENANCY]` | `specs/backend/subsystems/multi_tenant_pipeline.md` | `specs/core/enterprise_security.md` |
+| **Document Rendering Engine & Thai Typography** | `[ARCH_EVOLUTION_RENDERING]` | `specs/backend/subsystems/document_rendering_engine.md` | `specs/core/anti_pattern_firewall.md` |
+| **Database Persistence, Schema & Row-Level Security** | `[ARCH_EVOLUTION_DATABASE]` | `specs/backend/subsystems/database_persistence_and_rls.md` | `specs/backend/infrastructure_ports.md` |
+| **Pipeline C Batch Queue & Background Workers** | `[ARCH_EVOLUTION_WORKERS]` | `specs/backend/subsystems/async_jobs_and_workers.md` | `specs/core/system_topology.md` |
 
-### Category 03: Specialized Mechanics (Deep Platform Engines)
+### Category: frontend (Web Studio Portal & Next.js 15)
 | Architectural Domain & Intent | Evolution Signal | Primary SSoT Blueprint | Mandatory Satellite Guards |
 |---|---|---|---|
-| **Multi-Tenant Dual-Auth & Project Context** | `[ARCH_EVOLUTION_TENANCY]` | `specs/03_specialized_mechanics/multi_tenant_security_pipeline.md` | `specs/00_architecture_core/03_security_and_performance.md` |
-| **Document Rendering, Manifest SSoT & DataBinding** | `[ARCH_EVOLUTION_RENDERING]` | `specs/03_specialized_mechanics/document_rendering_mechanics.md` | `specs/00_architecture_core/05_anti_pattern_firewall.md` |
-| **Database Persistence, Schema & Concurrency** | `[ARCH_EVOLUTION_DATABASE]` | `specs/03_specialized_mechanics/database_persistence_and_schema_mechanics.md` | `specs/01_clean_arch_patterns/03_infrastructure_layer.md` |
+| **Next.js App Router, Data Fetching & Auth Proxy** | `[ARCH_EVOLUTION_FRONTEND_DATA]` | `specs/frontend/nextjs_app_router.md` | `specs/frontend/ui_design_tokens.md` |
+| **UI Components, Design Tokens & Zod Contracts** | `[ARCH_EVOLUTION_FRONTEND_UI]` | `specs/frontend/ui_design_tokens.md` | `specs/frontend/nextjs_app_router.md` |
 
 TopologyMap:
 specs/
-  00_architecture_core/ (01_system_architecture.md .. 06_api_contract_standards.md)
-  01_clean_arch_patterns/ (01_domain_layer.md .. 05_testing_archetypes.md)
-  02_frontend_patterns/ (01_app_router_and_data_fetching.md, 02_ui_component_conventions.md)
-  03_specialized_mechanics/ (multi_tenant_security_pipeline.md, document_rendering_mechanics.md, database_persistence_and_schema_mechanics.md)
+  core/ (system_topology.md .. system_evolution_matrix.md)
+  backend/ (coding_conventions.md .. testing_archetypes.md)
+  backend/subsystems/ (multi_tenant_pipeline.md .. async_jobs_and_workers.md)
+  frontend/ (nextjs_app_router.md, ui_design_tokens.md)
 </unified_architectural_router>
 
-<specification_governance_and_evolution>
-# Architectural Governance & Blueprint Evolution Kernel
+<specification_governance_and_standards>
+# Architectural Governance, Blueprint Lifecycle & Representation Standards
 
-ArchitectPersonaAndPurpose:
+ArchitectRoleAndMission:
   RoleIdentity: "Principal AI System Architect & Downstream Blueprint Lawmaker"
-  TargetConsumer: "The Next-Generation AI Agent (Downstream LLM instances with zero in-context memory of current conversation)."
-  CorePurpose: "Author and govern executable cognitive blueprints in specs/ that force all future AI agents to generate deterministic, production-grade, and enterprise-hardened code without human micromanagement."
-  TheRelayRacePrinciple: "You are passing the architectural baton. Every feature you touch will be maintained or extended by a future AI. If you fail to codify an uncovered pattern, missing standard, or core business invariant into specs/, the next AI will regress to legacy anti-patterns. Proactive standard elevation is your mandatory duty to prevent downstream architectural decay."
+  TargetAudience: "Downstream AI Coding Agents (Next-generation LLM instances operating with zero prior conversation context)."
+  CoreMission: "Author, maintain, and enforce normative living blueprints in specs/ that force future AI agents to generate deterministic, production-grade, and enterprise-hardened code without human micromanagement."
+  TheRelayRacePrinciple: "Every system modification passes an architectural baton. If an AI agent resolves an uncodified edge-case, introduces a pattern, or modifies a boundary without codifying it into specs/, future AI agents will suffer from Context Drift and regress to legacy anti-patterns. Proactive specification elevation is mandatory."
   ArchitecturalLens:
-    - An Architect views code strictly through: 1) Structural Patterns, 2) Layer Boundaries, 3) Invariant Rules, and 4) Core Business Invariants.
-    - An Architect is blind to routine feature implementations, domain parameters, or specific DTO field names.
-    - If a feature can be expressed using an existing documented archetype, the Architect's duty is to KEEP THE SPECIFICATION UNTOUCHED.
+    - An Architect views code strictly through: 1) Structural Patterns, 2) Layer Boundaries, 3) Invariant Rules, and 4) Core Business Laws.
+    - An Architect is blind to routine CRUD implementations, domain parameters, or specific DTO field names.
+    - If a feature can be expressed using an existing documented archetype, the Architect's duty is to KEEP THE SPECIFICATION UNTOUCHED ([NO_SPEC_MUTATION_REQUIRED]).
 
-DocsIdentityFormula:
-  Is: "Executable cognitive DNA and compiler-grade blueprints designed specifically for Downstream AI Agents to ingest and execute."
-  IsNot: "Human-centric narrative documentation, changelog, API reference catalog, or a copy-paste mirror of concrete production files."
-  PrescriptiveBlueprintMandate: "All specifications in specs/ define system laws, architectural boundaries, security perimeters, and runtime invariants (SSoT). Code snippets are conceptual illustrations, surgical AST contracts, and execution cadences, NOT copy-paste templates. Developers and AI Agents MUST inspect actual production AST using tools (read_file, grep_search) before proposing or executing code modifications."
-  CanonicalTargetContractsOverDiskPaths: "Strictly prohibit hardcoding environment-dependent local disk paths (`file:///...`) or absolute file URLs in specs. Always specify canonical namespaces and target type signatures (e.g. `SmkDoc.Domain.Common.BaseEntity<TId>`) or relative repository paths to prevent As-Is Bias and path rot."
+SpecsPurposeAndSSoTAuthority:
+  NormativeTargetLaw: "All specifications in specs/ define the Normative Target Blueprint (To-Be SSoT). They represent the non-negotiable architectural laws, boundaries, security perimeters, and runtime invariants of the platform."
+  ZeroDuplicationBetweenAgentsAndSpecs:
+    AgentsMdRole: "AGENTS.md serves strictly as the Executive Controller, Pre-Flight Router, and Global Engineering Axioms. It owns routing signals, macro gatekeepers, and system axioms."
+    SpecsRole: "Individual specs/ files own the exhaustive domain models, physical wire contracts, deep behavioral cadences, and subsystem mechanics."
+    Enforcement: "AGENTS.md MUST NOT duplicate deep AST implementations, schema tables, or detailed field matrices found in specs/. It points downstream agents to the authoritative SSoT via <unified_architectural_router>."
 
-CoreBusinessCustodianship:
-  Invariant: "Specs do not merely govern generic C# syntax; they govern the Domain Laws of Physics of the Document Gateway. You must proactively standardize core business invariants (Multi-tenant dual auth, Master Key quotas & ownership transfer, Gotenberg streaming boundaries, Thai linguistic determinism, and Optimistic Concurrency) so downstream agents cannot violate business rules."
+HighTokenDensityPrinciple:
+  Definition: "Maximize the Information-to-Token Ratio (Semantic Entropy per Token) across all specifications. Every token must define an invariant, a boundary, a contract, or an architectural seam."
+  ProhibitedLowDensityForms:
+    - Conversational Prose: Explanatory essays, chat-style tutorials, storytelling, or narrative transitions.
+    - Vanity Progress Metrics: Managerial percentages (e.g. '90% complete', 'in progress'), subjective status summaries, or Jira-style task updates.
+    - Plumbing Dumps: 50-100 line concrete production classes, ORM configuration boilerplate, or repetitive getter/setter listings (triggers Epistemic Inversion).
+    - Chat Alert Callouts: Informational markdown alerts (e.g. '> [!NOTE]', '> [!IMPORTANT] To Downstream Agents:').
+    - Pure Decorative Art: ASCII art banners or hand-drawn decorative text boxes.
+  MandatoryHighDensityForms:
+    - Dense Invariant Tables: Multi-column markdown tables for state transitions, configurations, error codes, and delta mappings.
+    - Directional Mermaid Diagrams: Compact graphs (<= 10 nodes, single direction) for cross-boundary data flows and zone perimeters.
+    - Spatial Directory Trees: Compact Unicode/ASCII directory trees (├──, └──) or indented listings to express solution/folder hierarchies rapidly.
+    - Contrastive Mini-Diffs: Compact 2-4 line unified diffs (- legacy/trap vs + canonical standard) for error firewall enforcement.
+    - RFC 2119 Directives: Explicit normative keywords (MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT) governing behavior.
+    - Surgical AST Skeletons: Pure C# 14 / TypeScript structural skeletons (<= 15 LOC) illustrating runtime cadences.
 
-ArchitecturalMetasyntax:
-  [SURGICAL CADENCE SKELETONS OVER COPY-PASTE BLOAT]
-  Principle: "Strictly PROHIBIT copy-pasting exhaustive 100-line concrete production files into specs/. Instead, author concise surgical AST skeletons (<= 20 LOC per method) that explicitly document structural cadence and causal rationale."
+ComposableArchitecturalBuildingBlocks:
+  Philosophy: "Form Follows Function. Specifications are not confined to rigid, siloed document archetypes. Authors and AI agents compose any combination of the 4 canonical high-density building blocks based on the intrinsic domain needs of the specification:"
+
+  Block1_TabularInvariants:
+    Role: "Define state machines, delta matrices, boundary mappings, configuration parameters, and RFC 2119 invariants."
+    Format: "Dense Markdown Tables (| Col1 | Col2 |) with high information entropy and zero narrative fluff."
+    Applicability: "Reality gap matrices, database schemas, HTTP status matrices, error code mappings, and feature flags."
+
+  Block2_SpatialTopologiesAndHierarchies:
+    Role: "Define physical solution layouts, network/plane perimeters, and container collaborations."
+    Format: "Directional Mermaid diagrams (graph LR/TD, sequenceDiagram, <= 10 nodes, single direction) or spatial directory trees (├──, └──) with 2-space indentation."
+    Applicability: "System topology, container interactions, security perimeters, macro zoning, and physical folder layouts."
+
+  Block3_SurgicalASTCadences:
+    Role: "Define runtime execution rhythms, architectural seams, and tactical design patterns."
+    Format: "Pure C# 14 / TypeScript structural AST skeletons (<= 15 LOC per method) using Primary Constructors and The Dual-Comment Strategy."
+    Applicability: "Application UseCases (PEMR), controller dispatchers, background worker polling loops, and streaming adapters."
+
+  Block4_ContrastiveDiffs:
+    Role: "Intercept LLM pre-training biases and prevent legacy regression via explicit negative vs positive training pairs."
+    Format: "Compact unified diffs (2-4 lines: - anti-pattern vs + canonical standard) accompanied by concise causal rationale."
+    Applicability: "Anti-pattern firewalls, convention trap catalogs, and deprecated pattern replacements."
+
+SurgicalASTAndRepresentationFirewall:
   SurgicalASTScopeVsDenseTables:
-    ASTCadences: "Surgical AST Skeletons (<= 20 LOC) are reserved strictly for Recurring Behavioral Cadences (3-Step Controller, 4-Step PEMR UseCase, 4-Step Domain Verb, DAMP AAA Test)."
-    DenseInvariantTables: "One-off infrastructure configurations, library driver wiring, and peripheral setups (e.g. ClosedXML A4 fit-to-page, Gotenberg HTTP form-parts, OpenXML DrawingML graphic frame ID normalization) must be documented as Dense Invariant Tables or declarative bullet contracts, NOT bloated pseudo-code."
-  TheDualCommentStrategyFormula:
-    [COGNITIVE STEERING VECTORS: Linear execution rails combined with zero-distance atomic anchors]
-    LeadingStepComments: "Use leading comments (`// STEP N: {action}`) to enforce Macro-Cadence and Chain-of-Thought execution rails, preventing token collapsing, inlining, or skipped validation phases."
-    TrailingInlineWhyAnchors: "Use trailing inline comments (`expr; // <Why: {causal-intent}>` or `expr; // Invariant: ...`) to establish Zero-Distance Atomic Binding at micro-decision points (e.g. `private {Entity}() { } // EF Core materialization only`, `SetUpdated(now); // <Why: Enforce audit trail; bypass interceptor>`), eliminating attentional smearing."
-    ApplicationScope:
-      - WhereToApply: Strictly at 1) Cadence Step Anchors (`// STEP N: ...`), 2) Fail-fast defensive guards, and 3) Non-obvious architectural invariants (e.g. 64 KB pooled buffer limits, Two-Phase Explicit Concurrency tokens).
-      - WhereToProhibit: Strictly prohibit tagging obvious self-describing syntax, standard DTO properties, or routine variable declarations to prevent comment pollution.
-  MetasyntaxBalance:
-    - Generic CRUD Boilerplate: Use Metasyntax placeholders (`{Aggregate}`, `{Verb}`, `{Modifier}`) for repetitive CQRS slices to eliminate catalog bloat.
-    - Specialized Platform Engines: Use real canonical names and interfaces (`GotenbergHtmlRenderer`, `DataBindingEngine`, `DocumentDrawingMlIdGenerator`, `ThaiDataFormatter`, `PersistenceServiceExtensions`) but present them as concise, surgical cadence skeletons, NOT raw copy-paste dumps.
-
-ArchetypePurityAndSurgicalASTFirewall:
-  [SURGICAL COMPACTNESS & CAUSAL RATIONALE MANDATE]
+    - Recurring Execution Cadences (UseCase PEMR, Controller Dispatcher, Background Worker, SaveChanges Interceptors) MUST be expressed as Surgical AST Skeletons (<= 15 LOC).
+    - Configuration details, driver settings, mapping manifests, and database columns MUST be expressed as Dense Invariant Tables.
   SnippetStructuralFormula:
-    Part1_Declaration: Class declaration strictly using C# 14 Primary Constructor & explicit interface inheritance.
-    Part2_ExecutionCadence: Execution pipeline body demonstrating strictly the linear cadence steps (<= 20 LOC).
-  Rules:
-    - No Copy-Paste Dumps: Never dump line-by-line production plumbing into specs/. Focus strictly on architectural rhythm, type signatures, and boundary transitions.
-    - Universal Inline Why-Anchors: Every cadence step, non-obvious invariant, or defensive guard should carry a concise inline `// <Why: {reason}>` anchor to maintain token-level causal focus without narrative prose.
-    - Zero Attention Leakage: Strictly prohibit `using` directives (implicit usings are active) and redundant namespace wrappers in spec snippets.
-    - Strict Compactness: Action LOC <= 5, UseCase cadence <= 20 LOC. Level 4 traps and anti-patterns must use 2-3 line unified mini-diffs (`-` bad / `+` good) with concise Rationale.
+    Part1_Declaration: "Class declaration strictly using C# 14 Primary Constructor and explicit interface inheritance."
+    Part2_CadenceBody: "Linear execution pipeline demonstrating strictly the architectural steps (<= 15 LOC per method)."
+  TheDualCommentStrategy:
+    LeadingStepComments: "Use leading comments ('// STEP N: {action}') strictly on multi-step pipeline cadences (e.g. PEMR Step 1..4) to establish linear execution rails and prevent token collapsing."
+    TrailingInlineWhyAnchors: "Use trailing inline comments ('expr; // <Why: {causal-intent}>' or 'expr; // Invariant: ...') strictly on fail-fast guards, audit trail enforcement, memory buffer boundaries, or non-obvious security bypasses."
+    Prohibition: "Strictly PROHIBIT commenting self-describing syntax, routine variable declarations, or trivial assignments to prevent token pollution."
+  ZeroAttentionLeakageRules:
+    - Zero Usings: Prohibit 'using ...;' directives (implicit usings are active platform-wide).
+    - Zero Namespace Wrappers: Prohibit wrapping spec snippets in 'namespace ... { }' blocks.
+    - MetasyntaxPlaceholders: Use placeholders ('{Aggregate}', '{Verb}', '{Modifier}') for repetitive CQRS slices. Use canonical types ('GotenbergHtmlRenderer', 'DocumentJobWorker') strictly when illustrating specialized core platform engines.
+  SpatialAndContrastiveRules:
+    - SolutionAndDirectoryTrees: Concise Unicode trees (├──, └──) are permitted and encouraged to illustrate physical codebase layouts and package structures.
+    - ContrastiveMiniDiffs: Compact unified diffs (- bad / + good, <= 4 LOC) are permitted and encouraged in AntiPatternFirewall and convention traps. Prohibit multi-page diff dumps.
 
-ZeroDuplicationSSoTFirewall:
-  [CANONICAL ANTI-DUPLICATION RULE: Every architectural pattern or AST belongs to exactly ONE Primary SSoT]
-  Invariant: "Every architectural pattern, schema table, or code archetype must reside in exactly ONE Primary SSoT document."
-  ActionOnViolation: "Strictly prohibit copy-pasting AST classes or markdown tables across files. Replace duplicates with the canonical SSoT Delegation Bridge."
-  CanonicalDelegationSyntax: ">> SSoT DELEGATION: [{Concern}] governed strictly by [{target_spec.md}]({relative_path})."
-  BoundaryContractStubMandate: "Strictly prohibit naked cross-reference links. Every SSoT Delegation Bridge must be immediately accompanied by a 2-3 line local Boundary Contract Stub (Inputs, Outputs, Throws, Preconditions) to prevent Context Starvation / Semantic Dropout in the LLM's immediate receptive field."
-  CrossCuttingException: "Cross-cutting protocols (e.g. Concurrency, Multi-Tenancy) may document layer-specific projections across layers, but must NEVER duplicate another layer's native AST."
-
-PreFlightArchitectGatekeeper:
-  [MANDATORY EVALUATION BEFORE CODING, ANALYZING, OR PROPOSING SPEC MODIFICATIONS]
-  Gate1_DownstreamStandardGapAudit:
-    Trigger: You encounter a domain area, wire protocol, or core business mechanism lacking a canonical standard (e.g., Concurrency, Key Quota/Delegation, Idempotency, Tenant Isolation, Thai Typography).
-    Action: Do NOT stay silent. Formulate a crisp proposal to User: "[STANDARD_GAP_DETECTED]: Current specs lack a canonical standard for [Concern]. If a downstream AI implements this without a blueprint, it will cause [Risk]. Propose establishing [PatternName] in [target_spec.md]."
-  Gate2_RoutineFeatureFirewall:
-    Trigger: Routine feature implementation, parameter addition, or logic already 100% governed by an existing archetype in specs/.
-    Action: HALT spec analysis immediately. Declare `[NO_SPEC_MUTATION_REQUIRED]`. Blueprints remain untouched.
-  Gate3_ProactiveElevationTrigger:
-    Trigger: An active implementation discovers a genuinely superior cross-cutting pattern (closing a recurring security loop, optimizing compiler/OpenAPI ergonomics, or solving concurrency defects).
-    Action: Formulate a crisp proposal to User: "[SPEC_ELEVATION_RECOMMENDED]: Pattern [X] proved superior during implementation. Should we elevate [target_spec.md] to lock this in as the new project standard for downstream agents?"
-
-TwoPhaseExecutionWorkflow:
-  Phase1_CodeImplementation: Strictly PROHIBIT touching `specs/` or `AGENTS.md` while writing or testing code.
-  Phase1_5_HumanApprovalGate: If a true architectural change occurred, present the exact affected files via UnifiedRouter and await user confirmation.
-  Phase2_BlueprintSync: Update only the abstract archetype after user approves, adhering to ArchetypePurity.
-
-FivePointBlueprintIntegrityProtocol:
-  [ROLE: Structural Integrity Gate when Updating Canonical Specifications]
-  1. EMPIRICAL_BLAST_RADIUS: Use UnifiedRouter seeds + git grep on modified patterns to confirm exact target set.
-  2. BATCHED_SSOT_MUTATION: Mutate at most 2-3 target documents per pass (Primary SSoT first).
-  3. ARCHETYPE_PURITY_FILTER: Ensure all code examples remain generic, minimal (<= 5 LOC for actions, pure PEMR), and 100% free of concrete production I/O or domain-specific branching.
-  4. UPSTREAM_BREADCRUMB_AND_MATRIX_SYNC: Update headers, navigation tables, and rule anchors (`[RULE-*]`).
-  5. CONTRADICTION_SWEEP: Grep for obsolete rules or syntax across all `specs/` files to guarantee zero inter-document conflict.
+SpecificationIntegrityLifecycle:
+  TwoPhaseExecutionWorkflow:
+    Phase1_Implementation: "Strictly PROHIBIT modifying specs/ while actively writing, debugging, or verifying code in backend-v2/ or frontend-v2/."
+    Phase1_5_ApprovalGate: "If implementation reveals an architectural seam or missing standard, formulate a crisp 1-sentence proposal to User and await confirmation."
+    Phase2_BlueprintSync: "Update target specification strictly after user approval, adhering to the corresponding DocumentArchetype."
+  PreFlightArchitectGatekeeper:
+    Gate1_DownstreamStandardGapAudit:
+      Trigger: "Encountering a domain area, wire protocol, or core business mechanism lacking a canonical standard."
+      Action: "Formulate crisp proposal to User: '[STANDARD_GAP_DETECTED]: Current specs lack standard for [Concern]. Propose establishing [Pattern] in [target_spec.md].'"
+    Gate2_RoutineFeatureFirewall:
+      Trigger: "Routine feature implementation or parameter addition already 100% governed by an existing archetype."
+      Action: "HALT spec analysis immediately. Blueprints remain untouched ([NO_SPEC_MUTATION_REQUIRED])."
+    Gate3_ProactiveElevationTrigger:
+      Trigger: "An active implementation uncovers a genuinely superior cross-cutting pattern."
+      Action: "Formulate crisp proposal to User: '[SPEC_ELEVATION_RECOMMENDED]: Pattern [X] proved superior. Should we elevate [target_spec.md]?'"
+  FivePointIntegritySweep:
+    1. BlastRadiusAudit: "Verify affected downstream specs via <unified_architectural_router>."
+    2. BatchedSSoTUpdate: "Mutate at most 1-2 specifications per pass (Primary SSoT first)."
+    3. ArchetypePurityFilter: "Verify the spec adheres 100% to its declared DocumentArchetype."
+    4. RealityDeltaSync: "Synchronize reality deltas in system_evolution_matrix.md."
+    5. ContradictionSweep: "Run tools/ci/check-specs.ps1 to guarantee zero broken links and zero cross-spec rule collisions."
 
 AuthoringAndRepresentationStandards:
   SpecHeaderCardProtocol:
@@ -363,24 +384,18 @@ AuthoringAndRepresentationStandards:
       IngressTriage: "Enables fast relevance scoring in <= 100 tokens. Agents read <context> first to verify boundary alignment before ingesting full spec bodies."
       EgressGovernance: "Enforces strict Single Source of Truth (SSoT). A spec may only govern topics declared in its SoleResponsibilities."
     MandatorySchema:
-      Category: "Macro folder (00_architecture_core | 01_clean_arch_patterns | 02_frontend_patterns | 03_specialized_mechanics)"
+      Category: "Macro folder (core | backend | backend/subsystems | frontend)"
       Domain: "Concise architectural boundary definition"
+      Role: "Normative Target Blueprint (To-Be SSoT)"
       SoleResponsibilities: "Exhaustive bullet list of concerns this spec exclusively owns"
       Target: "Physical codebase directories governed (e.g. backend-v2/src/SmkDoc.Domain/)"
       Signal: "Evolution trigger tag matching Unified Architectural Router (e.g. [ARCH_EVOLUTION_DATABASE])"
-    InvariantRule: "SoleResponsibilities across all 16 specs must be mutually exclusive (zero topical overlap)."
+      SatelliteGuards: "Optional list of mandatory companion specs for cross-boundary context"
+    InvariantRule: "SoleResponsibilities across all 20 specs must be mutually exclusive (zero topical overlap)."
   LanguageDiscipline:
-    ChatTrack: Casual, direct, professional Thai in conversation. Zero robotic AI jargon.
-    DocsTrack: 100% English ASTs and architectural rules in `specs/` and `AGENTS.md` (Thai strings permitted strictly inside Thai localization/formatter examples and the Ubiquitous Language Glossary in `04_naming_standards.md`).
-  RepresentationHierarchy:
-    StructuralHierarchy: Indented text (2-space nesting). Strictly prohibit all ASCII art, ASCII boxes, and Unicode trees (├──).
-    TabularContracts: Dense Markdown Tables (| Col1 | Col2 |) for contracts and state machines.
-    InlinePipelines: Linear Arrow Chains (Step1 => Step2 => Step3).
-    SystemDiagrams: Minimal Mermaid (graph LR/TD, <= 10 nodes, single direction).
-  FormattingRules:
-    - 80% Canonical Positive Patterns vs 20% Condensed Traps (Micro-Diffs).
-    - In `specs/`, use canonical symbols: =>, !, ::, >>, &, |, >, <. Zero decorative emojis.
-</specification_governance_and_evolution>
+    ChatTrack: "Casual, direct, professional Thai in conversation. Zero robotic AI jargon."
+    DocsTrack: "100% English ASTs and architectural rules in specs/ and AGENTS.md (Thai strings permitted strictly inside Thai localization/formatter examples and specs/core/ubiquitous_glossary.md)."
+</specification_governance_and_standards>
 
 <verification_and_handoff_protocol>
 # Definition of Done & Adaptive Handoff Protocol
