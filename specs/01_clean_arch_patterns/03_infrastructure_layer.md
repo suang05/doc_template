@@ -94,232 +94,96 @@ S3StreamSizeFirewall:
 
 ## 3. Level 3: Canonical Infrastructure Archetypes (100% Fully-Hydrated Recipes)
 
-### 3.1 Repository Implementation Archetype (`{Aggregate}Repository`)
+### 3.1 Repository Implementation AST Blueprint (`{Aggregate}Repository`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-INFRA-001]:
-* Primary constructor injecting `AppDbContext`.
-* Queries materialized internally; returns `Task<T?>` or `Task<IReadOnlyList<T>>` (never leaks `IQueryable<T>`).
-* Multi-collection includes use `.AsSplitQuery()` to prevent Cartesian explosion (`TRAP-EF-002`).
+* Canonical Repository: `SmkDoc.Infrastructure.Persistence.Repositories.TemplateRepository`
+* Injects `AppDbContext` via primary constructor.
+* Queries are materialized internally; returns `Task<T?>` or `Task<IReadOnlyList<T>>` (never leaks `IQueryable<T>`).
+* Multi-collection loads use `.AsSplitQuery()` to prevent Cartesian explosion (`TRAP-EF-002`).
 
 ```csharp
 public sealed class {Aggregate}Repository(AppDbContext dbContext) : I{Aggregate}Repository
 {
-    // Step 1: Tracked Read for Mutation <Why: ChangeTracker tracks state updates & Version for SaveChanges>
-    public async Task<{Aggregate}?> FindByIdAsync({Aggregate}Id id, CancellationToken ct)
-    {
-        return await dbContext.{Aggregate}s
+    public async Task<{Aggregate}?> FindByIdAsync({Aggregate}Id id, CancellationToken ct) =>
+        await dbContext.{Aggregate}s
             .AsSplitQuery()
-            .Include(t => t.CurrentVersion)
-            .Include(t => t.Children)
+            .Include(t => t.PublishedVersion)
             .FirstOrDefaultAsync(t => t.Id == id, ct);
-    }
 
-    // Step 2: Fast Precondition Existence Check <Why: indexed boolean check on normalized Value Object>
-    public async Task<bool> SlugExistsAsync(ProjectId projectId, {Aggregate}Slug slug, CancellationToken ct)
-    {
-        return await dbContext.{Aggregate}s.AnyAsync(t => t.ProjectId == projectId && t.Slug == slug, ct);
-    }
+    public async Task<bool> SlugExistsAsync(ProjectId projectId, {Aggregate}Slug slug, CancellationToken ct) =>
+        await dbContext.{Aggregate}s.AnyAsync(t => t.ProjectId == projectId && t.Slug == slug, ct);
 
-    // Step 3: Attach New Aggregate <Why: queues insert into ChangeTracker; synchronous void per EF Core GUID/UUIDv7 guidance>
     public void Add({Aggregate} aggregate) => dbContext.{Aggregate}s.Add(aggregate);
-
-    public void Remove({Aggregate} aggregate)
-    {
-        dbContext.{Aggregate}s.Remove(aggregate);
-    }
+    public void Remove({Aggregate} aggregate) => dbContext.{Aggregate}s.Remove(aggregate);
 }
 ```
 
-### 3.2 Transactional Unit of Work & Outbox Interceptor Archetype (`TransactionalUnitOfWork` & `OutboxSaveChangesInterceptor`)
+### 3.2 Transactional Outbox & Unit of Work Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-INFRA-002]:
-* `OutboxSaveChangesInterceptor` harvests `DomainEvents` from tracked `IHaveDomainEvents` aggregates and inserts `OutboxMessage` records into `outbox_messages` inside the **same** database transaction before `SaveChangesAsync` executes (`TRAP-EVENT-010`).
-* Maps PostgreSQL unique constraint violation (`SqlState == "23505"`) to `ConflictException` and `DbUpdateConcurrencyException` to `PreconditionFailedException` (`412`).
+* Canonical Outbox & UoW: `SmkDoc.Infrastructure.Persistence.Interceptors.OutboxSaveChangesInterceptor`, `SmkDoc.Infrastructure.Persistence.TransactionalUnitOfWork`
+* `OutboxSaveChangesInterceptor`: Intercepts `SavingChangesAsync`, harvests domain events from all tracked `IHaveDomainEvents` aggregates, creates `OutboxMessage` rows in the **same** database transaction, and clears aggregate events.
+* `TransactionalUnitOfWork`: Commits transaction and translates PostgreSQL error codes (e.g., `23505` unique violation → `ConflictException`; `DbUpdateConcurrencyException` → `PreconditionFailedException` `412`).
 
-```csharp
-public sealed class OutboxSaveChangesInterceptor(TimeProvider timeProvider) : SaveChangesInterceptor
-{
-    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
-        DbContextEventData eventData,
-        InterceptionResult<int> result,
-        CancellationToken ct = default)
-    {
-        if (eventData.Context is not { } dbContext)
-        {
-            return base.SavingChangesAsync(eventData, result, ct);
-        }
-
-        var aggregates = dbContext.ChangeTracker.Entries<IHaveDomainEvents>()
-            .Where(e => e.Entity.DomainEvents.Count > 0)
-            .Select(e => e.Entity)
-            .ToList();
-
-        var now = timeProvider.GetUtcNow();
-        foreach (var aggregate in aggregates)
-        {
-            foreach (var domainEvent in aggregate.DomainEvents)
-            {
-                dbContext.Set<OutboxMessage>().Add(OutboxMessage.CreateFrom(domainEvent, now));
-            }
-            aggregate.ClearDomainEvents();
-        }
-
-        return base.SavingChangesAsync(eventData, result, ct);
-    }
-}
-
-public sealed class TransactionalUnitOfWork(AppDbContext dbContext) : IUnitOfWork
-{
-    public async Task<int> CommitAsync(CancellationToken ct)
-    {
-        try
-        {
-            return await dbContext.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            throw PreconditionFailedException.VersionMismatch(ex);
-        }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            throw ConflictException.FromUniqueConstraint(ex);
-        }
-    }
-}
+```mermaid
+sequenceDiagram
+    participant UseCase
+    participant UoW as TransactionalUnitOfWork
+    participant Interceptor as OutboxSaveChangesInterceptor
+    participant DB as PostgreSQL
+    UseCase->>UoW: CommitAsync(ct)
+    UoW->>Interceptor: SavingChangesAsync
+    Interceptor->>Interceptor: Harvest entity.DomainEvents -> outbox_messages
+    Interceptor->>DB: SaveChangesAsync (Entities + Outbox in 1 TX)
+    DB-->>UoW: Success (or 23505/ConcurrencyException)
+    UoW-->>UseCase: Returns committed rows (or maps to 409/412)
 ```
 
-### 3.3 Zero-LOH Gotenberg HTTP Streaming Client Archetype
+### 3.3 Zero-LOH Gotenberg HTTP Streaming Client Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-INFRA-003]:
-* Uses `HttpCompletionOption.ResponseHeadersRead` to stream payload directly.
-* Wraps stream in `ResponseDisposingStream` to deterministically dispose `HttpResponseMessage` and socket on completion.
+* Canonical Gotenberg Client: `SmkDoc.Infrastructure.Engines.GotenbergClient`, `SmkDoc.Infrastructure.Common.IO.ResponseDisposingStream`
+* Invariant 1: Sends requests with `HttpCompletionOption.ResponseHeadersRead` to avoid buffering responses in RAM.
+* Invariant 2: Wraps `ReadAsStreamAsync()` in `ResponseDisposingStream` to deterministically dispose `HttpResponseMessage` and release TCP sockets upon stream closure.
 
 ```csharp
-public sealed class GotenbergClient(HttpClient httpClient)
+// ResponseDisposingStream ensures socket release upon stream disposal
+public sealed class ResponseDisposingStream(Stream innerStream, HttpResponseMessage response) : Stream
 {
-    public async Task<Stream> ConvertHtmlToPdfStreamAsync(string htmlContent, CancellationToken ct)
+    protected override void Dispose(bool disposing)
     {
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(htmlContent), "files", "index.html");
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/forms/chromium/convert/html")
-        {
-            Content = form
-        };
-
-        // Step 1: Send with ResponseHeadersRead <Why: do not buffer response body in memory>
-        var httpResponse = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-
-        try
-        {
-            httpResponse.EnsureSuccessStatusCode();
-            var innerStream = await httpResponse.Content.ReadAsStreamAsync(ct);
-
-            // Step 2: Wrap in ResponseDisposingStream <Why: releases HTTP socket when consumer closes stream>
-            return new ResponseDisposingStream(innerStream, httpResponse);
-        }
-        catch (HttpRequestException ex)
-        {
-            httpResponse.Dispose();
-            throw ExternalServiceException.RenderEngineFailure("GOTENBERG", ex);
-        }
-        catch
-        {
-            httpResponse.Dispose();
-            throw;
-        }
+        if (disposing) { innerStream.Dispose(); response.Dispose(); }
+        base.Dispose(disposing);
     }
 }
 ```
 
-### 3.4 S3 Object Storage Adapter Archetype (`MinioStorageAdapter`)
+### 3.4 S3 Object Storage Adapter Blueprint (`MinioStorageAdapter`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-INFRA-004]:
-* Injects `IMinioClient` with cached bucket verification via `ConcurrentDictionary`.
-* Requires seekable known-size `Stream` on `UploadAsync` to prevent 5MB+ multipart buffer allocations.
+* Canonical S3 Adapter: `SmkDoc.Infrastructure.Storage.MinioStorageAdapter`
+* Invariant 1: Caches bucket existence checks once per runtime via `ConcurrentDictionary`.
+* Invariant 2: Requires seekable known-length streams on `UploadAsync` (`data.CanSeek`), spooled via `HybridSpoolStream` to prevent MinIO SDK from allocating 5MB+ multipart LOH buffers.
 
-```csharp
-public sealed class MinioStorageAdapter(
-    IMinioClient client,
-    ILogger<MinioStorageAdapter> logger) : IStoragePort
-{
-    private readonly ConcurrentDictionary<string, bool> _initializedBuckets = new(StringComparer.Ordinal);
-
-    public async Task<string> UploadAsync(string bucket, string objectName, Stream data, string contentType, CancellationToken ct)
-    {
-        await EnsureBucketInitializedOnceAsync(bucket, ct);
-
-        // Step 1: Enforce Known-Size Seekable Stream <Why: prevent MinIO SDK from allocating 5MB LOH buffers>
-        if (!data.CanSeek)
-            throw new InvalidOperationException("UploadAsync requires a seekable stream with known Length.");
-
-        // Step 2: Upload Bounded Stream <Why: zero intermediate byte[] memory allocations>
-        var args = new PutObjectArgs()
-            .WithBucket(bucket)
-            .WithObject(objectName)
-            .WithStreamData(data)
-            .WithObjectSize(data.Length - data.Position)
-            .WithContentType(contentType);
-
-        await client.PutObjectAsync(args, ct);
-        logger.LogInformation("Uploaded object {ObjectName} to bucket {Bucket}", objectName, bucket);
-        return objectName;
-    }
-
-    private async Task EnsureBucketInitializedOnceAsync(string bucket, CancellationToken ct)
-    {
-        if (_initializedBuckets.ContainsKey(bucket)) return;
-
-        var existsArgs = new BucketExistsArgs().WithBucket(bucket);
-        bool exists = await client.BucketExistsAsync(existsArgs, ct);
-        if (!exists)
-        {
-            var makeArgs = new MakeBucketArgs().WithBucket(bucket);
-            await client.MakeBucketAsync(makeArgs, ct);
-        }
-        _initializedBuckets.TryAdd(bucket, true);
-    }
-}
-```
-
-### 3.5 Polymorphic SQL Driver Strategy Archetype
+### 3.5 Polymorphic SQL Driver Strategy Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-INFRA-005]:
-* Resolves SQL execution drivers via polymorphic dictionary lookup (`ISqlDriverFactory`).
-* Enforces read-only isolation across AST token validation and transactional commands.
+* Canonical SQL Driver: `SmkDoc.Infrastructure.Data.Drivers.SqlDriverFactory`
+* Resolves provider strategies (`PostgresDriverStrategy`, `SqlServerDriverStrategy`) via polymorphic dictionary lookup.
+* Enforces pre-flight SSRF IP validation (`ConnectionHostValidator`), `BEGIN TRANSACTION READ ONLY`, 5s statement timeout, and `10_000`-row result cap.
 
-```csharp
-public sealed class SqlDriverFactory(IEnumerable<ISqlDriverStrategy> strategies) : ISqlDriverFactory
-{
-    private readonly Dictionary<string, ISqlDriverStrategy> _strategies =
-        strategies.ToDictionary(s => s.Provider, s => s, StringComparer.OrdinalIgnoreCase);
-
-    public ISqlDriverStrategy GetStrategy(string provider)
-    {
-        if (_strategies.TryGetValue(provider, out var strategy))
-        {
-            return strategy;
-        }
-
-        throw new NotSupportedException($"Database provider '{provider}' is not supported.");
-    }
-}
-```
-
-### 3.6 Modular Feature Installer Archetype (`PersistenceServiceExtensions`)
+### 3.6 Modular Feature Installers Blueprint (`SmkDoc.Infrastructure/Extensions/`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-INFRA-006]:
-* Subsystem registrations are partitioned into single-responsibility extension classes under `SmkDoc.Infrastructure/Extensions/`.
-* Encapsulates connection string validation, interceptor registration (`TenantWriteEnforcementInterceptor`, `OutboxSaveChangesInterceptor`), repository bindings, and read models.
+* Subsystem dependencies are registered through focused extension classes partitioned by domain concern:
+  - `PersistenceServiceExtensions`: `AppDbContext`, interceptors, repositories, and read models.
+  - `StorageServiceExtensions`: `MinioStorageAdapter`, `IStoragePort`.
+  - `RenderEngineExtensions`: Gotenberg, ClosedXML, and OpenXML engines.
+  - `DataDriverServiceExtensions`: SQL driver strategies and factories.
 
 ```csharp
 public static class PersistenceServiceExtensions
 {
     public static IServiceCollection AddPersistenceInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        // Step 1: Register Contexts & Interceptors <Why: ambient tenant isolation & Transactional Outbox>
-        services.AddScoped<CurrentProjectContext>();
-        services.AddScoped<ICurrentProjectContext>(sp => sp.GetRequiredService<CurrentProjectContext>());
-        services.AddScoped<TenantWriteEnforcementInterceptor>();
-        services.AddSingleton<OutboxSaveChangesInterceptor>();
+        var connectionString = configuration.GetRequiredConnectionString("Database");
 
-        // Step 2: Configure EF Core with Interceptors <Why: fail-closed tenant write guard & atomic outbox harvesting>
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string required.");
+        // Step 1: Register DbContext with conventions and interceptors
         services.AddDbContext<AppDbContext>((sp, options) =>
         {
             options.UsePostgreSqlConventions(connectionString, sql => sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null));
@@ -328,7 +192,7 @@ public static class PersistenceServiceExtensions
                 sp.GetRequiredService<OutboxSaveChangesInterceptor>());
         });
 
-        // Step 3: Register Repositories, ReadModels & UoW <Why: atomic persistence with outbox durability>
+        // Step 2: Register Repositories, ReadModels & UoW <Why: atomic persistence with outbox durability>
         services.AddScoped<IUnitOfWork, TransactionalUnitOfWork>();
         services.AddScoped<ITemplateRepository, TemplateRepository>();
         services.AddScoped<ITemplateReadModel, TemplateReadModel>();

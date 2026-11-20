@@ -223,7 +223,7 @@ MachineSyntaxAndNamingStandards:
   UseCaseResultDtos: Suffix root UseCase outputs with `ResultDto` (`*ResultDto`, implementing `IHasVersion` with `[property: JsonIgnore] long Version` for ETag emission) and nested/list items with `Dto` (`*Dto`); prohibit `*Response` records in Application contracts
   DatabaseConstraintPrefixes: `pk_{table}`, `fk_{table}_{target}_{col}`, `uq_{table}_{cols}`, `ix_{table}_{cols}` in `snake_case`
   FrontendNamingStandards: `kebab-case` for directories/utilities; `PascalCase` for React components (`*.tsx`); `camelCase` for hooks (`use*`); `*.schema.ts` for Zod contracts; OpenAPI-generated TypeScript types.
-  ObjectInstantiation: Prohibit nested multi-line `new` expressions inside method arguments; simple value wrappers (`new TemplateId(id)`) are idiomatic.
+  ObjectInstantiationAndCadence: Prohibit nested multi-line `new` expressions inside method arguments; simple value wrappers (`new TemplateId(id)`) are idiomatic. In API Controllers, strictly prohibit inlining Command/Query instantiation into `ExecuteAsync(new Command(...))` or collapsing actions into single-line expression-bodied members (`=> Ok(new ApiResponse(await ...))`); always instantiate Command/Query as an explicit local variable to preserve OpenTelemetry span correlation, discrete debuggability, and the mandatory 3-Step Controller Cadence.
   StructuredLogging: Use `[LoggerMessage]` source-generated logging on hot paths (`logger.LogInformation("Processing {TemplateId}", templateId);`); never use string interpolation or log secrets/tokens/connection strings.
 </core_engineering_axioms>
 
@@ -288,6 +288,8 @@ ArchitectPersonaAndPurpose:
 DocsIdentityFormula:
   Is: "Executable cognitive DNA and compiler-grade blueprints designed specifically for Downstream AI Agents to ingest and execute."
   IsNot: "Human-centric narrative documentation, changelog, API reference catalog, or a copy-paste mirror of concrete production files."
+  PrescriptiveBlueprintMandate: "All specifications in specs/ define system laws, architectural boundaries, security perimeters, and runtime invariants (SSoT). Code snippets are conceptual illustrations, surgical AST contracts, and execution cadences, NOT copy-paste templates. Developers and AI Agents MUST inspect actual production AST using tools (read_file, grep_search) before proposing or executing code modifications."
+  CanonicalTargetContractsOverDiskPaths: "Strictly prohibit hardcoding environment-dependent local disk paths (`file:///...`) or absolute file URLs in specs. Always specify canonical namespaces and target type signatures (e.g. `SmkDoc.Domain.Common.BaseEntity<TId>`) or relative repository paths to prevent As-Is Bias and path rot."
 
 CoreBusinessCustodianship:
   Invariant: "Specs do not merely govern generic C# syntax; they govern the Domain Laws of Physics of the Document Gateway. You must proactively standardize core business invariants (Multi-tenant dual auth, Master Key quotas & ownership transfer, Gotenberg streaming boundaries, Thai linguistic determinism, and Optimistic Concurrency) so downstream agents cannot violate business rules."
@@ -295,12 +297,15 @@ CoreBusinessCustodianship:
 ArchitecturalMetasyntax:
   [SURGICAL CADENCE SKELETONS OVER COPY-PASTE BLOAT]
   Principle: "Strictly PROHIBIT copy-pasting exhaustive 100-line concrete production files into specs/. Instead, author concise surgical AST skeletons (<= 20 LOC per method) that explicitly document structural cadence and causal rationale."
-  InlineCausalWhyAnchor:
-    [COGNITIVE RECEPTIVE FIELD ANCHOR: Invariant rationale colocated with AST decision points]
-    Purpose: "Eliminates separate explanatory paragraphs by embedding the architectural intent and failure-mode prevented directly into the immediate receptive field of the code token."
-    UsageFormula: "`// <Why: {risk-or-failure-mode-prevented}>` — high-density, causal statement strictly between 4–10 words."
+  SurgicalASTScopeVsDenseTables:
+    ASTCadences: "Surgical AST Skeletons (<= 20 LOC) are reserved strictly for Recurring Behavioral Cadences (3-Step Controller, 4-Step PEMR UseCase, 4-Step Domain Verb, DAMP AAA Test)."
+    DenseInvariantTables: "One-off infrastructure configurations, library driver wiring, and peripheral setups (e.g. ClosedXML A4 fit-to-page, Gotenberg HTTP form-parts, OpenXML DrawingML graphic frame ID normalization) must be documented as Dense Invariant Tables or declarative bullet contracts, NOT bloated pseudo-code."
+  TheDualCommentStrategyFormula:
+    [COGNITIVE STEERING VECTORS: Linear execution rails combined with zero-distance atomic anchors]
+    LeadingStepComments: "Use leading comments (`// STEP N: {action}`) to enforce Macro-Cadence and Chain-of-Thought execution rails, preventing token collapsing, inlining, or skipped validation phases."
+    TrailingInlineWhyAnchors: "Use trailing inline comments (`expr; // <Why: {causal-intent}>` or `expr; // Invariant: ...`) to establish Zero-Distance Atomic Binding at micro-decision points (e.g. `private {Entity}() { } // EF Core materialization only`, `SetUpdated(now); // <Why: Enforce audit trail; bypass interceptor>`), eliminating attentional smearing."
     ApplicationScope:
-      - WhereToApply: Strictly at 1) Cadence Step Anchors (`// Step N: ... <Why: ...>`), 2) Fail-fast defensive guards, and 3) Non-obvious architectural invariants (e.g. 64 KB pooled buffer limits, Two-Phase Explicit Concurrency tokens).
+      - WhereToApply: Strictly at 1) Cadence Step Anchors (`// STEP N: ...`), 2) Fail-fast defensive guards, and 3) Non-obvious architectural invariants (e.g. 64 KB pooled buffer limits, Two-Phase Explicit Concurrency tokens).
       - WhereToProhibit: Strictly prohibit tagging obvious self-describing syntax, standard DTO properties, or routine variable declarations to prevent comment pollution.
   MetasyntaxBalance:
     - Generic CRUD Boilerplate: Use Metasyntax placeholders (`{Aggregate}`, `{Verb}`, `{Modifier}`) for repetitive CQRS slices to eliminate catalog bloat.
@@ -322,6 +327,7 @@ ZeroDuplicationSSoTFirewall:
   Invariant: "Every architectural pattern, schema table, or code archetype must reside in exactly ONE Primary SSoT document."
   ActionOnViolation: "Strictly prohibit copy-pasting AST classes or markdown tables across files. Replace duplicates with the canonical SSoT Delegation Bridge."
   CanonicalDelegationSyntax: ">> SSoT DELEGATION: [{Concern}] governed strictly by [{target_spec.md}]({relative_path})."
+  BoundaryContractStubMandate: "Strictly prohibit naked cross-reference links. Every SSoT Delegation Bridge must be immediately accompanied by a 2-3 line local Boundary Contract Stub (Inputs, Outputs, Throws, Preconditions) to prevent Context Starvation / Semantic Dropout in the LLM's immediate receptive field."
   CrossCuttingException: "Cross-cutting protocols (e.g. Concurrency, Multi-Tenancy) may document layer-specific projections across layers, but must NEVER duplicate another layer's native AST."
 
 PreFlightArchitectGatekeeper:

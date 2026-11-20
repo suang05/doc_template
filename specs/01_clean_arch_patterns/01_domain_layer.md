@@ -148,83 +148,30 @@ public readonly record struct {Aggregate}Id(Guid Value) : IComparable<{Aggregate
 }
 ```
 
-### 3.2 Canonical BaseEntity, AggregateRoot & Concurrency Contracts (`IConcurrencyAware`, `BaseEntity<TId>`, `BaseEntity` & `AggregateRoot<TId>`)
+### 3.2 BaseEntity, AggregateRoot & Concurrency Contracts SSoT
 >> MANDATORY CANONICAL BLUEPRINT [RULE-DOM-002]:
-* `IConcurrencyAware` defines the monotonic `long Version` contract for Two-Phase Explicit Optimistic Concurrency (mapped to `version bigint` in PostgreSQL and exposed as strong ETag `"v{version}"` on HTTP responses).
-* `BaseEntity<TId>` encapsulates strongly-typed ID, audit timestamps, `Version`, and entity equality based on identity.
-* `BaseEntity` (inheriting `BaseEntity<Guid>`) provides parameterless and auto-UUIDv7 constructors for child domain entities (e.g. `TemplateVersion`, `FieldMapping`).
-* `AggregateRoot<TId>` inherits `BaseEntity<TId>`, implements `IHaveDomainEvents` and `IConcurrencyAware`, and is the SOLE owner of in-memory domain event harvesting (`AddDomainEvent`, `ClearDomainEvents`).
+* Canonical Core: `SmkDoc.Domain.Common.BaseEntity<TId>`, `SmkDoc.Domain.Common.AggregateRoot<TId>`
+* `IConcurrencyAware`: Monotonic `long Version` for Two-Phase Explicit Optimistic Concurrency (mapped to `version bigint` in PostgreSQL and serialized as strong ETag `"v{version}"`).
+* `BaseEntity<TId>`: Encapsulates strongly-typed ID, audit timestamps, monotonic `Version`, and entity equality. `SetUpdated(now)` increments `Version` monotonically.
+* `AggregateRoot<TId>`: Inherits `BaseEntity<TId>`, implements `IHaveDomainEvents` and `IConcurrencyAware`, and acts as sole owner of in-memory domain event harvesting (`AddDomainEvent`, `ClearDomainEvents`).
 
 ```csharp
-public interface IConcurrencyAware
-{
-    long Version { get; }
-}
+// Structural Contract (See SmkDoc.Domain/Common/ for implementation)
+public interface IConcurrencyAware { long Version { get; } }
 
 public abstract class BaseEntity<TId> : IEquatable<BaseEntity<TId>>
     where TId : struct, IComparable<TId>, IEquatable<TId>
 {
     public TId Id { get; protected set; }
-    public object EntityId => Id;
     public DateTimeOffset CreatedAt { get; protected set; }
     public DateTimeOffset? UpdatedAt { get; protected set; }
     public long Version { get; protected set; } = 1;
 
-    protected BaseEntity() { }
-
-    protected BaseEntity(TId id, DateTimeOffset createdAt)
-    {
-        Id = Guard.NotEmpty(id, nameof(Id));
-        CreatedAt = Guard.NotDefault(createdAt, nameof(CreatedAt));
-        Version = 1;
-    }
-
     protected void SetUpdated(DateTimeOffset now)
     {
         UpdatedAt = Guard.NotDefault(now, nameof(now));
-        Version++;
+        Version++; // Invariant: Monotonic version advance on every state mutation
     }
-
-    public override bool Equals(object? obj) =>
-        obj is BaseEntity<TId> other && Equals(other);
-
-    public bool Equals(BaseEntity<TId>? other)
-    {
-        if (other is null || other.GetType() != GetType())
-        {
-            return false;
-        }
-
-        if (EqualityComparer<TId>.Default.Equals(Id, default) ||
-            EqualityComparer<TId>.Default.Equals(other.Id, default))
-        {
-            return false;
-        }
-
-        return EqualityComparer<TId>.Default.Equals(Id, other.Id);
-    }
-
-    public override int GetHashCode() => HashCode.Combine(GetType(), Id);
-
-    public static bool operator ==(BaseEntity<TId>? left, BaseEntity<TId>? right)
-    {
-        if (left is null ^ right is null)
-        {
-            return false;
-        }
-
-        return left is null || left.Equals(right);
-    }
-
-    public static bool operator !=(BaseEntity<TId>? left, BaseEntity<TId>? right) => !(left == right);
-}
-
-public abstract class BaseEntity : BaseEntity<Guid>
-{
-    protected BaseEntity() { }
-
-    protected BaseEntity(Guid? id, DateTimeOffset createdAt)
-        : base(id.HasValue && id.Value != Guid.Empty ? id.Value : Guid.CreateVersion7(), createdAt) { }
 }
 
 public abstract class AggregateRoot<TId> : BaseEntity<TId>, IHaveDomainEvents, IConcurrencyAware
@@ -232,48 +179,33 @@ public abstract class AggregateRoot<TId> : BaseEntity<TId>, IHaveDomainEvents, I
 {
     private readonly List<IDomainEvent> _domainEvents = [];
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
-
-    protected void AddDomainEvent(IDomainEvent domainEvent) =>
-        _domainEvents.Add(Guard.NotNull(domainEvent, nameof(domainEvent)));
-
+    protected void AddDomainEvent(IDomainEvent domainEvent) => _domainEvents.Add(Guard.NotNull(domainEvent));
     public void ClearDomainEvents() => _domainEvents.Clear();
-
-    protected AggregateRoot() { }
-
-    protected AggregateRoot(TId id, DateTimeOffset createdAt) : base(id, createdAt) { }
 }
 ```
 
-### 3.3 Tenant-Scoped Aggregate Root Archetype
+### 3.3 Tenant-Scoped Aggregate Root AST Skeleton
 >> MANDATORY CANONICAL BLUEPRINT [RULE-DOM-003]:
+* Canonical Aggregate Root: `SmkDoc.Domain.Authoring.Entities.Template`
 * Sealed reference type inheriting `AggregateRoot<{Aggregate}Id>`, implementing `IMustHaveProject`.
-* Encapsulates child entity collections with private backing lists (`List<{ChildEntity}>`) exposed as `IReadOnlyCollection<{ChildEntity}>`.
-* 1 Canonical static `Create(...)` factory method.
-* Business mutation verbs following the 4-Step State Mutation Verb Cadence.
+* Encapsulates child collections via private backing `List<{Child}>` exposed as `IReadOnlyCollection<{Child}>`.
+* Exactly 1 canonical static `Create(...)` factory method; zero public property setters.
+* Mutation verbs follow the 4-Step State Mutation Verb Cadence.
 
 ```csharp
 public sealed class {Aggregate} : AggregateRoot<{Aggregate}Id>, IMustHaveProject
 {
-    // 1. Public Encapsulated Properties
+    // 1. Public Encapsulated Properties & Child Collections
     public ProjectId ProjectId { get; private set; }
     public {Aggregate}Name Name { get; private set; } = null!;
     public {Aggregate}Slug Slug { get; private set; } = null!;
     public bool IsActive { get; private set; }
-
-    // 2. Private Backing Child Collections
     private readonly List<{ChildEntity}> _children = [];
     public IReadOnlyCollection<{ChildEntity}> Children => _children.AsReadOnly();
 
-    // 3. Parameterless Constructor (ORM Hydration)
-    private {Aggregate}() { }
-
-    // 4. Internal Constructor
-    internal {Aggregate}(
-        {Aggregate}Id? id,
-        ProjectId projectId,
-        {Aggregate}Name name,
-        {Aggregate}Slug slug,
-        DateTimeOffset now)
+    // 2. ORM Hydration & Internal Constructors
+    private {Aggregate}() { } // EF Core materialization only
+    internal {Aggregate}({Aggregate}Id? id, ProjectId projectId, {Aggregate}Name name, {Aggregate}Slug slug, DateTimeOffset now)
         : base(id.HasValue && !id.Value.IsEmpty ? id.Value : {Aggregate}Id.New(), createdAt: now)
     {
         ProjectId = Guard.NotEmpty(projectId, nameof(ProjectId));
@@ -282,46 +214,32 @@ public sealed class {Aggregate} : AggregateRoot<{Aggregate}Id>, IMustHaveProject
         IsActive = true;
     }
 
-    // 5. Static SSoT Factory Method
-    public static {Aggregate} Create(
-        ProjectId projectId,
-        {Aggregate}Name name,
-        {Aggregate}Slug slug,
-        DateTimeOffset now)
-    {
-        return new {Aggregate}(null, projectId, name, slug, now);
-    }
+    // 3. Static SSoT Factory Method
+    public static {Aggregate} Create(ProjectId projectId, {Aggregate}Name name, {Aggregate}Slug slug, DateTimeOffset now) =>
+        new(null, projectId, name, slug, now);
 
-    // 6. 4-Step State Mutation Verb Cadence
+    // 4. 4-Step State Mutation Verb Cadence
     public void {Verb}({Aggregate}Name newName, DateTimeOffset now)
     {
-        // Step 1: Invariant Guard (Parameter validity)
-        Guard.NotNull(newName, nameof(newName));
+        // STEP 1: Invariant & Null Guard
+        Guard.NotNull(newName, nameof(newName)); // Throws DomainValidationException
 
-        // Step 2: Precondition Guard (Aggregate state invariants)
-        if (!IsActive)
-            throw BusinessRuleViolationException.InactiveAggregate(Id.Value);
+        // STEP 2: Precondition Guard
+        if (!IsActive) throw BusinessRuleViolationException.InactiveAggregate(Id.Value); // <Why: Inactive aggregates cannot accept mutations>
 
-        // Step 3: State Mutation (Encapsulated scalar transitions; SetUpdated increments Version)
+        // STEP 3: State Mutation & Monotonic Audit Advance
         Name = newName;
-        SetUpdated(now);
+        SetUpdated(now); // <Why: Advances Version and UpdatedAt; enforces audit trail>
 
-        // Step 4: Event Harvesting (Record domain event for Transactional Outbox persistence)
-        AddDomainEvent(new {Aggregate}{PastTenseVerb}DomainEvent(Id, ProjectId, Name, now));
-    }
-
-    // 7. Child Entity Lifecycle Control
-    public void Add{ChildEntity}(string propertyValue, DateTimeOffset now)
-    {
-        var child = {ChildEntity}.Create(Id, propertyValue, now);
-        _children.Add(child);
-        SetUpdated(now);
+        // STEP 4: Event Harvesting
+        AddDomainEvent(new {Aggregate}{PastTenseVerb}DomainEvent(Id, ProjectId, Name, now)); // Harvested during UnitOfWork commit
     }
 }
 ```
 
-### 3.4 Global Identity Aggregate Root Archetype (`User`)
+### 3.4 Global Identity Aggregate Root AST Skeleton (`User`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-DOM-004]:
+* Canonical Global Identity: `SmkDoc.Domain.IdentityAccess.Entities.User`
 * User is a Global Identity: zero `ProjectId` column and zero `IMustHaveProject`.
 * Multi-tenancy memberships managed exclusively through `UserProjectRole` join entity.
 
@@ -332,52 +250,20 @@ public sealed class User : AggregateRoot<UserId>
     public string FullName { get; private set; } = null!;
     public SystemRole SystemRole { get; private set; } = null!;
     public bool IsActive { get; private set; }
-
     private readonly List<UserProjectRole> _projectRoles = [];
     public IReadOnlyCollection<UserProjectRole> ProjectRoles => _projectRoles.AsReadOnly();
-
-    private User() { }
 
     public static User Create(EmailAddress email, string fullName, SystemRole systemRole, DateTimeOffset now) =>
         new(null, email, fullName, systemRole, now);
 
-    internal User(UserId? id, EmailAddress email, string fullName, SystemRole systemRole, DateTimeOffset now)
-        : base(id.HasValue && !id.Value.IsEmpty ? id.Value : UserId.New(), createdAt: now)
-    {
-        Email = Guard.NotNull(email, nameof(Email));
-        FullName = Guard.NotBlank(fullName, nameof(FullName), 150);
-        SystemRole = Guard.NotNull(systemRole, nameof(SystemRole));
-        IsActive = true;
-    }
-
     public void AssignProjectRole(ProjectId projectId, RoleType role, DateTimeOffset now)
     {
         Guard.NotEmpty(projectId, nameof(ProjectId));
-        Guard.NotNull(role, nameof(RoleType));
-
         var existing = _projectRoles.FirstOrDefault(r => r.ProjectId == projectId);
-        if (existing != null)
-        {
-            existing.UpdateRole(role, now);
-        }
-        else
-        {
-            _projectRoles.Add(UserProjectRole.Create(Id, projectId, role, now));
-        }
-
+        if (existing is not null) existing.UpdateRole(role, now);
+        else _projectRoles.Add(UserProjectRole.Create(Id, projectId, role, now));
         SetUpdated(now);
         AddDomainEvent(new UserProjectRoleAssignedDomainEvent(Id, projectId, role, now));
-    }
-
-    public void RevokeProjectRole(ProjectId projectId, DateTimeOffset now)
-    {
-        Guard.NotEmpty(projectId, nameof(ProjectId));
-        var existing = _projectRoles.FirstOrDefault(r => r.ProjectId == projectId);
-        if (existing != null)
-        {
-            _projectRoles.Remove(existing);
-            SetUpdated(now);
-        }
     }
 }
 ```

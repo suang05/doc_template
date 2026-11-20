@@ -116,634 +116,74 @@ public interface IRenderEngineFactory
 
 ---
 
-## 3. Level 3: Canonical Working Archetypes (100% Fully-Hydrated Recipes)
+## 3. Level 3: Canonical Working Archetypes (Surgical AST Recipes)
 
-### 3.1 Gotenberg Direct Response Streaming Archetype
+### 3.1 Pipeline A: Synchronous Document Generation & Spool-Before-Commit Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-001]:
-* Uses `HttpCompletionOption.ResponseHeadersRead` when invoking external Gotenberg rendering endpoints.
-* Wraps `response.Content.ReadAsStreamAsync(ct)` in a `ResponseDisposingStream` so `HttpResponseMessage` is deterministically disposed on stream close.
-* Spools unseekable engine streams via `HybridSpoolStream` (`65_536`-byte pooled chunks) before storage upload (bounded, pooled memory).
+* Canonical UseCase: `SmkDoc.Application.Modules.Rendering.Documents.Commands.GenerateDocument.GenerateDocumentUseCase`
+* Invariant 1: **Spool-Before-Commit Pattern**: Engine renders stream -> spooled via `HybridSpoolStream` (64 KB pooled chunks) -> uploaded to MinIO -> single fast `< 5 ms` database transaction commits generation log and outbox messages.
+* Invariant 2: Returns HTTP 201 Created `ApiResponse<GenerateDocumentResultDto>` with Gateway stream download path `/api/v1/generation-logs/{generationId}/artifact/file` (served by `DocumentArtifactController`). Never emits HTTP 307 redirects to internal MinIO.
+* Invariant 3: Compensating storage deletion cleans up uploaded MinIO artifacts if database commit fails.
 
-```csharp
-public sealed class GotenbergHtmlRenderer(HttpClient httpClient)
-{
-    public async Task<Stream> RenderHtmlToPdfStreamAsync(
-        string html,
-        string? headerHtml,
-        string? footerHtml,
-        CancellationToken ct)
-    {
-        // Step 1: Prepare Form Content <Why: pass HTML/CSS parts to Chromium headless>
-        using var content = new MultipartFormDataContent();
-        var htmlContent = new ByteArrayContent(Encoding.UTF8.GetBytes(html));
-        htmlContent.Headers.ContentType = new MediaTypeHeaderValue("text/html");
-        content.Add(htmlContent, "files", "index.html");
+```mermaid
+sequenceDiagram
+    participant Client
+    participant UseCase as GenerateDocumentUseCase
+    participant DB as DataBindingEngine
+    participant Engine as IRenderEngine
+    participant Spool as HybridSpoolStream
+    participant S3 as MinIO (Outputs)
+    participant UoW as IUnitOfWork (PostgreSQL)
 
-        if (!string.IsNullOrWhiteSpace(headerHtml))
-        {
-            var hContent = new ByteArrayContent(Encoding.UTF8.GetBytes(headerHtml));
-            hContent.Headers.ContentType = new MediaTypeHeaderValue("text/html");
-            content.Add(hContent, "files", "header.html");
-        }
-
-        if (!string.IsNullOrWhiteSpace(footerHtml))
-        {
-            var fContent = new ByteArrayContent(Encoding.UTF8.GetBytes(footerHtml));
-            fContent.Headers.ContentType = new MediaTypeHeaderValue("text/html");
-            content.Add(fContent, "files", "footer.html");
-        }
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/forms/chromium/convert/html")
-        {
-            Content = content
-        };
-
-        // Step 2: Send with ResponseHeadersRead <Why: avoid whole-body RAM buffering>
-        var httpResponse = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!httpResponse.IsSuccessStatusCode)
-        {
-            httpResponse.Dispose();
-            throw ExternalServiceException.RenderEngineFailure("GOTENBERG");
-        }
-
-        // Step 3: Wrap in ResponseDisposingStream <Why: releases HTTP socket when consumer closes stream>
-        try
-        {
-            var innerStream = await httpResponse.Content.ReadAsStreamAsync(ct);
-            return new ResponseDisposingStream(innerStream, httpResponse);
-        }
-        catch
-        {
-            httpResponse.Dispose();
-            throw;
-        }
-    }
-}
-
-public sealed class ResponseDisposingStream(Stream innerStream, HttpResponseMessage response) : Stream
-{
-    public override bool CanRead => innerStream.CanRead;
-    public override bool CanSeek => innerStream.CanSeek;
-    public override bool CanWrite => innerStream.CanWrite;
-    public override long Length => innerStream.Length;
-    public override long Position
-    {
-        get => innerStream.Position;
-        set => innerStream.Position = value;
-    }
-
-    public override void Flush() => innerStream.Flush();
-    public override Task FlushAsync(CancellationToken ct) => innerStream.FlushAsync(ct);
-
-    public override int Read(byte[] buffer, int offset, int count) =>
-        innerStream.Read(buffer, offset, count);
-
-    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
-        innerStream.ReadAsync(buffer, offset, count, ct);
-
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
-        innerStream.ReadAsync(buffer, ct);
-
-    public override long Seek(long offset, SeekOrigin origin) => innerStream.Seek(offset, origin);
-    public override void SetLength(long value) => innerStream.SetLength(value);
-
-    public override void Write(byte[] buffer, int offset, int count) =>
-        innerStream.Write(buffer, offset, count);
-
-    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
-        innerStream.WriteAsync(buffer, offset, count, ct);
-
-    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) =>
-        innerStream.WriteAsync(buffer, ct);
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            innerStream.Dispose();
-            response.Dispose(); // Invariant: Releases underlying socket connection deterministically
-        }
-        base.Dispose(disposing);
-    }
-
-    public override async ValueTask DisposeAsync()
-    {
-        await innerStream.DisposeAsync();
-        response.Dispose();
-        GC.SuppressFinalize(this);
-    }
-}
+    Client->>UseCase: POST /api/v1/documents (Idempotency-Key)
+    UseCase->>DB: BindAndValidateAsync(template, version, payload)
+    UseCase->>Engine: RenderStreamAsync(templateStream, dataJson, format)
+    Engine-->>Spool: Pipe raw output stream (<=64KB RAM, >64KB temp file)
+    UseCase->>S3: UploadAsync(spooled.ContentStream)
+    UseCase->>UoW: CommitAsync(ct) [Single < 5ms DB commit]
+    UseCase-->>Client: 201 Created (Gateway artifact stream URL)
 ```
 
-### 3.2 Unified Live Preview Gateway Archetype (`Preview{Resource}UseCase` & `Preview{Resource}Query`)
+### 3.2 Pipeline B: Stateless Live Preview Gateway Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-002]:
-* Unified preview entry-point supporting: 1) Monaco raw HTML, 2) RAM-cached Template Draft ID, 3) Template Slug, 4) Template UUID.
-* Zero persistence: NEVER uploads to MinIO output bucket, NEVER logs to audit tables, NEVER increments version counters.
-* Direct in-memory stream return to browser (`application/pdf`) with `inline` disposition.
+* Canonical UseCase: `SmkDoc.Application.Modules.Rendering.Documents.Queries.PreviewDocument.PreviewDocumentUseCase`
+* Invariant 1: 100% ephemeral stream return (`application/pdf`) with `inline` disposition.
+* Invariant 2: Zero persistence — NEVER writes to database, NEVER logs to audit tables, NEVER uploads to MinIO.
+* Invariant 3: Supports 4 unified resolution paths: Monaco editor raw HTML, RAM-cached Template Draft ID, published template by Slug, or published template by UUID.
 
-```csharp
-public sealed record Preview{Resource}Query(
-    JsonElement Payload,
-    string? Html = null,
-    string? Slug = null,
-    Guid? {Aggregate}Id = null,
-    string? DraftId = null
-);
-
-public sealed class Preview{Resource}UseCase(
-    I{Aggregate}Repository repository,
-    IStoragePort storagePort,
-    IRenderEngineFactory engineFactory,
-    IDataBindingEngine? dataBindingEngine = null,
-    ITemplateDraftCache? draftCache = null,
-    ICurrentProjectContext? projectContext = null) : IUseCase<Preview{Resource}Query, Stream>
-{
-    public async Task<Stream> ExecuteAsync(Preview{Resource}Query query, CancellationToken ct)
-    {
-        Stream templateStream;
-        RenderEngineType engineType;
-        string dataJson;
-
-        // Path 1: Monaco editor raw HTML preview
-        if (!string.IsNullOrWhiteSpace(query.Html))
-        {
-            templateStream = await HybridSpoolStream.CreateFromUtf8StringAsync(query.Html, ct: ct);
-            engineType = RenderEngineType.Html;
-            dataJson = query.Payload.ValueKind != JsonValueKind.Undefined ? query.Payload.GetRawText() : "{}";
-        }
-        // Path 2: RAM-cached template draft preview (authoring studio)
-        else if (!string.IsNullOrWhiteSpace(query.DraftId))
-        {
-            var projectId = (projectContext ?? throw new TenantContextNotResolvedException("Ambient tenant context was not resolved for draft preview.")).GetRequiredProjectId();
-            if (draftCache is null)
-                throw new BusinessRuleViolationException("Draft cache is not available for preview.", "DRAFT_CACHE_UNAVAILABLE");
-
-            var draft = await draftCache.GetAsync(projectId, query.DraftId, ct)
-                ?? throw new DraftExpiredException(query.DraftId);
-            if (!TemplateFormat.TryFromExtension(draft.FileExtension, out var format))
-                throw DomainValidationException.UnsupportedFormat(nameof(draft.FileExtension));
-
-            engineType = format.DefaultEngineType;
-            templateStream = await draftCache.OpenStreamAsync(draft, ct);
-            dataJson = query.Payload.ValueKind != JsonValueKind.Undefined ? query.Payload.GetRawText() : "{}";
-        }
-        // Path 3 & 4: Published template by ID or Slug
-        else
-        {
-            (templateStream, engineType, dataJson) = await ResolvePublishedTemplateStreamAsync(query, ct);
-        }
-
-        // Render Ephemeral Stream <Why: zero MinIO persistence, zero generation log mutations>
-        try
-        {
-            var engine = engineFactory.GetEngine(engineType);
-            return await engine.RenderStreamAsync(templateStream, dataJson, OutputFormat.Pdf, ct);
-        }
-        finally
-        {
-            await templateStream.DisposeAsync();
-        }
-    }
-
-    private async Task<(Stream Stream, RenderEngineType Engine, string DataJson)> ResolvePublishedTemplateStreamAsync(
-        Preview{Resource}Query query, CancellationToken ct)
-    {
-        var aggregate = query.{Aggregate}Id.HasValue
-            ? await repository.FindByIdAsync(new {Aggregate}Id(query.{Aggregate}Id.Value), ct)
-            : await repository.FindBySlugAsync({Aggregate}Slug.Create(query.Slug!), ct);
-
-        if (aggregate == null)
-            throw NotFoundException.For<{Aggregate}>(query.{Aggregate}Id?.ToString() ?? query.Slug ?? string.Empty);
-
-        var version = aggregate.GetPublishedVersion();
-        string dataJson;
-        if (dataBindingEngine != null)
-        {
-            var boundData = await dataBindingEngine.BindAndValidateAsync(aggregate, version, query.Payload, skipValidation: false, ct);
-            if (boundData.ValidationResult is { IsValid: false })
-            {
-                throw new SchemaValidationException(
-                    aggregate.Slug.Value, version.Version, boundData.ValidationResult.Errors);
-            }
-            dataJson = boundData.DataJson;
-        }
-        else
-        {
-            dataJson = query.Payload.ValueKind != JsonValueKind.Undefined ? query.Payload.GetRawText() : "{}";
-        }
-
-        var stream = await storagePort.OpenReadStreamAsync(StorageBuckets.Templates, version.StorageKey, ct);
-        return (stream, version.GetRenderEngineType(), dataJson);
-    }
-}
-```
-
-### 3.3 Template Version Manifest SSoT & Data Binding Engine Archetype (`DataBindingEngine`)
+### 3.3 Template Version Manifest SSoT & Data Binding Engine Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-003]:
-* Strictly deserializes the immutable `{Aggregate}Version.MappingsSnapshot` manifest and fails fast with `BusinessRuleViolationException` (`TEMPLATE_SNAPSHOT_MISSING`) if missing (never falls back to mutable `field_mappings` tables).
-* Resolves external SQL dataset configurations via `IDatasetResolver` (3 dependencies: repo, data protection, validator).
-* Executes dataset queries in parallel via `Parallel.ForEachAsync` (`MaxDegreeOfParallelism = 4`) and SHA-256 fingerprint caching via `IDatasetBatchExecutor`.
-* Applies field mappings, JSON path resolution, and math expressions directly without intermediate wrapper indirection.
-* Enforces fail-fast Draft-07 JSON Schema validation.
+* Canonical Engine: `SmkDoc.Application.Modules.DataBinding.Services.DataBindingEngine`
+* Invariant 1: Deserializes the immutable `TemplateVersion.MappingsSnapshot` manifest. Fails fast with `BusinessRuleViolationException` (`TEMPLATE_SNAPSHOT_MISSING`) if missing.
+* Invariant 2: Mutable `field_mappings` relational table is NEVER queried during document generation runtime.
+* Invariant 3: External SQL datasets execute in parallel via `Parallel.ForEachAsync` (`MaxDegreeOfParallelism = 4`).
+* Invariant 4: Validates payload fail-fast against JSON Schema Draft-07 (`SchemaValidationException` → 422).
 
-```csharp
-public sealed class DataBindingEngine(
-    IDatasetResolver datasetResolver,
-    IDatasetBatchExecutor datasetExecutor,
-    IMathExpressionResolver mathResolver,
-    IJsonSchemaValidationService schemaValidation,
-    TimeProvider timeProvider) : IDataBindingEngine
-{
-    public async Task<BoundDocumentData> BindAndValidateAsync(
-        {Aggregate} aggregate,
-        {Aggregate}Version version,
-        JsonElement rawPayload,
-        bool skipValidation,
-        CancellationToken ct)
-    {
-        // Step 1: Resolve Field Mappings Strictly from Immutable Manifest SSoT <Why: prevents relational drift>
-        if (string.IsNullOrWhiteSpace(version.MappingsSnapshot))
-        {
-            throw new BusinessRuleViolationException(
-                $"Published template version '{version.Version}' is missing an immutable MappingsSnapshot.",
-                "TEMPLATE_SNAPSHOT_MISSING");
-        }
-
-        var mappings = FieldMappingSnapshotSerializer.Deserialize(
-            aggregate.Id, version.MappingsSnapshot, timeProvider.GetUtcNow());
-
-        // Step 2: Resolve External SQL Dataset Configurations <Why: decrypt connections and validate queries>
-        var aliasMap = aggregate.TemplateDatasets.Count > 0
-            ? await datasetResolver.ResolveAssignmentsAsync(aggregate.TemplateDatasets, ct)
-            : new Dictionary<string, ResolvedDatasetContext>(StringComparer.OrdinalIgnoreCase);
-
-        // Step 3: Direct In-Memory Mapping, Batch Query Execution & Math Evaluation
-        var boundDict = InitializePayloadDict(rawPayload);
-        BindJsonMappings(rawPayload, mappings, boundDict);
-
-        if (aliasMap.Count > 0)
-        {
-            var aliasResults = await datasetExecutor.ExecuteBatchAsync(aliasMap, boundDict, aggregate.ProjectId.Value, ct);
-            BindSqlMappings(aliasResults, mappings, boundDict);
-        }
-
-        EvaluateMathExpressions(mappings, boundDict);
-
-        string dataJson = boundDict.Count > 0
-            ? JsonSerializer.Serialize(boundDict, JsonOptions)
-            : (rawPayload.ValueKind != JsonValueKind.Undefined ? rawPayload.GetRawText() : "{}");
-
-        // Step 4: Fail-Fast JSON Schema Gate <Why: prevent rendering invalid data against Draft-07 schema>
-        var validation = !skipValidation && !string.IsNullOrWhiteSpace(version.DataSchema)
-            ? schemaValidation.Validate(version.DataSchema, dataJson)
-            : null;
-
-        return new BoundDocumentData(dataJson, validation);
-    }
-}
-```
-
-### 3.4 Linear PEMR Generation Pipeline Archetype (`Generate{Resource}UseCase`)
->> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-004]:
-* Direct linear 4-step PEMR execution pipeline inside `Generate{Resource}UseCase` (Zero intermediate pipeline wrappers).
-* Connects Application directly to `IDataBindingEngine` and `IRenderEngineFactory`.
-* Enforces fail-fast JSON Schema Draft-07 validation with immediate validation failure auditing.
-* Spools unseekable engine outputs to `HybridSpoolStream` (`65_536`-byte pooled chunks) and uploads to MinIO before opening the DB write transaction (Pipeline A Spool-Before-Commit: single `< 5 ms` transaction).
-* Preserves Storage Perimeter Isolation by returning the gateway download path `/api/v1/generation-logs/{generationId}/artifact/file` (never internal MinIO presigned URLs) with compensating storage deletion if post-upload commit fails.
-
-```csharp
-public sealed class Generate{Resource}UseCase(
-    I{Aggregate}Repository repository,
-    IStoragePort storagePort,
-    IRenderEngineFactory engineFactory,
-    IDataBindingEngine dataBindingEngine,
-    IDocumentAuditService auditService,
-    IDocumentVersioningService versioningService,
-    IUnitOfWork unitOfWork,
-    ICurrentProjectContext projectContext,
-    TimeProvider timeProvider) : IUseCase<Generate{Resource}Command, Generate{Resource}ResultDto>
-{
-    public async Task<Generate{Resource}ResultDto> ExecuteAsync(
-        Generate{Resource}Command command, CancellationToken ct)
-    {
-        // Step 1: Parse & Guard (Fail-fast Tier 2 guard: throws TenantContextNotResolvedException (500) if unresolved)
-        var projectId = projectContext.GetRequiredProjectId();
-        var slug = {Aggregate}Slug.Create(command.Slug);
-        var outputFormat = ParseOutputFormat(command.OutputFormat);
-
-        // Step 2: Ensure <Why: precondition aggregate check & version resolution>
-        var aggregate = await repository.FindBySlugWithPublishedVersionAsync(slug, ct);
-        if (aggregate is null || !aggregate.IsActive)
-            throw NotFoundException.For<{Aggregate}>(slug.Value);
-
-        var currentVersion = aggregate.GetPublishedVersion();
-        var generationId = Guid.CreateVersion7();
-        var tenantId = projectId.Value;
-        string ext = outputFormat.Extension;
-        string outputKey = $"outputs/{tenantId:N}/{timeProvider.GetUtcNow():yyyy/MM/dd}/{slug.Value}_{generationId:N}.{ext}";
-
-        // Step 3: Mutate & Render/Upload <Why: streaming synthesis and bounded spooling before DB commit>
-        var render = await RenderAndUploadAsync(
-            aggregate, currentVersion, command.Payload, command.SkipValidation, outputFormat, outputKey, ct);
-
-        // Step 4: Finalize & Return <Why: single fast < 5 ms atomic commit, outbox audit, and compensating storage deletion>
-        return await FinalizeDocumentAsync(
-            command, aggregate, currentVersion, generationId, outputKey, outputFormat, render, ct);
-    }
-
-    private async Task<RenderOutput> RenderAndUploadAsync(
-        {Aggregate} aggregate,
-        {Aggregate}Version currentVersion,
-        JsonElement payload,
-        bool skipValidation,
-        OutputFormat outputFormat,
-        string outputKey,
-        CancellationToken ct)
-    {
-        var sw = Stopwatch.StartNew();
-        var engine = engineFactory.GetEngine(currentVersion.GetRenderEngineType());
-        string? preparedDataJson = null;
-
-        try
-        {
-            var boundData = await dataBindingEngine.BindAndValidateAsync(
-                aggregate, currentVersion, payload, skipValidation, ct);
-            preparedDataJson = boundData.DataJson;
-
-            if (boundData.ValidationResult is { IsValid: false })
-            {
-                sw.Stop();
-                var errorMsg = $"{boundData.ValidationResult.Errors.Count} schema violation(s) detected.";
-                await auditService.LogValidationFailureAsync(
-                    aggregate.Id.Value, currentVersion.Id, boundData.DataJson, outputFormat, (int)sw.ElapsedMilliseconds, errorMsg, ct);
-                await unitOfWork.CommitAsync(ct);
-
-                throw new SchemaValidationException(
-                    aggregate.Slug.Value, currentVersion.Version, boundData.ValidationResult.Errors);
-            }
-
-            await using var templateStream = await storagePort.OpenReadStreamAsync(StorageBuckets.Templates, currentVersion.StorageKey, ct);
-            var rawOutputStream = await engine.RenderStreamAsync(templateStream, boundData.DataJson, outputFormat, ct);
-
-            await using var spooled = await HybridSpoolStream.CreateAndDisposeSourceAsync(rawOutputStream, ct);
-            sw.Stop();
-
-            await storagePort.UploadAsync(
-                StorageBuckets.Outputs, outputKey, spooled.ContentStream, outputFormat.MimeType, ct);
-
-            return new RenderOutput(boundData.DataJson, spooled.FileSizeBytes, spooled.Sha256Hex, (int)sw.ElapsedMilliseconds);
-        }
-        catch (Exception ex) when (ex is not SchemaValidationException and not OperationCanceledException)
-        {
-            sw.Stop();
-            try
-            {
-                var fallbackPayload = preparedDataJson ?? (payload.ValueKind != JsonValueKind.Undefined ? payload.GetRawText() : "{}");
-                await auditService.LogFailureAsync(
-                    aggregate.Id.Value, currentVersion.Id, fallbackPayload, outputFormat, (int)sw.ElapsedMilliseconds, ex.Message, CancellationToken.None);
-                await unitOfWork.CommitAsync(CancellationToken.None);
-            }
-            catch (Exception auditEx)
-            {
-                Trace.TraceWarning("Failed to persist FAILED audit log: {0}", auditEx.Message);
-            }
-
-            throw;
-        }
-    }
-
-    private async Task<Generate{Resource}ResultDto> FinalizeDocumentAsync(
-        Generate{Resource}Command command,
-        {Aggregate} aggregate,
-        {Aggregate}Version currentVersion,
-        Guid generationId,
-        string outputKey,
-        OutputFormat outputFormat,
-        RenderOutput render,
-        CancellationToken ct)
-    {
-        try
-        {
-            var expiry = TimeSpan.FromHours(24);
-            string downloadPath = $"/api/v1/generation-logs/{generationId:D}/artifact/file";
-
-            await auditService.LogSuccessAsync(
-                generationId, aggregate.Id.Value, currentVersion.Id, render.PreparedDataJson, outputKey, outputFormat, render.FileSizeBytes, render.ElapsedMilliseconds, ct);
-
-            if (!string.IsNullOrWhiteSpace(command.DocumentRef))
-            {
-                await versioningService.RecordVersionAsync(
-                    command.DocumentRef, aggregate.Id.Value, currentVersion.Id, generationId, command.ChangeNote, ct);
-            }
-
-            await unitOfWork.CommitAsync(ct);
-
-            return new Generate{Resource}ResultDto(
-                generationId, command.DocumentRef, outputFormat.Extension, render.FileSizeBytes, render.Sha256Hex, downloadPath, timeProvider.GetUtcNow().Add(expiry));
-        }
-        catch (Exception)
-        {
-            try
-            {
-                await storagePort.DeleteAsync(StorageBuckets.Outputs, outputKey, CancellationToken.None);
-            }
-            catch (Exception cleanupEx)
-            {
-                Trace.TraceWarning("Failed to delete orphaned output '{0}': {1}", outputKey, cleanupEx.Message);
-            }
-
-            throw;
-        }
-    }
-
-    private static OutputFormat ParseOutputFormat(string format) =>
-        format.Trim().ToLowerInvariant() switch
-        {
-            "docx" => OutputFormat.Docx,
-            "xlsx" => OutputFormat.Xlsx,
-            _ => OutputFormat.Pdf
-        };
-
-    private readonly record struct RenderOutput(
-        string PreparedDataJson, long FileSizeBytes, string Sha256Hex, int ElapsedMilliseconds);
-}
-```
-
-### 3.5 Polymorphic Render Engine Factory Archetype (`RenderEngineFactory`)
+### 3.4 Polymorphic Render Engine Factory Blueprint (`IRenderEngineFactory`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-005]:
-* Injects all `IRenderEngine` implementations via DI into `RenderEngineFactory`.
-* Stores engines in an immutable `FrozenDictionary<RenderEngineType, IRenderEngine>` for zero-allocation $O(1)$ dispatch.
+* Canonical Factory: `SmkDoc.Infrastructure.Engines.RenderEngineFactory`
+* Stores engine strategies in an immutable `FrozenDictionary<RenderEngineType, IRenderEngine>` for zero-allocation $O(1)$ dispatch:
+  - `Html`: Gotenberg 8 headless Chromium microservice.
+  - `Docx`: DocumentFormat.OpenXml with document-scoped graphic frame IDs.
+  - `Xlsx`: ClosedXML with A4 auto-fit page setup.
 
-```csharp
-public sealed class RenderEngineFactory(IEnumerable<IRenderEngine> engines) : IRenderEngineFactory
-{
-    private readonly FrozenDictionary<RenderEngineType, IRenderEngine> _engines =
-        engines.ToFrozenDictionary(e => e.EngineType);
-
-    public IRenderEngine GetEngine(RenderEngineType engineType)
-    {
-        if (_engines.TryGetValue(engineType, out var engine))
-        {
-            return engine;
-        }
-
-        throw ExternalServiceException.EngineUnavailable(engineType.ToString());
-    }
-}
-```
-
-### 3.6 Open/Closed Linguistic Localization Strategy (`ILocalizedDataFormatter` & `ThaiDataFormatter`)
+### 3.5 Linguistic Localization & Thai Typography Specifications
 >> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-006]:
-* Formats dates, numbers, currency text words, and identification masks via injectable `ILocalizedDataFormatter` strategies conforming to the Open/Closed Principle.
-* `ThaiDataFormatter` formats dates with Buddhist Era offset (+543 years), formal Thai months, and standardized Thai Baht text (`บาทถ้วน`).
-* Pure stateless strategy instances registered via DI (`IEnumerable<ILocalizedDataFormatter>`); templates must never perform inline arithmetic or currency conversions.
+* Canonical Formatter: `SmkDoc.Infrastructure.Formatting.ThaiDataFormatter`
+* Invariant 1: Dates format with Buddhist Era offset (+543 years; e.g. `21 ตุลาคม 2569`). Wire JSON remains ISO 8601 Gregorian CE.
+* Invariant 2: Currency format converts decimals to standardized Thai Baht text (e.g. `หนึ่งพันสองร้อยบาทถ้วน`).
+* Invariant 3: Embedded Sarabun font declarations are injected by `HtmlLayoutProcessor` with Chromium outbound network egress disabled to guarantee deterministic tone-mark positioning.
 
-```csharp
-public interface ILocalizedDataFormatter
-{
-    string Locale { get; }
-    string FormatDate(DateTimeOffset date);
-    string FormatCurrencyWords(decimal amount);
-    string FormatPhoneNumber(string? phone);
-    string FormatNationalId(string? nationalId);
-}
+### 3.6 OpenXML DrawingML & ClosedXML Print Geometry Blueprint
+>> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-007, RULE-MECH-008]:
+* Canonical Utilities: `SmkDoc.Infrastructure.Engines.OpenXml.DocumentDrawingMlIdGenerator`, `SmkDoc.Infrastructure.Engines.ClosedXml.ExcelPageSetupExtensions`
+* Invariant 1: OpenXML `NonVisualDrawingProperties.Id` (`nvPr.Id`) must be a positive non-zero integer ($\ge 1$) generated sequentially by a document-scoped generator conforming to ECMA-376. Application-wide static counters are strictly prohibited.
+* Invariant 2: ClosedXML worksheets apply `worksheet.PageSetup.FitToPages(1, 0)` and `AdjustToContents()`, guaranteeing single-page horizontal width without column truncation.
 
-public sealed class ThaiDataFormatter : ILocalizedDataFormatter
-{
-    public string Locale => "th-TH";
-
-    public string FormatDate(DateTimeOffset date)
-    {
-        var buddhistYear = date.Year + 543;
-        var monthName = ResolveThaiMonthName(date.Month);
-        return $"{date.Day} {monthName} {buddhistYear}";
-    }
-
-    public string FormatCurrencyWords(decimal amount) =>
-        amount == 0 ? "ศูนย์บาทถ้วน" : ResolveBahtWords(amount);
-
-    public string FormatPhoneNumber(string? phone)
-    {
-        var digits = ExtractDigits(phone);
-        return digits.Length switch
-        {
-            10 => $"{digits[..3]}-{digits.Substring(3, 3)}-{digits[6..]}",
-            9 => $"{digits[..2]}-{digits.Substring(2, 3)}-{digits[5..]}",
-            _ => phone ?? string.Empty
-        };
-    }
-
-    public string FormatNationalId(string? idCard)
-    {
-        var digits = ExtractDigits(idCard);
-        return digits.Length == 13
-            ? $"{digits[0]}-{digits.Substring(1, 4)}-{digits.Substring(5, 5)}-{digits.Substring(10, 2)}-{digits[12]}"
-            : idCard ?? string.Empty;
-    }
-
-    private static string ResolveThaiMonthName(int month) => throw new NotImplementedException();
-    private static string ResolveBahtWords(decimal amount) => throw new NotImplementedException();
-    private static string ExtractDigits(string? input) => throw new NotImplementedException();
-}
-```
-
-### 3.7 OpenXML DrawingML Document-Scoped Graphic Frame ID Generator (`IDrawingMlIdGenerator`)
->> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-007]:
-* Intercepts all `NonVisualDrawingProperties` (`nvPr`) during OpenXML DOCX manipulation.
-* Instantiates `DocumentDrawingMlIdGenerator` scoped strictly to each DOCX package render session.
-* Ensures `nvPr.Id` is assigned a sequential, non-zero positive integer ($\ge 1$) within the document scope conforming to ECMA-376, eliminating application-wide static counters and wraparound corruption.
-
-```csharp
-public interface IDrawingMlIdGenerator
-{
-    uint NextId();
-    void EnsureNonZeroGraphicFrameId(NonVisualDrawingProperties nvPr);
-}
-
-public sealed class DocumentDrawingMlIdGenerator(uint initialId = 1) : IDrawingMlIdGenerator
-{
-    private uint _currentId = initialId;
-
-    public uint NextId()
-    {
-        if (_currentId == uint.MaxValue)
-        {
-            _currentId = 1; // Wraparound protection strictly within local document scope
-        }
-        return _currentId++;
-    }
-
-    public void EnsureNonZeroGraphicFrameId(NonVisualDrawingProperties nvPr)
-    {
-        if (nvPr.Id == null || nvPr.Id.Value == 0)
-        {
-            nvPr.Id = NextId();
-        }
-    }
-}
-```
-
-### 3.8 ClosedXML A4 Auto-Fit Archetype (`ExcelPageSetupExtensions`)
->> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-008]:
-* Configures `worksheet.PageSetup.PaperSize = XLPaperSize.A4Paper` and `PageOrientation = XLPageOrientation.Portrait`.
-* Calls `worksheet.PageSetup.FitToPages(1, 0)` so columns fit horizontally on a single page width.
-
-```csharp
-public static class ExcelPageSetupExtensions
-{
-    public static void ApplyA4FitToWidth(IXLWorksheet worksheet)
-    {
-        worksheet.PageSetup.PaperSize = XLPaperSize.A4Paper;
-        worksheet.PageSetup.PageOrientation = XLPageOrientation.Portrait;
-        worksheet.PageSetup.FitToPages(1, 0);
-        worksheet.Columns().AdjustToContents();
-    }
-}
-```
-
-### 3.9 Ephemeral Storage Retention & Auto-Purge Worker Archetype (`DocumentRetentionWorker`)
+### 3.7 Ephemeral Storage Retention & Auto-Purge Worker Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-MECH-009]:
-* Purges expired output files from MinIO `StorageBuckets.Outputs` on a background schedule.
-* Uses injected `TimeProvider` for all timestamp evaluations (`timeProvider.GetUtcNow()`).
-
-```csharp
-public sealed class DocumentRetentionWorker(
-    IServiceScopeFactory scopeFactory,
-    IOptions<DocumentRetentionWorkerOptions> options,
-    TimeProvider timeProvider,
-    ILogger<DocumentRetentionWorker> logger) : BackgroundService
-{
-    private readonly DocumentRetentionWorkerOptions _options = options.Value;
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                using var scope = scopeFactory.CreateScope();
-                var retentionService = scope.ServiceProvider.GetRequiredService<IDocumentRetentionService>();
-
-                var purgedCount = await retentionService.PurgeExpiredOutputsAsync(
-                    _options.RetentionPeriod,
-                    _options.BatchSize,
-                    stoppingToken);
-
-                if (purgedCount > 0)
-                {
-                    logger.LogInformation("Purged {Count} expired document outputs.", purgedCount);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogError(ex, "Error occurred during document retention purge cycle.");
-            }
-
-            await Task.Delay(_options.CheckInterval, timeProvider, stoppingToken);
-        }
-    }
-}
-```
+* Canonical Worker: `SmkDoc.Infrastructure.Workers.DocumentRetentionWorker`
+* Invariant: Background worker purges expired output artifacts from `StorageBuckets.Outputs` after 24 hours based on injected `TimeProvider.GetUtcNow()`.
 
 ---
 

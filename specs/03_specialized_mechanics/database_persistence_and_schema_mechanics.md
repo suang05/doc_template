@@ -118,214 +118,54 @@ Every entity in the database belongs to one of three multi-tenant tiers:
 
 ## 3. Level 3: Canonical Persistence Archetypes (Surgical AST Recipes)
 
-### 3.1 Primary Aggregate Configuration Archetype (`IEntityTypeConfiguration<{Aggregate}>`)
+### 3.1 Primary Aggregate Configuration Blueprint (`IEntityTypeConfiguration<{Aggregate}>`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-DB-001]:
-* Implements `IEntityTypeConfiguration<{Aggregate}>`.
-* Sets plural `snake_case` table name and explicit constraint names (`pk_`, `uq_`, `fk_`).
-* Configures sequential UUIDv7 with `.ValueGeneratedNever()`.
-* Enforces composite unique index `(ProjectId, Slug)` and optimistic concurrency token on `Version` (`bigint`).
+* Canonical Configuration: `SmkDoc.Infrastructure.Persistence.Configurations.Authoring.TemplateConfiguration`
+* Configures table name as plural `snake_case` with explicit constraint names (`pk_`, `uq_`, `fk_`).
+* Configures sequential UUIDv7 with `builder.Property(e => e.Id).ValueGeneratedNever()`.
+* Enforces composite unique index `(ProjectId, Slug)` and optimistic concurrency token on `Version` (`version bigint`).
 
 ```csharp
 public sealed class {Aggregate}Configuration : IEntityTypeConfiguration<{Aggregate}>
 {
     public void Configure(EntityTypeBuilder<{Aggregate}> builder)
     {
-        // Step 1: Physical Table & Key <Why: snake_case schema and application UUIDv7>
-        builder.ToTable("{aggregate-plural-snake}");
-        builder.HasKey(e => e.Id)
-            .HasName("pk_{aggregate-plural-snake}");
-        builder.Property(e => e.Id)
-            .ValueGeneratedNever()
-            .HasConversion(id => id.Value, v => new {Aggregate}Id(v));
-
-        // Step 2: Tenant Foreign Key & Composite Index <Why: tenant partition uniqueness>
-        builder.Property(e => e.ProjectId)
-            .HasConversion(DomainValueConverters.ProjectIdConverter);
-        builder.HasIndex(e => new { e.ProjectId, e.Slug })
-            .IsUnique()
-            .HasDatabaseName("uq_{aggregate-plural-snake}_project_id_slug");
-
-        // Step 3: Scalar Invariants & Conversions <Why: strongly-typed value objects>
-        builder.Property(e => e.Name).IsRequired().HasMaxLength(100)
-            .HasConversion(v => v.Value, v => {Aggregate}Name.Create(v));
-        builder.Property(e => e.Slug).IsRequired().HasMaxLength(100)
-            .HasConversion(s => s.Value, v => {Aggregate}Slug.Create(v));
-        builder.Property(e => e.Category).HasMaxLength(50);
-        builder.Property(e => e.IsActive).HasDefaultValue(true);
-
-        // Step 4: Audit Timestamps in UTC <Why: temporal traceability>
-        builder.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
-        builder.Property(e => e.UpdatedAt).HasDefaultValueSql("NOW()");
-
-        // Step 5: Optimistic Concurrency Token on Version <Why: Two-Phase Explicit Concurrency via version bigint>
-        builder.Property(e => e.Version)
-            .HasColumnName("version")
-            .IsRequired()
-            .IsConcurrencyToken();
-
-        // Step 6: Referential Integrity <Why: cascade only from parent project>
-        builder.HasOne<Project>()
-            .WithMany()
-            .HasForeignKey(e => e.ProjectId)
-            .HasConstraintName("fk_{aggregate-plural-snake}_projects_project_id")
-            .OnDelete(DeleteBehavior.Cascade);
-    }
-}
-```
-
----
-
-### 3.2 Child Member Configuration Archetype (`IEntityTypeConfiguration<{ChildEntity}>`)
->> MANDATORY CANONICAL BLUEPRINT [RULE-DB-002]:
-* Configures child entity belonging to an aggregate.
-* Enforces `DeleteBehavior.Cascade` strictly from parent aggregate root.
-* Maps complex unstructured properties to `jsonb`.
-
-```csharp
-public sealed class {Aggregate}VersionConfiguration : IEntityTypeConfiguration<{Aggregate}Version>
-{
-    public void Configure(EntityTypeBuilder<{Aggregate}Version> builder)
-    {
-        // Step 1: Table & Pre-Allocated Identity <Why: avoid sequence roundtrips>
-        builder.ToTable("{aggregate-singular-snake}_versions");
-        builder.HasKey(e => e.Id);
+        builder.ToTable("{aggregate_plural_snake}");
+        builder.HasKey(e => e.Id).HasName("pk_{aggregate_plural_snake}");
         builder.Property(e => e.Id).ValueGeneratedNever();
 
-        // Step 2: Parent Aggregate Relationship <Why: aggregate-level cascade boundary>
-        builder.Property(e => e.{Aggregate}Id)
-            .HasConversion(id => id.Value, v => new {Aggregate}Id(v));
-        builder.HasIndex(e => new { e.{Aggregate}Id, e.Version }).IsUnique();
+        // Tenant Partition Uniqueness Index
+        builder.HasIndex(e => new { e.ProjectId, e.Slug }).IsUnique().HasDatabaseName("uq_{aggregate_plural_snake}_project_id_slug");
 
-        // Step 3: Unstructured JSONB Payloads <Why: native PostgreSQL binary JSON>
-        builder.Property(e => e.DataSchema).HasColumnType("jsonb");
-        builder.Property(e => e.SamplePayload).HasColumnType("jsonb");
-        builder.Property(e => e.MappingsSnapshot).HasColumnType("jsonb");
+        // Two-Phase Concurrency Token (mapped to version bigint)
+        builder.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
 
-        // Step 4: Metadata & Audit <Why: version commit history>
-        builder.Property(e => e.CommitMessage).HasMaxLength(500);
-        builder.Property(e => e.CreatedBy).HasMaxLength(100);
-        builder.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
-
-        // Step 5: Enforce Intra-Aggregate Cascade <Why: versions die with aggregate root>
-        builder.HasOne(e => e.{Aggregate})
-            .WithMany(t => t.Versions)
-            .HasForeignKey(e => e.{Aggregate}Id)
-            .OnDelete(DeleteBehavior.Cascade);
+        // Cross-Aggregate Cascade Prohibited (Cascade from parent project only)
+        builder.HasOne<Project>().WithMany().HasForeignKey(e => e.ProjectId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 ```
 
----
+### 3.2 Child Member Configuration Blueprint (`IEntityTypeConfiguration<{ChildEntity}>`)
+>> MANDATORY CANONICAL BLUEPRINT [RULE-DB-002]:
+* Canonical Configuration: `SmkDoc.Infrastructure.Persistence.Configurations.Authoring.TemplateVersionConfiguration`
+* Invariant 1: Restricts `DeleteBehavior.Cascade` strictly to owned child entities within the same aggregate root (`Template` -> `TemplateVersion`). Cross-aggregate cascades are strictly prohibited.
+* Invariant 2: Maps dynamic unstructured content (`DataSchema`, `MappingsSnapshot`) to PostgreSQL `jsonb`.
 
-### 3.3 Multi-Tenant Global Query Filter & Concurrency Token Configuration in `AppDbContext`
+### 3.3 Multi-Tenant Global Query Filter & Concurrency Registration in `AppDbContext`
 >> MANDATORY CANONICAL BLUEPRINT [RULE-DB-003]:
-* Scans assembly for `IMustHaveProject` and `IConcurrencyAware` implementations.
-* Configures automatic fail-closed tenant filtering (`IsTenantResolved && e.ProjectId == CurrentTenantId`) on root entities and `.IsConcurrencyToken()` on `IConcurrencyAware.Version`.
-* Configures matching child query filters to eliminate EF Core warning 10622.
+* Canonical Context: `SmkDoc.Infrastructure.Persistence.AppDbContext`
+* Invariant 1: Automatically registers fail-closed query filter (`IsTenantResolved && e.ProjectId == CurrentTenantId`) on all `IMustHaveProject` entities.
+* Invariant 2: Automatically configures `.IsConcurrencyToken()` on `IConcurrencyAware.Version`.
+* Invariant 3: Registers matching child query filters (via parent navigation) to eliminate EF Core warning 10622.
 
-```csharp
-public sealed class AppDbContext : DbContext
-{
-    private static readonly MethodInfo ConfigureProjectFilterMethod = typeof(AppDbContext)
-        .GetMethod(nameof(ConfigureProjectFilter), BindingFlags.NonPublic | BindingFlags.Instance)!;
-
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        base.OnModelCreating(modelBuilder);
-
-        // Step 1: Apply all IEntityTypeConfiguration classes from assembly
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
-
-        // Step 2: Automatic Multi-Tenant Filter & Optimistic Concurrency Token Registration
-        foreach (var entityType in modelBuilder.Model.GetEntityTypes().ToList())
-        {
-            if (entityType.ClrType is null) continue;
-
-            if (typeof(IMustHaveProject).IsAssignableFrom(entityType.ClrType))
-            {
-                ConfigureProjectFilterMethod
-                    .MakeGenericMethod(entityType.ClrType)
-                    .Invoke(this, [modelBuilder]);
-            }
-
-            if (typeof(IConcurrencyAware).IsAssignableFrom(entityType.ClrType))
-            {
-                modelBuilder.Entity(entityType.ClrType)
-                    .Property(nameof(IConcurrencyAware.Version))
-                    .HasColumnName("version")
-                    .IsConcurrencyToken();
-            }
-        }
-
-        // Step 3: Matching Filters for Aggregate Child Entities (Eliminates EF Core 10622)
-        modelBuilder.Entity<{Aggregate}Version>()
-            .HasQueryFilter(v => v.{Aggregate} != null && IsTenantResolved && v.{Aggregate}.ProjectId == CurrentTenantId);
-    }
-
-    private void ConfigureProjectFilter<TEntity>(ModelBuilder modelBuilder) where TEntity : class, IMustHaveProject
-    {
-        modelBuilder.Entity<TEntity>().HasQueryFilter(e => IsTenantResolved && e.ProjectId == CurrentTenantId);
-    }
-}
-```
-
----
-
-### 3.4 Write-Side Tenant Enforcement Interceptor & PostgreSQL RLS (`TenantWriteEnforcementInterceptor`)
+### 3.4 Write-Side Tenant Enforcement Interceptor & PostgreSQL RLS Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-DB-004]:
-* Intercepts `SavingChangesAsync` before relational SQL execution (Layer 3 of the 5-Layer Multi-Tenant Isolation Architecture).
-* Verifies that every `Added`, `Modified`, or `Deleted` `IMustHaveProject` entity has a non-empty `ProjectId` matching `projectContext.GetRequiredProjectId()`, and prevents `ProjectId` modification on existing rows.
-* Sets `SET LOCAL app.current_project_id` on the active PostgreSQL transaction so PostgreSQL Row-Level Security (RLS, Layer 4) enforces tenant isolation at the database engine level.
-
-```csharp
-public sealed class TenantWriteEnforcementInterceptor(
-    ICurrentProjectContext projectContext) : SaveChangesInterceptor
-{
-    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-        DbContextEventData eventData,
-        InterceptionResult<int> result,
-        CancellationToken ct = default)
-    {
-        var context = eventData.Context;
-        if (context is null)
-            return await base.SavingChangesAsync(eventData, result, ct);
-
-        var hasTenantMutations = false;
-        ProjectId? activeProjectId = null;
-
-        foreach (var entry in context.ChangeTracker.Entries<IMustHaveProject>())
-        {
-            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
-                continue;
-
-            hasTenantMutations = true;
-            activeProjectId ??= projectContext.GetRequiredProjectId();
-
-            if (entry.Entity.ProjectId != activeProjectId.Value)
-            {
-                throw new TenantContextNotResolvedException(
-                    $"Entity '{entry.Entity.GetType().Name}' ProjectId '{entry.Entity.ProjectId}' does not match active tenant '{activeProjectId.Value}'.");
-            }
-
-            if (entry.State == EntityState.Modified &&
-                entry.Property(nameof(IMustHaveProject.ProjectId)).IsModified)
-            {
-                throw new BusinessRuleViolationException(
-                    "Modifying the tenant ProjectId of an existing aggregate is prohibited.",
-                    "TENANT_REASSIGNMENT_PROHIBITED");
-            }
-        }
-
-        if (hasTenantMutations && activeProjectId is { } pid)
-        {
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT set_config('app.current_project_id', {pid.Value.ToString()}, true);", ct);
-        }
-
-        return await base.SavingChangesAsync(eventData, result, ct);
-    }
-}
-```
+* Canonical Interceptor: `SmkDoc.Infrastructure.Persistence.Interceptors.TenantWriteEnforcementInterceptor`
+* Intercepts `SavingChangesAsync` before relational SQL execution (Layer 3 & 4 of 5-Layer Isolation).
+* Invariant 1: Verifies that every `Added`, `Modified`, or `Deleted` `IMustHaveProject` entity matches `projectContext.GetRequiredProjectId()`.
+* Invariant 2: Prohibits `ProjectId` modification on existing rows (throws `BusinessRuleViolationException` `TENANT_REASSIGNMENT_PROHIBITED`).
+* Invariant 3: Sets `SET LOCAL app.current_project_id` on the PostgreSQL transaction for Layer 4 Row-Level Security (RLS).
 
 ---
 

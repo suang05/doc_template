@@ -160,355 +160,93 @@ SmkDoc.IntegrationTests/
   - **Archetype A (`Create{Aggregate}UseCaseTests`)**: Mocks `ICurrentProjectContext` strictly because SUT consumes `ProjectId` via `projectContext.GetRequiredProjectId()`. Asserts fail-fast `TenantContextNotResolvedException`.
   - **Archetype B (`Update{Aggregate}UseCaseTests`, `List{Aggregate}sUseCaseTests`, `GetById`, `Delete`)**: Strictly PROHIBITS mocking `ICurrentProjectContext` or testing unresolved tenancy. SUT constructor omits context; ambient tenancy is guaranteed by Tier 1 Perimeter Guard and the 5-Layer Isolation Architecture. Verifies Two-Phase Explicit Concurrency via `ExpectedVersion`.
 
-#### 3.1.1 Archetype A: Entity-Creating / Key-Consuming UseCase Test (`Create{Aggregate}UseCaseTests`)
+#### 3.1.1 Archetype A: Entity-Creating / Key-Consuming UseCase Test Blueprint
+* Canonical Test Suite: `SmkDoc.Tests.Application.Modules.Authoring.Templates.Commands.CreateTemplateUseCaseTests`
+* Invariant: Mocks `ICurrentProjectContext` strictly because SUT consumes `ProjectId` via `projectContext.GetRequiredProjectId()`. Asserts fail-fast `TenantContextNotResolvedException` (500) and zero persistence calls.
+
 ```csharp
 public sealed class Create{Aggregate}UseCaseTests
 {
     private static readonly DateTimeOffset FixedUtcNow = new(2026, 11, 6, 12, 0, 0, TimeSpan.Zero);
-    private readonly I{Aggregate}Repository _{aggregate}Repository = Substitute.For<I{Aggregate}Repository>();
+    private readonly I{Aggregate}Repository _repository = Substitute.For<I{Aggregate}Repository>();
     private readonly ICurrentProjectContext _projectContext = Substitute.For<ICurrentProjectContext>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
     private readonly FakeTimeProvider _timeProvider = new(FixedUtcNow);
 
-    private Create{Aggregate}UseCase CreateSut() =>
-        new(_{aggregate}Repository, _projectContext, _unitOfWork, _timeProvider);
+    private Create{Aggregate}UseCase CreateSut() => new(_repository, _projectContext, _unitOfWork, _timeProvider);
 
     [Fact]
-    public async Task ExecuteAsync_WhenProjectContextIsUnresolved_ShouldThrowTenantContextNotResolvedExceptionWithoutTouchingPersistence()
+    public async Task ExecuteAsync_WhenContextUnresolved_ShouldThrowTenantContextNotResolvedException()
     {
-        // Step 1: Arrange <Why: explicit DAMP precondition setup for GetRequiredProjectId()>
+        // ARRANGE: Context resolution throws fail-fast exception
         _projectContext.GetRequiredProjectId().Returns(_ => throw new TenantContextNotResolvedException());
-        var command = new Create{Aggregate}Command("Sample Name", "sample-slug", "General");
         var sut = CreateSut();
+        
+        // ACT: Attempt to execute command
+        var act = () => sut.ExecuteAsync(new Create{Aggregate}Command("Name", "slug"), CancellationToken.None);
 
-        // Step 2: Act <Why: capture execution delegate for exception assertion>
-        var act = () => sut.ExecuteAsync(command, CancellationToken.None);
-
-        // Step 3: Assert <Why: verify fail-fast guard and zero side-effects>
+        // ASSERT: Throws 500 equivalent and executes zero persistence writes
         await act.Should().ThrowAsync<TenantContextNotResolvedException>();
-        _{aggregate}Repository.DidNotReceive().Add(Arg.Any<{Aggregate}>());
+        _repository.DidNotReceive().Add(Arg.Any<{Aggregate}>());
         await _unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenSlugAlreadyExists_ShouldThrowConflictException()
-    {
-        // Step 1: Arrange <Why: configure unique constraint collision on normalized slug>
-        var projectId = new ProjectId(Guid.CreateVersion7());
-        _projectContext.GetRequiredProjectId().Returns(projectId);
-        var command = new Create{Aggregate}Command("Sample Name", "Sample-Slug", "General");
-        _{aggregate}Repository.SlugExistsAsync(projectId, Arg.Is<{Aggregate}Slug>(s => s.Value == "sample-slug"), Arg.Any<CancellationToken>())
-            .Returns(true);
-
-        var sut = CreateSut();
-
-        // Step 2: Act <Why: invoke business execution>
-        var act = () => sut.ExecuteAsync(command, CancellationToken.None);
-
-        // Step 3: Assert <Why: verify business conflict guard>
-        await act.Should().ThrowAsync<ConflictException>();
-        _{aggregate}Repository.DidNotReceive().Add(Arg.Any<{Aggregate}>());
-        await _unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenCommandIsValid_ShouldPersistAggregateAndReturnDto()
-    {
-        // Step 1: Arrange <Why: configure valid execution path>
-        var projectId = new ProjectId(Guid.CreateVersion7());
-        _projectContext.GetRequiredProjectId().Returns(projectId);
-        var command = new Create{Aggregate}Command("Sample Name", "Sample-Slug", "General");
-        _{aggregate}Repository.SlugExistsAsync(projectId, Arg.Any<{Aggregate}Slug>(), Arg.Any<CancellationToken>())
-            .Returns(false);
-
-        var sut = CreateSut();
-
-        // Step 2: Act <Why: execute complete use case pipeline>
-        var result = await sut.ExecuteAsync(command, CancellationToken.None);
-
-        // Step 3: Assert <Why: verify DTO mapping and persistence calls>
-        result.Should().NotBeNull();
-        result.ProjectId.Should().Be(projectId.Value);
-        result.Name.Should().Be("Sample Name");
-        result.Slug.Should().Be("sample-slug");
-        result.Category.Should().Be("General");
-        result.Version.Should().Be(1);
-
-        _{aggregate}Repository.Received(1).Add(Arg.Any<{Aggregate}>());
-        await _unitOfWork.Received(1).CommitAsync(Arg.Any<CancellationToken>());
     }
 }
 ```
 
-#### 3.1.2 Archetype B: ID-Based / EF-Filtered Query or Mutation UseCase Test (`Update{Aggregate}UseCaseTests`)
+#### 3.1.2 Archetype B: ID-Based / EF-Filtered Query or Mutation UseCase Test Blueprint
+* Canonical Test Suite: `SmkDoc.Tests.Application.Modules.Authoring.Templates.Commands.UpdateTemplateUseCaseTests`
+* Invariant: Constructor strictly omits `ICurrentProjectContext` (zero phantom context mock). Verifies Two-Phase Explicit Concurrency via `ExpectedVersion`.
+
 ```csharp
 public sealed class Update{Aggregate}UseCaseTests
 {
-    private static readonly DateTimeOffset FixedUtcNow = new(2026, 11, 6, 12, 0, 0, TimeSpan.Zero);
-    private readonly I{Aggregate}Repository _{aggregate}Repository = Substitute.For<I{Aggregate}Repository>();
+    private readonly I{Aggregate}Repository _repository = Substitute.For<I{Aggregate}Repository>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
-    private readonly FakeTimeProvider _timeProvider = new(FixedUtcNow);
+    private readonly FakeTimeProvider _timeProvider = new(new DateTimeOffset(2026, 11, 6, 12, 0, 0, TimeSpan.Zero));
 
-    // Zero Phantom Context & Zero Ambient Concurrency Mock: pure explicit dependencies
-    private Update{Aggregate}UseCase CreateSut() =>
-        new(_{aggregate}Repository, _unitOfWork, _timeProvider);
+    private Update{Aggregate}UseCase CreateSut() => new(_repository, _unitOfWork, _timeProvider);
 
     [Fact]
-    public async Task ExecuteAsync_WhenEntityDoesNotExist_ShouldThrowNotFound()
+    public async Task ExecuteAsync_WhenExpectedVersionMismatches_ShouldThrowPreconditionFailedException()
     {
-        // Step 1: Arrange <Why: entity not found in tenant partition via EF Core filter>
-        var aggregateId = {Aggregate}Id.New();
-        _{aggregate}Repository.FindByIdAsync(aggregateId, Arg.Any<CancellationToken>())
-            .Returns(({Aggregate}?)null);
+        // ARRANGE: Repository returns entity with stale/mismatched version
+        var entity = {Aggregate}Builder.Default.WithVersion(1).Build();
+        _repository.FindByIdAsync(entity.Id, Arg.Any<CancellationToken>()).Returns(entity);
 
-        var command = new Update{Aggregate}Command(aggregateId, "Updated Name", "General", ExpectedVersion: 1);
         var sut = CreateSut();
+        
+        // ACT: Provide command with conflicting ExpectedVersion
+        var act = () => sut.ExecuteAsync(new Update{Aggregate}Command(entity.Id, "New Name", ExpectedVersion: 2), CancellationToken.None);
 
-        // Step 2: Act & Assert
-        var act = () => sut.ExecuteAsync(command, CancellationToken.None);
-        await act.Should().ThrowAsync<NotFoundException>();
-        await _unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenExpectedVersionDoesNotMatch_ShouldThrowPreconditionFailedWithoutCommitting()
-    {
-        // Step 1: Arrange <Why: entity is at Version 1, caller sent stale ExpectedVersion 2>
-        var aggregateId = {Aggregate}Id.New();
-        var entity = {Aggregate}Builder.Default.Build();
-        _{aggregate}Repository.FindByIdAsync(aggregateId, Arg.Any<CancellationToken>())
-            .Returns(entity);
-
-        var command = new Update{Aggregate}Command(aggregateId, "Updated Name", "General", ExpectedVersion: 2);
-        var sut = CreateSut();
-
-        // Step 2: Act & Assert
-        var act = () => sut.ExecuteAsync(command, CancellationToken.None);
+        // ASSERT: Fails fast with 412 PreconditionFailed before mutating state or committing
         await act.Should().ThrowAsync<PreconditionFailedException>();
         await _unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
     }
-
-    [Fact]
-    public async Task ExecuteAsync_WhenValidCommandAndMatchingVersion_ShouldIncrementVersionAndCommit()
-    {
-        // Step 1: Arrange <Why: existing entity loaded at Version 1>
-        var aggregateId = {Aggregate}Id.New();
-        var entity = {Aggregate}Builder.Default.Build();
-        _{aggregate}Repository.FindByIdAsync(aggregateId, Arg.Any<CancellationToken>())
-            .Returns(entity);
-
-        var command = new Update{Aggregate}Command(aggregateId, "Updated Name", "General", ExpectedVersion: 1);
-        var sut = CreateSut();
-
-        // Step 2: Act
-        var result = await sut.ExecuteAsync(command, CancellationToken.None);
-
-        // Step 3: Assert
-        result.Should().NotBeNull();
-        result.Version.Should().Be(2);
-        await _unitOfWork.Received(1).CommitAsync(Arg.Any<CancellationToken>());
-    }
 }
 ```
 
-### 3.2 Domain Aggregate Invariant Test Archetype
+### 3.2 Domain Aggregate Invariant Test Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-TEST-002]:
-* Uses 100% real domain entities (prohibits mocking domain entities via NSubstitute).
-* Asserts invariant enforcement by testing state transitions and expected domain exceptions.
+* Canonical Test Suite: `SmkDoc.Tests.Domain.Entities.TemplateTests`
+* 100% Real POCOs (prohibits `Substitute.For<{Aggregate}>()`).
+* Verifies static `Create(...)` factory invariants, mutation verbs, and monotonic `Version` advance via `SetUpdated(now)`.
 
-```csharp
-public sealed class {Aggregate}AggregateTests
-{
-    private readonly DateTimeOffset _fixedNow = new(2026, 10, 27, 12, 0, 0, TimeSpan.Zero);
-
-    [Fact]
-    public void Create_WhenArgumentsAreValid_ShouldInstantiateActiveAggregateWithEmptyCollections()
-    {
-        // Step 1: Arrange & Act <Why: verify canonical factory instantiation>
-        var projectId = new ProjectId(Guid.CreateVersion7());
-        var name = {Aggregate}Name.Create("Sample Name");
-        var slug = {Aggregate}Slug.Create("sample-slug");
-
-        var aggregate = {Aggregate}.Create(projectId, name, slug, "General", _fixedNow);
-
-        // Step 2: Assert <Why: prove aggregate initial state invariants>
-        aggregate.Should().NotBeNull();
-        aggregate.ProjectId.Should().Be(projectId);
-        aggregate.Name.Value.Should().Be("Sample Name");
-        aggregate.IsActive.Should().BeTrue();
-        aggregate.Children.Should().BeEmpty();
-        aggregate.CreatedAt.Should().Be(_fixedNow);
-    }
-
-    [Fact]
-    public void Deactivate_WhenAggregateIsActive_ShouldSetIsActiveToFalseAndTrackUpdate()
-    {
-        // Step 1: Arrange <Why: create active baseline aggregate>
-        var aggregate = {Aggregate}.Create(new ProjectId(Guid.CreateVersion7()), {Aggregate}Name.Create("Test"), {Aggregate}Slug.Create("test"), null, _fixedNow);
-        var laterNow = _fixedNow.AddHours(2);
-
-        // Step 2: Act <Why: execute expressive mutation verb>
-        aggregate.Deactivate(laterNow);
-
-        // Step 3: Assert <Why: verify scalar update and timestamp tracking>
-        aggregate.IsActive.Should().BeFalse();
-        aggregate.UpdatedAt.Should().Be(laterNow);
-    }
-}
-```
-
-### 3.3 Isolated FluentValidation Archetype (`TestValidate()`)
+### 3.3 Isolated FluentValidation Test Blueprint (`TestValidate()`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-TEST-003]:
-* Tests FluentValidation validators in isolation from UseCase orchestrators using `FluentValidation.TestHelper`.
-* Asserts via `result.ShouldHaveValidationErrorFor(...)` or `result.ShouldNotHaveAnyValidationErrors()`.
+* Canonical Test Suite: `SmkDoc.Tests.Application.Modules.Authoring.Templates.Commands.CreateTemplateCommandValidatorTests`
+* Tests FluentValidation rules in isolation via `TestValidate()`, asserting `ShouldHaveValidationErrorFor(x => x.Property)` or `ShouldNotHaveAnyValidationErrors()`.
 
-```csharp
-public sealed class {Verb}{Aggregate}CommandValidatorTests
-{
-    private readonly {Verb}{Aggregate}CommandValidator _sut = new();
-
-    [Fact]
-    public void Validate_WhenNameIsEmpty_ShouldHaveValidationError()
-    {
-        // Arrange
-        var command = new {Verb}{Aggregate}Command("", "valid-slug", null);
-
-        // Act
-        var result = _sut.TestValidate(command);
-
-        // Assert
-        result.ShouldHaveValidationErrorFor(c => c.Name);
-    }
-
-    [Fact]
-    public void Validate_WhenSlugContainsUppercase_ShouldHaveValidationError()
-    {
-        // Arrange
-        var command = new {Verb}{Aggregate}Command("Valid Name", "INVALID_SLUG", null);
-
-        // Act
-        var result = _sut.TestValidate(command);
-
-        // Assert
-        result.ShouldHaveValidationErrorFor(c => c.Slug);
-    }
-
-    [Fact]
-    public void Validate_WhenCommandIsValid_ShouldNotHaveAnyValidationErrors()
-    {
-        // Arrange
-        var command = new {Verb}{Aggregate}Command("Valid Name", "valid-slug", "General");
-
-        // Act
-        var result = _sut.TestValidate(command);
-
-        // Assert
-        result.ShouldNotHaveAnyValidationErrors();
-    }
-}
-```
-
-### 3.4 Hybrid Object Mother / Fluent Builder Archetype
+### 3.4 Hybrid Object Mother / Test Builder Pattern
 >> MANDATORY CANONICAL BLUEPRINT [RULE-TEST-004]:
-* Pre-populated with valid defaults (Object Mother).
-* Fluent chaining methods (`With*`) returning `this`.
-* Implicit cast operator `public static implicit operator {Aggregate}({Aggregate}Builder builder) => builder.Build();`.
+* Canonical Builder: `SmkDoc.Tests.Common.Builders.TemplateBuilder`
+* Pre-populated valid defaults (Object Mother) with fluent chain overrides (`With*`) and implicit cast operator:
+  `public static implicit operator {Aggregate}({Aggregate}Builder builder) => builder.Build();`
 
-```csharp
-public sealed class {Aggregate}Builder
-{
-    private ProjectId _projectId = new(Guid.CreateVersion7());
-    private {Aggregate}Name _name = {Aggregate}Name.Create("Default Name");
-    private {Aggregate}Slug _slug = {Aggregate}Slug.Create("default-slug");
-    private string? _category = "General";
-    private bool _isActive = true;
-    private DateTimeOffset _now = new(2026, 10, 27, 12, 0, 0, TimeSpan.Zero);
-
-    public static {Aggregate}Builder Default => new();
-
-    public {Aggregate}Builder WithProjectId(ProjectId projectId)
-    {
-        _projectId = projectId;
-        return this;
-    }
-
-    public {Aggregate}Builder WithName(string name)
-    {
-        _name = {Aggregate}Name.Create(name);
-        return this;
-    }
-
-    public {Aggregate}Builder WithSlug(string slug)
-    {
-        _slug = {Aggregate}Slug.Create(slug);
-        return this;
-    }
-
-    public {Aggregate}Builder WithCategory(string? category)
-    {
-        _category = category;
-        return this;
-    }
-
-    public {Aggregate}Builder AsInactive()
-    {
-        _isActive = false;
-        return this;
-    }
-
-    public {Aggregate}Builder AsActive()
-    {
-        _isActive = true;
-        return this;
-    }
-
-    public {Aggregate} Build()
-    {
-        var aggregate = {Aggregate}.Create(_projectId, _name, _slug, _category, _now);
-        if (!_isActive) aggregate.Deactivate(_now);
-        return aggregate;
-    }
-
-    public static implicit operator {Aggregate}({Aggregate}Builder builder) => builder.Build();
-}
-
-public static class a{Aggregate}
-{
-    public static {Aggregate}Builder AsActive() => {Aggregate}Builder.Default.AsActive();
-    public static {Aggregate}Builder AsInactive() => {Aggregate}Builder.Default.AsInactive();
-}
-```
-
-### 3.5 Integration Test Archetype (`SmkDocApiFactory` & Testcontainers)
+### 3.5 Integration Test Blueprint (`SmkDocApiFactory` & Testcontainers)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-TEST-005]:
-* Placed strictly under `SmkDoc.IntegrationTests`.
-* Uses `WebApplicationFactory<Program>` with PostgreSQL and MinIO container fixtures.
-* Asserts HTTP status codes, RFC 9457 ProblemDetails envelopes, and database commits end-to-end.
-
-```csharp
-[Collection("Integration")]
-public sealed class {Aggregate}EndpointIntegrationTests(SmkDocApiFactory factory) : IClassFixture<SmkDocApiFactory>
-{
-    private readonly HttpClient _client = factory.CreateClient();
-
-    [Fact]
-    public async Task Create{Aggregate}_WhenPayloadIsValid_ShouldReturn201CreatedAndPersistToPostgres()
-    {
-        // Step 1: Arrange <Why: build valid JSON request model>
-        var request = new Create{Aggregate}Request("Integration Sample", "integration-sample", "Testing");
-
-        // Step 2: Act <Why: invoke real HTTP pipeline through Testcontainers>
-        var httpResponse = await _client.PostAsJsonAsync("api/v1/{aggregate-kebab-plural}", request);
-
-        // Step 3: Assert <Why: verify HTTP wire contract and response envelope>
-        httpResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var envelope = await httpResponse.Content.ReadFromJsonAsync<ApiResponse<{Aggregate}ResultDto>>();
-        envelope.Should().NotBeNull();
-        envelope!.Data.Name.Should().Be("Integration Sample");
-        envelope.Data.Slug.Should().Be("integration-sample");
-    }
-}
-```
+* Canonical Integration Harness: `SmkDoc.IntegrationTests.Fixtures.SmkDocApiFactory`
+* Resides strictly under `SmkDoc.IntegrationTests` backed by Testcontainers (PostgreSQL, MinIO).
+* Tests end-to-end HTTP pipeline, Tier 1 perimeter routing, RLS isolation, and database commits.
 
 ---
 

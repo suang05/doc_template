@@ -181,30 +181,33 @@ When an aggregate's capabilities exceed 5 UseCases, or encompass specialized ope
 
 ## 3. Level 3: Canonical Presentation Archetypes (Surgical AST Recipes)
 
-### 3.1 Thin Primary Controller Archetype (`{Aggregate}sController`)
+### 3.1 The 3-Step Controller Cadence AST Blueprint (`{Aggregate}sController`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-API-001]:
-* Inherits from `ControllerBase`, applies `[ApiController]`, marks class `sealed`, and defines route as `[Route("api/v1/{plural-kebab-resource}")]`.
-* Injects single-responsibility `IUseCase<TRequest, TResponse>` abstractions via primary constructor ($\le 5$ dependencies).
-* Action methods stay thin ($\le 5$ LOC): execute 3-step dispatcher (Instantiate Input, Execute UseCase to `var result`, Envelope Return).
-* Binds `If-Match: "v{version}"` on `PUT`, `DELETE`, and `:verb` via `[FromIfMatch] long expectedVersion` (`IfMatchVersionBinder` throws `428 PRECONDITION_REQUIRED` if missing and `412 PRECONDITION_FAILED` if malformed), and `ETagResponseFilter` emits `ETag: "v{version}"` from `IHasVersion` on `2xx` egress.
+* Canonical Controller: `SmkDoc.Api.Controllers.Authoring.TemplatesController`
+* Inherits `ControllerBase`, decorated with `[ApiController]`, `[Route("api/v1/{resources}")]`, `[EnableRateLimiting("api")]`.
+* Constructor injections $\le 5$ single-responsibility `IUseCase<TRequest, TResponse>` dependencies.
+* Action methods stay thin ($\le 5$ LOC): execute strictly the 3-step dispatcher.
+* Versioned `PUT`/`DELETE` binds `[FromIfMatch] long expectedVersion` (`428` if missing, `412` if malformed). `ETagResponseFilter` emits `ETag: "v{version}"` on `2xx` egress.
 
 ```csharp
 [ApiController]
-[Route("api/v1/{aggregate-kebab-plural}")]
+[Route("api/v1/{resources}")]
 [EnableRateLimiting("api")]
 public sealed class {Aggregate}sController(
     IUseCase<List{Aggregate}sQuery, {Aggregate}PagedResultDto> listUseCase,
     IUseCase<Get{Aggregate}ByIdQuery, {Aggregate}ResultDto> getByIdUseCase,
     IUseCase<Create{Aggregate}Command, {Aggregate}ResultDto> createUseCase,
-    IUseCase<Update{Aggregate}Command, {Aggregate}ResultDto> updateUseCase,
-    IUseCase<Delete{Aggregate}Command> deleteUseCase) : ControllerBase
+    IUseCase<Update{Aggregate}Command, {Aggregate}ResultDto> updateUseCase) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(PagedApiResponse<{Aggregate}ResultDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int limit = 20, [FromQuery] bool includeTotal = false, CancellationToken ct)
+    public async Task<IActionResult> List([FromQuery] int page = 1, [FromQuery] int limit = 20, CancellationToken ct = default)
     {
-        var query = new List{Aggregate}sQuery(null, null, null, page, limit, includeTotal);
+        // STEP 1: Parse pagination & query primitives
+        var query = new List{Aggregate}sQuery(null, page, limit); // <Why: Explicit query object prevents inline allocation noise>
+        // STEP 2: Dispatch to UseCase
         var result = await listUseCase.ExecuteAsync(query, ct);
+        // STEP 3: Project envelope response
         return Ok(new PagedApiResponse<{Aggregate}ResultDto>(result.Items, PaginationMetadata.ForOffset(result.Page, result.Limit, result.TotalCount)));
     }
 
@@ -213,9 +216,13 @@ public sealed class {Aggregate}sController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById([FromRoute] Guid id, CancellationToken ct)
     {
-        var query = new Get{Aggregate}ByIdQuery(new {Aggregate}Id(id));
+        // STEP 1: Parse & unwrap domain primitives
+        var aggregateId = new {Aggregate}Id(id); // Value Object unwrap; throws DomainValidationException
+        // STEP 2: Instantiate query DTO
+        var query = new Get{Aggregate}ByIdQuery(aggregateId); // <Why: Decouple wire identifier from CQRS query contract>
+        // STEP 3: Dispatch & project envelope
         var result = await getByIdUseCase.ExecuteAsync(query, ct);
-        return Ok(new ApiResponse<{Aggregate}ResultDto>(result));
+        return Ok(new ApiResponse<{Aggregate}ResultDto>(result)); // Strict 200 envelope
     }
 
     [HttpPost]
@@ -224,168 +231,39 @@ public sealed class {Aggregate}sController(
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> Create([FromBody] Create{Aggregate}Request request, CancellationToken ct)
     {
-        var command = new Create{Aggregate}Command(request.Name, request.Slug, request.Category);
+        // STEP 1: Instantiate command DTO from validated request
+        var command = new Create{Aggregate}Command(request.Name, request.Slug); // <Why: Prevent ObjectInstantiation violation; explicit telemetry anchor>
+        // STEP 2: Dispatch to UseCase
         var result = await createUseCase.ExecuteAsync(command, ct);
+        // STEP 3: Return 201 Created with Location URI & envelope
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse<{Aggregate}ResultDto>(result));
     }
 
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<{Aggregate}ResultDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status412PreconditionFailed)]
-    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(StatusCodes.Status428PreconditionRequired)]
-    public async Task<IActionResult> Update(
-        [FromRoute] Guid id,
-        [FromIfMatch] long expectedVersion,
-        [FromBody] Update{Aggregate}Request request,
-        CancellationToken ct)
+    public async Task<IActionResult> Update([FromRoute] Guid id, [FromIfMatch] long expectedVersion, [FromBody] Update{Aggregate}Request request, CancellationToken ct)
     {
-        var command = new Update{Aggregate}Command(new {Aggregate}Id(id), request.Name, request.Category, expectedVersion);
+        // STEP 1: Parse route identifier & combine with concurrency token
+        var aggregateId = new {Aggregate}Id(id); // Value Object unwrap
+        var command = new Update{Aggregate}Command(aggregateId, request.Name, expectedVersion); // <Why: Explicit 2-Phase Concurrency token>
+        // STEP 2: Dispatch to UseCase
         var result = await updateUseCase.ExecuteAsync(command, ct);
+        // STEP 3: Project envelope with version for ETag filter
         return Ok(new ApiResponse<{Aggregate}ResultDto>(result));
     }
-
-    [HttpDelete("{id:guid}")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status412PreconditionFailed)]
-    [ProducesResponseType(StatusCodes.Status428PreconditionRequired)]
-    public async Task<IActionResult> Delete(
-        [FromRoute] Guid id,
-        [FromIfMatch] long expectedVersion,
-        CancellationToken ct)
-    {
-        var command = new Delete{Aggregate}Command(new {Aggregate}Id(id), expectedVersion);
-        await deleteUseCase.ExecuteAsync(command, ct);
-        return NoContent();
-    }
-
-    // For reversible state disable transitions (instead of DELETE), expose a dedicated custom-verb action
-    // (kept in a focused *LifecycleController when constructor dependencies would exceed 5 UseCases):
-    // [HttpPost("{id:guid}:deactivate")] -> Ok(new ApiResponse<{Aggregate}ResultDto>(result)) + updated ETag.
 }
 ```
 
-### 3.2 Centralized RFC 9457 Global Exception Handler & ProblemDetails SSoT Archetype
+### 3.2 Centralized RFC 9457 Global Exception Handler Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-API-002]:
-* Implements `IExceptionHandler` delegating RFC 9457 construction to `ProblemDetailsBuilder` (which sets `type` to `https://{api-host}/problems/{kebab-error-code}`) and serialization to `IProblemDetailsService`.
-* Attaches W3C trace ID (`Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier`) as `problemDetails.Extensions["traceId"]`.
-* Maps both `PreconditionFailedException` (Step 2 pre-check) and `DbUpdateConcurrencyException` (Step 4 atomic commit race) to `412 Precondition Failed` (`PRECONDITION_FAILED`), `PreconditionRequiredException` to `428 Precondition Required` (`PRECONDITION_REQUIRED`), and projects `FluentValidation.ValidationException`, `DomainValidationException`, and `SchemaValidationException` uniformly into `errors: [{ pointer, code, message }]` without leaking raw `exception.Message`.
-
-```csharp
-public sealed class GlobalExceptionHandler(
-    ILogger<GlobalExceptionHandler> logger,
-    IProblemDetailsService problemDetailsService) : IExceptionHandler
-{
-    private const string UnexpectedErrorDetail = "An unexpected error occurred.";
-    private const string PreconditionFailedDetail =
-        "The resource was modified since you last read it. Fetch the latest version and retry.";
-
-    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken ct)
-    {
-        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
-        {
-            logger.LogDebug("Request aborted by client ({Path}).", httpContext.Request.Path);
-            return true;
-        }
-
-        var (status, title, errorCode) = ResolveExceptionDetails(exception);
-        var traceId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier;
-
-        LogException(exception, status, errorCode, traceId);
-
-        var problemDetails = ProblemDetailsBuilder.Create(
-            status: status,
-            title: title,
-            detail: ResolveDetailMessage(exception, status),
-            errorCode: errorCode,
-            instance: httpContext.Request.Path,
-            traceId: traceId,
-            errors: ExtractValidationErrors(exception));
-
-        httpContext.Response.StatusCode = status;
-        await problemDetailsService.WriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            ProblemDetails = problemDetails,
-            Exception = exception
-        });
-
-        return true;
-    }
-
-    private void LogException(Exception exception, int status, string errorCode, string traceId)
-    {
-        if (status >= StatusCodes.Status500InternalServerError)
-        {
-            logger.LogError(exception, "Unhandled 5xx Server Error [{ErrorCode}] (TraceId: {TraceId})", errorCode, traceId);
-            return;
-        }
-
-        logger.LogWarning("Handled 4xx Client/Domain Error [{ErrorCode}] (TraceId: {TraceId})", errorCode, traceId);
-    }
-
-    private static string ResolveDetailMessage(Exception exception, int status) =>
-        exception switch
-        {
-            ProjectContextRequiredException => "The Project-Id header is required for Data Plane requests.",
-            ProjectContextMismatchException => "The Project-Id header does not match the active credential.",
-            UnauthorizedException => "Authentication credentials are missing or invalid.",
-            ForbiddenException or CrossTenantAccessDeniedException => "You do not have permission to perform this action.",
-            ProjectDeactivatedException => "The target project is deactivated.",
-            SecurityViolationException => "Outbound connection to the specified target is not permitted by network policy.",
-            NotFoundException => "The requested resource was not found.",
-            ConflictException or BusinessRuleViolationException => "The operation conflicts with the current resource state.",
-            DraftExpiredException => "The referenced template draft has expired.",
-            PreconditionFailedException or DbUpdateConcurrencyException => PreconditionFailedDetail,
-            PreconditionRequiredException => "An If-Match header with the current resource version is required.",
-            FluentValidation.ValidationException or DomainValidationException => "One or more validation errors occurred.",
-            SchemaValidationException => "The submitted payload failed template JSON schema validation.",
-            ExternalServiceException => "An upstream dependency failed to complete the request.",
-            _ when status >= StatusCodes.Status500InternalServerError => UnexpectedErrorDetail,
-            _ => "The request could not be processed."
-        };
-
-    private static IReadOnlyList<ValidationErrorItem>? ExtractValidationErrors(Exception exception) =>
-        exception switch
-        {
-            FluentValidation.ValidationException fv => fv.Errors
-                .Select(e => new ValidationErrorItem($"/{ToCamelCasePointer(e.PropertyName)}", e.ErrorCode, e.ErrorMessage))
-                .ToArray(),
-            DomainValidationException dv => dv.Errors,
-            SchemaValidationException sv => sv.Errors,
-            _ => null
-        };
-
-    private static (int Status, string Title, string ErrorCode) ResolveExceptionDetails(Exception exception) =>
-        exception switch
-        {
-            UnauthorizedException or UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized", "UNAUTHORIZED"),
-            ProjectContextRequiredException => (StatusCodes.Status400BadRequest, "Project Context Required", "PROJECT_CONTEXT_REQUIRED"),
-            ProjectContextMismatchException => (StatusCodes.Status400BadRequest, "Project Context Mismatch", "PROJECT_CONTEXT_MISMATCH"),
-            CrossTenantAccessDeniedException => (StatusCodes.Status403Forbidden, "Cross-Tenant Access Denied", "CROSS_TENANT_ACCESS_DENIED"),
-            ProjectDeactivatedException => (StatusCodes.Status403Forbidden, "Project Deactivated", "PROJECT_DEACTIVATED"),
-            SecurityViolationException => (StatusCodes.Status403Forbidden, "Egress Denied", "EGRESS_DENIED"),
-            ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", "FORBIDDEN"),
-            NotFoundException nf => (StatusCodes.Status404NotFound, "Not Found", nf.ErrorCode),
-            ConflictException cf => (StatusCodes.Status409Conflict, "Conflict", cf.ErrorCode),
-            BusinessRuleViolationException br => (StatusCodes.Status409Conflict, "Business Rule Violation", br.ErrorCode),
-            DraftExpiredException => (StatusCodes.Status410Gone, "Draft Expired", "DRAFT_EXPIRED"),
-            PreconditionFailedException or DbUpdateConcurrencyException => (StatusCodes.Status412PreconditionFailed, "Precondition Failed", "PRECONDITION_FAILED"),
-            PreconditionRequiredException => (StatusCodes.Status428PreconditionRequired, "Precondition Required", "PRECONDITION_REQUIRED"),
-            SchemaValidationException => (StatusCodes.Status422UnprocessableEntity, "Schema Validation Failed", "SCHEMA_VALIDATION_FAILED"),
-            IdempotencyKeyReusedException => (StatusCodes.Status422UnprocessableEntity, "Idempotency Key Reused", "IDEMPOTENCY_KEY_REUSED"),
-            ValidationException or DomainValidationException => (StatusCodes.Status422UnprocessableEntity, "Validation Failed", "VALIDATION_FAILED"),
-            QuotaExceededException => (StatusCodes.Status429TooManyRequests, "Quota Exceeded", "QUOTA_EXCEEDED"),
-            ExternalServiceException => (StatusCodes.Status502BadGateway, "External Service Error", "EXTERNAL_SERVICE_ERROR"),
-            ExternalServiceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "External Service Unavailable", "EXTERNAL_SERVICE_UNAVAILABLE"),
-            TimeoutRejectedException => (StatusCodes.Status504GatewayTimeout, "External Service Timeout", "EXTERNAL_SERVICE_TIMEOUT"),
-            TenantContextNotResolvedException => (StatusCodes.Status500InternalServerError, "Internal Error", "TENANT_CONTEXT_NOT_RESOLVED"),
-            _ => (StatusCodes.Status500InternalServerError, "Internal Server Error", "INTERNAL_ERROR")
-        };
-}
-```
+* Canonical Middleware: `SmkDoc.Api.Middleware.GlobalExceptionHandler`
+* Implements `IExceptionHandler`, translating unhandled and domain exceptions into RFC 9457 `ProblemDetails` via `ProblemDetailsBuilder.Create(...)`.
+* Invariant 1: Attaches W3C `traceId` (`Activity.Current?.TraceId` or `httpContext.TraceIdentifier`).
+* Invariant 2: Maps both `PreconditionFailedException` and `DbUpdateConcurrencyException` to HTTP 412 `PRECONDITION_FAILED`.
+* Invariant 3: Maps `ValidationException`, `DomainValidationException`, and `SchemaValidationException` uniformly into `errors: [{ pointer, code, message }]`.
+* Authoritative Exception-to-HTTP mapping table is defined in [06_api_contract_standards.md §3.3](../00_architecture_core/06_api_contract_standards.md#33-rfc-9457-problemdetails--the-exception-catalogue-ssot).
 
 ### 3.3 Unified Response Envelopes, `IfMatchVersionBinder` & `ETagResponseFilter` Archetypes
 >> MANDATORY CANONICAL BLUEPRINT [RULE-API-003]:

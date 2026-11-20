@@ -115,9 +115,14 @@ public interface IUnitOfWork
 
 public interface ICurrentProjectContext
 {
-    bool IsResolved { get; }
     ProjectId GetRequiredProjectId();
-    bool TryGetProjectId(out ProjectId projectId);
+    ProjectId? TryGetProjectId();
+    bool IsResolved { get; }
+    bool IsControlPlane { get; }
+    string? CallerIdentity { get; }
+    UserId? UserId { get; }
+    SystemRole? SystemRole { get; }
+    ApiKeyId? ApiKeyId { get; }
 }
 
 public interface IHasVersion
@@ -126,7 +131,7 @@ public interface IHasVersion
 }
 ```
 
-> **SSoT Delegation — Exception Catalogue & HTTP Mapping:** Application and Domain exceptions carry a stable `ErrorCode` and category, never raw HTTP status codes. The single authoritative Exception-to-HTTP mapping table lives in [06_api_contract_standards.md §3.3](../00_architecture_core/06_api_contract_standards.md#33-rfc-9457-problemdetails--the-exception-catalogue-ssot) (e.g., `ValidationException` / `DomainValidationException` → `422 VALIDATION_FAILED`, `NotFoundException` → `404`, `ConflictException` / `BusinessRuleViolationException` → `409`, `PreconditionFailedException` / `DbUpdateConcurrencyException` → `412 PRECONDITION_FAILED`, `PreconditionRequiredException` → `428 PRECONDITION_REQUIRED`, `TenantContextNotResolvedException` → `500 TENANT_CONTEXT_NOT_RESOLVED`).
+> **SSoT Delegation — Exception Catalogue & HTTP Mapping:** Application and Domain exceptions carry a stable `ErrorCode` and category, never raw HTTP status codes. The single authoritative Exception-to-HTTP mapping table lives in [06_api_contract_standards.md §3.3](../00_architecture_core/06_api_contract_standards.md#33-rfc-9457-problemdetails--the-exception-catalogue-ssot) (e.g., `ValidationException` / `DomainValidationException` → `422 VALIDATION_FAILED`, `NotFoundException` → `404`, `ConflictException` / `BusinessRuleViolationException` → `409`, `PreconditionFailedException` / `DbUpdateConcurrencyException` → `412 PRECONDITION_FAILED`, `PreconditionRequiredException` → `428 PRECONDITION_REQUIRED`, `TenantContextNotResolvedException` → `500 TENANT_CONTEXT_NOT_RESOLVED`, `CrossTenantAccessDeniedException` → `403 CROSS_TENANT_ACCESS_DENIED`).
 
 ### 2.3 Proactive Application Firewalls
 ```yaml
@@ -175,49 +180,32 @@ ZeroPhantomContextFirewall:
 
 ## 3. Level 3: Canonical Working Archetypes (Surgical AST Recipes)
 
-### 3.1 Archetype A: Entity-Creating / Key-Consuming Command Slice Archetype (`Create{Aggregate}`)
+### 3.1 The Universal 4-Step PEMR Pipeline AST Blueprint
+Every Application UseCase implements `IUseCase<TRequest, TResponse>` or `IUseCase<TRequest>` and executes strictly through the linear 4-step PEMR cadence:
+
+```
+Step 1: Parse & Guard        ──> Input validation, Value Object normalization, Tenancy resolution (Archetype A)
+Step 2: Preconditions        ──> Business uniqueness, existence check (404), Two-Phase Concurrency pre-check (412)
+Step 3: Mutate State         ──> Domain aggregate factory or mutation verb (advances Version & harvests Outbox events)
+Step 4: Commit & Egress      ──> Single atomic commit (IUnitOfWork.CommitAsync) & immutable *ResultDto / Stream return
+```
+
+### 3.2 Archetype A vs Archetype B Tactical Selection Matrix
+| Dimension | Archetype A: Entity-Creating / Key-Consuming | Archetype B: ID-Based / Queries / Mutating |
+|---|---|---|
+| **Typical Slices** | `CreateTemplate`, `CreateDataConnection`, `CreateApiKey`, `UploadFont` | `GetById`, `UpdateDetails`, `Delete`, `ListPaged`, `PreviewDocument` |
+| **Context Dependency** | **MANDATORY INJECTION**: `ICurrentProjectContext` | **STRICTLY PROHIBITED**: Zero phantom context injection |
+| **Step 1 Tenancy Cadence** | `var projectId = projectContext.GetRequiredProjectId();` (Fail-fast 500) | Ambient tenant guaranteed by Tier 1 Perimeter & Tier 3 SQL Filter |
+| **VO Normalization** | Normalize Value Objects **before** Step 2 uniqueness checks | Normalize Value Objects **before** Step 2 existence/version checks |
+| **Downstream Isolation** | Passes `projectId` directly to aggregate factory/storage bucket | Relies on EF Global Query Filter + RLS (Cross-tenant ID returns `404`) |
+| **Canonical SUT** | `SmkDoc.Application.Modules.Authoring.Templates.Commands.CreateTemplate.CreateTemplateUseCase` | `SmkDoc.Application.Modules.Authoring.Templates.Commands.UpdateTemplate.UpdateTemplateUseCase` |
+
+### 3.3 Archetype A AST Skeleton (`Create{Aggregate}UseCase`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-APP-CMD-001]:
-* Co-located inside `Modules/{BoundedContext}/{Aggregate}/Commands/Create{Aggregate}/` with strictly 1 primary public type per `.cs` file.
-* **When to Use Archetype A**: Used when creating brand-new domain entities, provisioning tenant storage assets (MinIO), storing drafts in DraftCache, or managing tenant API keys/users.
-* **Tenancy & Value Object Normalization**: Injects `ICurrentProjectContext`, resolves `var projectId = projectContext.GetRequiredProjectId();`, and constructs/normalizes all Domain Value Objects (`{Aggregate}Name.Create`, `{Aggregate}Slug.Create`) in Step 1 **before** querying `SlugExistsAsync(projectId, slug, ct)` in Step 2 ([TRAP-TENANT-024](../00_architecture_core/05_anti_pattern_firewall.md#trap-tenant-024--archetype-a-missing-icurrentprojectcontext--un-normalized-uniqueness-checks-critical)).
-* Executes strictly via the 4-step PEMR (Parse & Guard, Preconditions, Mutate, Return) pipeline.
+* Co-located inside `Modules/{BoundedContext}/{Aggregate}/Commands/Create{Aggregate}/`.
+* Resolves `projectContext.GetRequiredProjectId()` and normalizes Value Objects at Step 1 line 1.
 
 ```csharp
-// --- File: Commands/Create{Aggregate}/Create{Aggregate}Command.cs ---
-public sealed record Create{Aggregate}Command(
-    string Name,
-    string Slug,
-    string? Category);
-
-// --- File: Commands/Create{Aggregate}/Create{Aggregate}CommandValidator.cs ---
-public sealed class Create{Aggregate}CommandValidator : AbstractValidator<Create{Aggregate}Command>
-{
-    public Create{Aggregate}CommandValidator()
-    {
-        RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.Slug).NotEmpty().MaximumLength(100).Matches("^[a-z0-9-]+$");
-    }
-}
-
-// --- File: DTOs/{Aggregate}ResultDto.cs ---
-public sealed record {Aggregate}ResultDto(
-    Guid Id,
-    Guid ProjectId,
-    string Name,
-    string Slug,
-    string? Category,
-    bool IsActive,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt,
-    [property: JsonIgnore] long Version = 1) : IHasVersion;
-
-public sealed record {Aggregate}PagedResultDto(
-    IReadOnlyList<{Aggregate}ResultDto> Items,
-    long? TotalCount,
-    int Page,
-    int Limit);
-
-// --- File: Commands/Create{Aggregate}/Create{Aggregate}UseCase.cs ---
 public sealed class Create{Aggregate}UseCase(
     I{Aggregate}Repository {aggregate}Repository,
     ICurrentProjectContext projectContext,
@@ -226,174 +214,34 @@ public sealed class Create{Aggregate}UseCase(
 {
     public async Task<{Aggregate}ResultDto> ExecuteAsync(Create{Aggregate}Command command, CancellationToken ct)
     {
-        // Step 1: Parse & Guard (Resolve required ProjectId and normalize Value Objects FIRST)
-        var projectId = projectContext.GetRequiredProjectId();
+        // STEP 1: Parse & Guard (Resolve required ProjectId and normalize Value Objects FIRST)
+        var projectId = projectContext.GetRequiredProjectId(); // <Why: Fail-fast 500 if ambient tenant missing in Archetype A>
+        var slug = {Aggregate}Slug.Create(command.Slug); // Value Object normalizes & validates invariants
         var name = {Aggregate}Name.Create(command.Name);
-        var slug = {Aggregate}Slug.Create(command.Slug);
 
-        // Step 2: Ensure Preconditions <Why: check uniqueness using normalized Value Object>
+        // STEP 2: Ensure Preconditions (Uniqueness check using normalized VO)
         if (await {aggregate}Repository.SlugExistsAsync(projectId, slug, ct))
-        {
-            throw ConflictException.DuplicateSlug((string)slug);
-        }
+            throw ConflictException.DuplicateSlug((string)slug); // <Why: Guard against duplicate slug collision in tenant partition>
 
-        // Step 3: Mutate Domain State <Why: enforce aggregate business invariants>
-        var now = timeProvider.GetUtcNow();
-        var aggregate = {Aggregate}.Create(projectId, name, slug, command.Category, now);
+        // STEP 3: Mutate Domain State (Factory creates aggregate, attaches to ChangeTracker)
+        var now = timeProvider.GetUtcNow(); // Invariant: Injected time for deterministic audit
+        var aggregate = {Aggregate}.Create(projectId, name, slug, now);
         {aggregate}Repository.Add(aggregate);
 
-        // Step 4: Commit & Egress <Why: atomic persistence + Outbox in a single fast DB transaction>
-        await unitOfWork.CommitAsync(ct);
-
+        // STEP 4: Commit & Egress (Atomic commit + Outbox events in single fast DB transaction)
+        await unitOfWork.CommitAsync(ct); // <Why: Dispatches harvested outbox events in same DB transaction>
         return aggregate.ToResultDto();
     }
 }
 ```
 
-### 3.2 Archetype B: Bounded Pooled Streaming Query Slice Archetype (`Preview{Aggregate}`)
->> MANDATORY CANONICAL BLUEPRINT [RULE-APP-STRM-002]:
-* Returns live `Stream` directly to caller without intermediary `byte[]` or `MemoryStream.ToArray()` buffering.
-* Uses `HybridSpoolStream` for operations requiring seekable buffers.
-* **Zero Phantom Context Injection**: Operates on an existing aggregate by ID. Relies on Tier 1 Perimeter Guard for tenant authentication and the 5-Layer Isolation Architecture for tenant data isolation. **Must NOT inject `ICurrentProjectContext`.**
-
-```csharp
-// --- File: Queries/{Verb}{Aggregate}/{Verb}{Aggregate}Query.cs ---
-public sealed record {Verb}{Aggregate}Query(
-    {Aggregate}Id {Aggregate}Id,
-    string PayloadJson);
-
-// --- File: Queries/{Verb}{Aggregate}/{Verb}{Aggregate}QueryValidator.cs ---
-public sealed class {Verb}{Aggregate}QueryValidator : AbstractValidator<{Verb}{Aggregate}Query>
-{
-    public {Verb}{Aggregate}QueryValidator()
-    {
-        RuleFor(x => x.{Aggregate}Id.Value).NotEmpty();
-        RuleFor(x => x.PayloadJson).NotEmpty();
-    }
-}
-
-// --- File: Queries/{Verb}{Aggregate}/{Verb}{Aggregate}UseCase.cs ---
-public sealed class {Verb}{Aggregate}UseCase(
-    I{Aggregate}Repository {aggregate}Repository,
-    IStoragePort storagePort,
-    IRenderEngineFactory engineFactory) : IUseCase<{Verb}{Aggregate}Query, Stream>
-{
-    public async Task<Stream> ExecuteAsync({Verb}{Aggregate}Query query, CancellationToken ct)
-    {
-        // Step 1: Parse & Guard <Why: fail-fast input validation; ambient tenant secured by Tier 1>
-
-        // Step 2: Ensure Preconditions <Why: fail-fast 404 on non-existent or other-tenant resource>
-        var aggregate = await {aggregate}Repository.FindByIdAsync(query.{Aggregate}Id, ct)
-            ?? throw NotFoundException.For<{Aggregate}>(query.{Aggregate}Id.Value);
-
-        // Step 3: Stream Ingress <Why: bounded pooled memory stream passthrough>
-        await using var artifactStream = await storagePort.OpenReadAsync(
-            StorageBuckets.{Aggregate}s,
-            aggregate.StorageKey,
-            ct);
-
-        // Step 4: Polymorphic Engine Stream Execution <Why: bypass Gen 2 GC LOH allocations>
-        var engine = engineFactory.GetEngine(aggregate.RenderEngineType);
-        return await engine.RenderStreamAsync(artifactStream, query.PayloadJson, OutputFormat.Pdf, ct);
-    }
-}
-```
-
-### 3.3 Archetype B: Materialized Paged Query Slice Archetype (`List{Aggregate}s`)
->> MANDATORY CANONICAL BLUEPRINT [RULE-APP-QRY-003]:
-* Validates `Page >= 1` and `Limit` (`1..100`) via FluentValidation (`422 VALIDATION_FAILED` if out of range).
-* Projects directly to lightweight scalar DTOs via `I{Aggregate}ReadModel` (`.AsNoTracking()`), bypassing heavy `jsonb` payloads.
-* **Zero Phantom Context Injection**: Relies on Tier 1 Perimeter Guard (`ProjectContextMiddleware`) to reject un-tenanted calls with `400 PROJECT_CONTEXT_REQUIRED`, while `I{Aggregate}ReadModel` / EF Core + RLS automatically applies the tenant filter. **Must NOT inject `ICurrentProjectContext` or pass `projectId` manually.**
-
-```csharp
-// --- File: Queries/List{Aggregate}s/List{Aggregate}sQuery.cs ---
-public sealed record List{Aggregate}sQuery(
-    string? SearchTerm,
-    string? Category,
-    bool? IsActive,
-    int Page = 1,
-    int Limit = 20,
-    bool IncludeTotal = false);
-
-// --- File: Queries/List{Aggregate}s/List{Aggregate}sUseCase.cs ---
-public sealed class List{Aggregate}sUseCase(
-    I{Aggregate}ReadModel {aggregate}ReadModel) : IUseCase<List{Aggregate}sQuery, {Aggregate}PagedResultDto>
-{
-    public async Task<{Aggregate}PagedResultDto> ExecuteAsync(List{Aggregate}sQuery query, CancellationToken ct)
-    {
-        // Step 1: Materialized SQL Projection <Why: bypass multi-KB jsonb payload columns; EF filter + RLS isolates tenant>
-        var (items, totalCount) = await {aggregate}ReadModel.ListPagedAsync(
-            query.SearchTerm,
-            query.Category,
-            query.IsActive,
-            query.Page,
-            query.Limit,
-            query.IncludeTotal,
-            ct);
-
-        // Step 2: Wrap Paged Result <Why: immutable pagination result>
-        return new {Aggregate}PagedResultDto(items, totalCount, query.Page, query.Limit);
-    }
-}
-```
-
-### 3.4 Pre-Compiled Template Cache Archetype
->> MANDATORY CANONICAL BLUEPRINT [RULE-APP-CACHE-004]:
-* Pre-compiles render trees into thread-safe memory caches to avoid repeated parsing overhead.
-* Evicts or refreshes cache entries upon publication events.
-
-```csharp
-public sealed class CachedTemplateRenderer(
-    ICompiledTemplateCache templateCache,
-    IRenderEngine renderEngine)
-{
-    public async Task<Stream> RenderCachedAsync(
-        string templateId,
-        string htmlContent,
-        string payloadJson,
-        CancellationToken ct)
-    {
-        // Step 1: Retrieve or compile AST <Why: avoid re-parsing Handlebars tree per request>
-        var compiledTemplate = await templateCache.GetOrCompileAsync(templateId, htmlContent, ct);
-
-        // Step 2: Merge JSON payload <Why: thread-safe stateless merge>
-        var mergedHtml = compiledTemplate.Render(payloadJson);
-
-        // Step 3: Stream to Render Engine <Why: bounded pooled stream egress>
-        await using var htmlStream = await HybridSpoolStream.CreateFromUtf8StringAsync(mergedHtml, ct: ct);
-        return await renderEngine.RenderStreamAsync(htmlStream, "{}", OutputFormat.Pdf, ct);
-    }
-}
-```
-
-### 3.5 Archetype B: Two-Phase Explicit Concurrency Mutating Slice Archetype (`Update{Aggregate}`)
+### 3.4 Archetype B AST Skeleton: Two-Phase Concurrency Mutation (`Update{Aggregate}UseCase`)
 >> MANDATORY CANONICAL BLUEPRINT [RULE-APP-CMD-005]:
-* Co-located inside `Modules/{BoundedContext}/{Aggregate}/Commands/Update{Aggregate}/`.
-* **Zero Phantom Context Injection**: Operates on an existing aggregate by ID (`{aggregate}Repository.FindByIdAsync`). Ambient tenancy is guaranteed by Tier 1 Perimeter Guard and 5-Layer Isolation. **Must NOT inject `ICurrentProjectContext`.**
-* Command carries explicit `long ExpectedVersion` (bound from `If-Match: "v{version}"` by `IfMatchVersionBinder` at the HTTP layer; `428` if missing, `412` if malformed).
-* **Phase 1 (UseCase Step 2 Pre-Check):** Evaluates `if (entity.Version != command.ExpectedVersion) throw PreconditionFailedException.VersionMismatch();` immediately after loading the entity, failing fast with `412 PRECONDITION_FAILED` before domain mutation or external I/O.
-* **Phase 2 (Atomic Persistence Guard):** `entity.UpdateDetails(..., now)` calls `SetUpdated(now)`, incrementing `entity.Version`. On `unitOfWork.CommitAsync(ct)`, EF Core `.IsConcurrencyToken()` on `version bigint` emits `WHERE id = @id AND version = @expected_version` (`DbUpdateConcurrencyException` → `412 PRECONDITION_FAILED`).
+* **Zero Phantom Context**: Omit `ICurrentProjectContext` from constructor.
+* **Phase 1 (Step 2 Pre-Check)**: Verify `entity.Version == command.ExpectedVersion` (bound from `If-Match: "v{version}"`). Throw `PreconditionFailedException` (`412`) before mutation or external I/O.
+* **Phase 2 (Step 4 Atomic Commit Guard)**: `SetUpdated(now)` advances `Version`. EF Core `.IsConcurrencyToken()` on `version bigint` emits `WHERE version = @expectedVersion` (`DbUpdateConcurrencyException` → `412`).
 
 ```csharp
-// --- File: Commands/Update{Aggregate}/Update{Aggregate}Command.cs ---
-public sealed record Update{Aggregate}Command(
-    {Aggregate}Id Id,
-    string Name,
-    string? Category,
-    long ExpectedVersion);
-
-// --- File: Commands/Update{Aggregate}/Update{Aggregate}CommandValidator.cs ---
-public sealed class Update{Aggregate}CommandValidator : AbstractValidator<Update{Aggregate}Command>
-{
-    public Update{Aggregate}CommandValidator()
-    {
-        RuleFor(x => x.Id.Value).NotEmpty();
-        RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.ExpectedVersion).GreaterThan(0);
-    }
-}
-
-// --- File: Commands/Update{Aggregate}/Update{Aggregate}UseCase.cs ---
 public sealed class Update{Aggregate}UseCase(
     I{Aggregate}Repository {aggregate}Repository,
     IUnitOfWork unitOfWork,
@@ -401,34 +249,72 @@ public sealed class Update{Aggregate}UseCase(
 {
     public async Task<{Aggregate}ResultDto> ExecuteAsync(Update{Aggregate}Command command, CancellationToken ct)
     {
-        // Step 1: Parse & Guard <Why: normalize Value Objects before querying>
+        // Step 1: Parse & Guard (Normalize Value Objects; ambient tenant secured by Tier 1)
         var name = {Aggregate}Name.Create(command.Name);
 
-        // Step 2: Ensure Preconditions <Why: Phase 1 fail-fast on stale If-Match version before mutation or external I/O>
+        // Step 2: Ensure Preconditions (Phase 1: fail-fast on stale If-Match before mutation)
         var entity = await {aggregate}Repository.FindByIdAsync(command.Id, ct)
             ?? throw NotFoundException.For<{Aggregate}>(command.Id.Value);
 
         if (entity.Version != command.ExpectedVersion)
-        {
             throw PreconditionFailedException.VersionMismatch();
-        }
 
-        // Step 3: Mutate Domain State <Why: enforce domain invariants; SetUpdated advances UpdatedAt and increments Version>
+        // Step 3: Mutate Domain State (Advances UpdatedAt & increments Version monotonically)
         var now = timeProvider.GetUtcNow();
-        entity.UpdateDetails(name, command.Category, now);
+        entity.UpdateDetails(name, now);
 
-        // Step 4: Commit & Egress <Why: Phase 2 atomic persistence guarded by EF Core IsConcurrencyToken on version bigint>
+        // Step 4: Commit & Egress (Phase 2: atomic persistence guarded by EF Core IsConcurrencyToken)
         await unitOfWork.CommitAsync(ct);
-
         return entity.ToResultDto();
     }
 }
 ```
 
-### 3.6 Modular Application DI Composition Archetype (`AddApplicationServices` & Bounded Context Modules)
+### 3.5 Archetype B AST Skeleton: Streaming Query (`PreviewDocumentUseCase`)
+>> MANDATORY CANONICAL BLUEPRINT [RULE-APP-STRM-002]:
+* Returns live `Stream` directly without intermediary `byte[]` or `MemoryStream.ToArray()` buffering.
+* Uses `HybridSpoolStream` for seekable buffers; zero phantom context injection.
+
+```csharp
+public sealed class PreviewDocumentUseCase(
+    ITemplateRepository templateRepository,
+    IStoragePort storagePort,
+    IRenderEngineFactory engineFactory) : IUseCase<PreviewDocumentQuery, Stream>
+{
+    public async Task<Stream> ExecuteAsync(PreviewDocumentQuery query, CancellationToken ct)
+    {
+        // Step 1 & 2: Parse & Ensure Preconditions (404 on missing/other-tenant template via 5-layer isolation)
+        var template = await templateRepository.FindByIdAsync(query.TemplateId, ct)
+            ?? throw NotFoundException.For<Template>(query.TemplateId.Value);
+
+        // Step 3 & 4: Stream Ingress & Polymorphic Render (Bounded pooled stream egress)
+        await using var artifactStream = await storagePort.OpenReadStreamAsync(StorageBuckets.Templates, template.PublishedVersion.StorageKey, ct);
+        var engine = engineFactory.GetEngine(template.PublishedVersion.RenderEngineType);
+        return await engine.RenderStreamAsync(artifactStream, query.PayloadJson, OutputFormat.Pdf, ct);
+    }
+}
+```
+
+### 3.6 Archetype B AST Skeleton: Materialized Paged Query (`List{Aggregate}sUseCase`)
+>> MANDATORY CANONICAL BLUEPRINT [RULE-APP-QRY-003]:
+* Validates `Page >= 1` and `Limit` (`1..100`).
+* Projects directly to lightweight scalar DTOs via `I{Aggregate}ReadModel` (`.AsNoTracking()`), bypassing heavy `jsonb` payloads.
+
+```csharp
+public sealed class List{Aggregate}sUseCase(
+    I{Aggregate}ReadModel readModel) : IUseCase<List{Aggregate}sQuery, {Aggregate}PagedResultDto>
+{
+    public async Task<{Aggregate}PagedResultDto> ExecuteAsync(List{Aggregate}sQuery query, CancellationToken ct)
+    {
+        var (items, totalCount) = await readModel.ListPagedAsync(query.SearchTerm, query.Page, query.Limit, query.IncludeTotal, ct);
+        return new {Aggregate}PagedResultDto(items, totalCount, query.Page, query.Limit);
+    }
+}
+```
+
+### 3.7 Modular Application DI Composition Archetype
 >> MANDATORY CANONICAL BLUEPRINT [RULE-APP-DI-006]:
-* Root `AddApplicationServices()` acts as a cohesive orchestrator delegating to modular Bounded Context extensions (organized by domain scaling and YAGNI rather than arbitrary line-count ceilings).
-* Each Bounded Context manages its own registrations via `{BoundedContext}ModuleExtensions.cs` using `services.AddUseCase<TRequest, TResponse, TImplementation>()`.
+* Root `AddApplicationServices()` delegates to modular Bounded Context extensions under `Modules/{BoundedContext}/{BoundedContext}ModuleExtensions.cs`.
 * Prohibits monolithic dumping of all use cases or services directly into root `DependencyInjection.cs`.
 
 ```csharp
