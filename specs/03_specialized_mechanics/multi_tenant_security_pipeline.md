@@ -69,7 +69,7 @@ flowchart TD
 |---|---|---|
 | **Cryptographic Key Verification** | API keys follow `smk_live_{keyId}_{secret}` format, looked up by indexed `KeyId` (`char(12)`) and verified via `HMACSHA256.HashData(pepperKey, secretBytes)` (with pepper key in KMS) and `CryptographicOperations.FixedTimeEquals` on `ReadOnlySpan<byte>`. Plaintext keys are emitted exactly once. | Credential Storage |
 | **Browser Token Security** | Session JWTs reside in httpOnly, Secure, SameSite cookies via Next.js Proxy (`/api/proxy/[...path]`). Browser localStorage storage is prohibited. | Client Session |
-| **Unified Ambient Context** | Tenancy and caller identity converge exclusively into `ICurrentProjectContext` (`GetRequiredProjectId()` / `TryGetProjectId(out var projectId)`). Throwing properties (`projectContext.ProjectId`) and dual ambient contexts (`IExecutionContext`) are prohibited. | Orchestration Core |
+| **Unified Ambient Context** | Tenancy and caller identity converge exclusively into `ICurrentProjectContext` (`GetRequiredProjectId()` / `TryGetProjectId()`). Throwing properties (`projectContext.ProjectId`) and dual ambient contexts (`IExecutionContext`) are prohibited. | Orchestration Core |
 | **Fail-Closed Tenancy SQL & RLS** | EF Core Global Query Filter enforces `IsTenantResolved && e.ProjectId == CurrentTenantId` across all `IMustHaveProject` entities, backed by `TenantWriteEnforcementInterceptor` and PostgreSQL RLS (`SET LOCAL app.current_project_id`). `.IgnoreQueryFilters()` in tenant routes is prohibited. | Relational Boundary |
 | **Timing Side-Channel Immunity**| API key HMAC digest comparisons execute via `CryptographicOperations.FixedTimeEquals` across `ReadOnlySpan<byte>` buffers. Variable-time string equality is prohibited. | Cryptographic Engine |
 | **First-Class M2M Identity** | Channel A hydrates `ClaimsPrincipal` (`AuthenticationScheme: ApiKeyScheme`, `Role: M2MClient`, `ProjectId`, `Scope`, `ApiKeyId`) onto `HttpContext.User`. | Security Context |
@@ -106,6 +106,8 @@ graph TD
 * **Why `ClaimsPrincipal` Hydration for M2M**: ASP.NET Core `[Authorize]` attributes evaluate `HttpContext.User.Identity.IsAuthenticated`. Leaving `context.User` unhydrated causes M2M clients to fail authorization even with a valid API key.
 
 ### 2.2 Unified Ambient Context Contract
+* Canonical Interface: `SmkDoc.Application.Common.Interfaces.ICurrentProjectContext`
+
 ```csharp
 public interface ICurrentProjectContext
 {
@@ -117,11 +119,12 @@ public interface ICurrentProjectContext
 
     /// <summary>
     /// Safe non-throwing accessor for Control Plane, Auth, Background Workers, or AppDbContext.
-    /// Returns false when no tenant is active (Never returns ProjectId.Empty).
+    /// Returns null when no tenant is active (never Guid.Empty).
     /// </summary>
-    bool TryGetProjectId(out ProjectId projectId);
+    ProjectId? TryGetProjectId();
 
     bool IsResolved { get; }
+    bool IsControlPlane { get; }
     string? CallerIdentity { get; }
     UserId? UserId { get; }
     SystemRole? SystemRole { get; }
@@ -131,7 +134,7 @@ public interface ICurrentProjectContext
 public interface ICurrentProjectContextSetter
 {
     void SetProject(ProjectId projectId, string? callerIdentity = null);
-
+    void SetControlPlane(string? callerIdentity = null);
     void SetActor(
         UserId? userId = null,
         SystemRole? systemRole = null,
@@ -203,305 +206,50 @@ ReadOnlyScopeFirewall:
 
 ## 3. Level 3: Canonical Working Archetypes (Surgical AST Recipes)
 
-### 3.1 Tier 1 Perimeter Guard Archetype (`ApiKeyVerifier` & `ProjectContextMiddleware`)
+### 3.1 Tier 1 Perimeter Guard Flow & Verification Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-SEC-001]:
-```csharp
-public sealed class ApiKeyVerifier(
-    IApiKeyRepository apiKeyRepository,
-    IOptions<ApiKeySecurityOptions> securityOptions,
-    TimeProvider timeProvider) : IApiKeyVerifier
-{
-    public async Task<ApiKeyAuthResult> VerifyAsync(string rawApiKey, CancellationToken ct)
-    {
-        // Step 1: Parse Structured Key Format: smk_live_{keyId}_{secret}
-        if (!TryParseKey(rawApiKey, out var keyId, out var secret))
-            return ApiKeyAuthResult.Fail();
+* Canonical Middleware & Verifiers: `SmkDoc.Api.Middleware.ProjectContextMiddleware`, `SmkDoc.Infrastructure.Security.ApiKeyVerifier`
+* Invariant 1: **Channel A (M2M Key Verification)**: Structured key `smk_live_{keyId}_{secret}` parsed -> $O(1)$ lookup by `KeyId` -> HMAC-SHA256 with KMS pepper -> `CryptographicOperations.FixedTimeEquals` on `ReadOnlySpan<byte>`.
+* Invariant 2: **Channel A Header Binding**: Missing `Project-Id` returns 400 `PROJECT_CONTEXT_REQUIRED`; mismatch with key binding returns 400 `PROJECT_CONTEXT_MISMATCH`. ReadOnly keys executing mutating verbs return 403 `INSUFFICIENT_KEY_SCOPE`.
+* Invariant 3: **Channel B (JWT Session & Zero Standing Access)**: Validates token claims. SuperAdmin on Data Plane without membership or audited `BreakGlassGrant` returns 403 `CROSS_TENANT_ACCESS_DENIED`. Unknown/non-member project lookup returns 404 `NOT_FOUND` (anti-enumeration). Deactivated project returns 403 `PROJECT_DEACTIVATED`.
 
-        // Step 2: Lookup Stored Record by Non-Secret KeyId
-        var record = await apiKeyRepository.FindByKeyIdAsync(keyId, ct);
-        if (record is null || !record.IsActive)
-            return ApiKeyAuthResult.Fail();
+```mermaid
+sequenceDiagram
+    participant Client
+    participant MW as ProjectContextMiddleware
+    participant Verifier as ApiKeyVerifier / TenantResolver
+    participant Ctx as ICurrentProjectContextSetter
+    participant App as UseCase (Tier 2 Trusted Zone)
 
-        if (record.ExpiresAt is { } expiry && expiry <= timeProvider.GetUtcNow())
-            return ApiKeyAuthResult.Fail();
-
-        // Step 3: Compute Keyed HMAC-SHA256 with KMS Pepper & Constant-Time Compare on stackalloc spans (zero heap churn)
-        if (!VerifySecret(secret, record.SecretHashBytes.Span, securityOptions.Value.HmacPepperBase64))
-            return ApiKeyAuthResult.Fail();
-
-        return ApiKeyAuthResult.Success(record.Id, record.ProjectId, record.Scopes);
-    }
-
-    public bool VerifySecret(ReadOnlySpan<char> providedSecret, ReadOnlySpan<byte> storedKeyHash, string pepperBase64)
-    {
-        if (providedSecret.Length is < 32 or > 256 || storedKeyHash.Length != HMACSHA256.HashSizeInBytes)
-            return false;
-
-        Span<byte> pepper = stackalloc byte[32];
-        if (!Convert.TryFromBase64String(pepperBase64, pepper, out var pepperLen))
-            return false;
-
-        Span<byte> secretUtf8 = stackalloc byte[Encoding.UTF8.GetMaxByteCount(providedSecret.Length)];
-        int byteCount = Encoding.UTF8.GetBytes(providedSecret, secretUtf8);
-
-        Span<byte> computed = stackalloc byte[HMACSHA256.HashSizeInBytes];
-        HMACSHA256.HashData(pepper[..pepperLen], secretUtf8[..byteCount], computed);
-        return CryptographicOperations.FixedTimeEquals(computed, storedKeyHash);
-    }
-
-    private static bool TryParseKey(string raw, out string keyId, out string secret)
-    {
-        keyId = string.Empty;
-        secret = string.Empty;
-        var parts = raw.Split('_', 4, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 4 || parts[0] != "smk" || (parts[1] != "live" && parts[1] != "test"))
-            return false;
-        keyId = parts[2];
-        secret = parts[3];
-        return keyId.Length == 12 && secret.Length is >= 32 and <= 256;
-    }
-}
-
-public sealed class ProjectContextMiddleware(RequestDelegate next)
-{
-    public async Task InvokeAsync(
-        HttpContext context,
-        ICurrentProjectContextSetter projectContextSetter,
-        IApiKeyVerifier apiKeyVerifier,
-        ITenantResolutionResolver tenantResolver,
-        TimeProvider timeProvider)
-    {
-        var path = context.Request.Path.Value ?? string.Empty;
-        var isManagementRoute = path.StartsWith("/api/v1/management/", StringComparison.OrdinalIgnoreCase);
-        var isPublicOrAuthRoute = path.StartsWith("/api/v1/auth/", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/v1/health", StringComparison.OrdinalIgnoreCase);
-
-        // Step 1: Extract Explicit Project-Id Header (Mandatory on Data Plane)
-        ProjectId? headerProjectId = null;
-        if (context.Request.Headers.TryGetValue("Project-Id", out var projectHeaderValues) &&
-            Guid.TryParse(projectHeaderValues.ToString(), out var parsedProjectGuid))
-        {
-            headerProjectId = new ProjectId(parsedProjectGuid);
-        }
-
-        // Step 2: Channel A (M2M Authorization: ApiKey smk_live_{keyId}_{secret}) Authentication
-        var authHeader = context.Request.Headers.Authorization.ToString();
-        if (authHeader.StartsWith("ApiKey ", StringComparison.OrdinalIgnoreCase))
-        {
-            var rawApiKey = authHeader["ApiKey ".Length..].Trim();
-            var authResult = await apiKeyVerifier.VerifyAsync(rawApiKey, context.RequestAborted);
-            if (!authResult.IsSuccess)
-            {
-                await WriteProblemAsync(context, StatusCodes.Status401Unauthorized, "UNAUTHORIZED", "Invalid API Key", "The API key is invalid or expired.");
-                return;
-            }
-
-            if (headerProjectId is null)
-            {
-                await WriteProblemAsync(context, StatusCodes.Status400BadRequest, "PROJECT_CONTEXT_REQUIRED", "Project Context Required", "Missing Project-Id header.");
-                return;
-            }
-
-            if (headerProjectId.Value != authResult.ProjectId)
-            {
-                await WriteProblemAsync(context, StatusCodes.Status400BadRequest, "PROJECT_CONTEXT_MISMATCH", "Project Context Mismatch", "Project-Id header does not match API key project binding.");
-                return;
-            }
-
-            if (authResult.Scope == ApiKeyScope.ReadOnly && IsMutatingNonStatelessRequest(context.Request))
-            {
-                await WriteProblemAsync(context, StatusCodes.Status403Forbidden, "INSUFFICIENT_KEY_SCOPE", "Insufficient Key Scope", "ReadOnly keys cannot execute mutations.");
-                return;
-            }
-
-            projectContextSetter.SetProject(authResult.ProjectId, $"ApiKey:{authResult.ApiKeyId.Value:N}");
-            projectContextSetter.SetActor(apiKeyId: authResult.ApiKeyId, callerIdentity: $"ApiKey:{authResult.ApiKeyId.Value:N}");
-
-            var claims = new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, authResult.ApiKeyId.Value.ToString()),
-                new Claim(ClaimTypes.Role, "M2MClient"),
-                new Claim("Scope", authResult.Scope.ToString()),
-                new Claim("ProjectId", authResult.ProjectId.Value.ToString())
-            };
-            context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "ApiKeyScheme"));
-            await next(context);
-            return;
-        }
-
-        // Step 3: Channel B (JWT User Session) & Tenant Scoping
-        if (context.User.Identity?.IsAuthenticated == true)
-        {
-            var userId = ExtractUserId(context.User);
-            var isSuperAdmin = context.User.HasClaim("SystemRole", SystemRole.SuperAdmin.ToString());
-            var systemRole = isSuperAdmin ? SystemRole.SuperAdmin : SystemRole.Member;
-            projectContextSetter.SetActor(userId: userId, systemRole: systemRole, callerIdentity: userId is { } uid ? $"User:{uid.Value:N}" : "portal");
-
-            if (isManagementRoute)
-            {
-                if (headerProjectId is { } targetId && isSuperAdmin)
-                {
-                    projectContextSetter.SetProject(targetId);
-                }
-                await next(context);
-                return;
-            }
-
-            if (isPublicOrAuthRoute)
-            {
-                await next(context);
-                return;
-            }
-
-            if (headerProjectId is null)
-            {
-                await WriteProblemAsync(context, StatusCodes.Status400BadRequest, "PROJECT_CONTEXT_REQUIRED", "Project Context Required", "Missing Project-Id header.");
-                return;
-            }
-
-            var targetProjectId = headerProjectId.Value;
-            var now = timeProvider.GetUtcNow();
-            var resolution = await tenantResolver.ResolveAccessAsync(targetProjectId, userId!.Value, isSuperAdmin, now, context.RequestAborted);
-
-            if (!resolution.IsAllowed)
-            {
-                if (isSuperAdmin && !resolution.IsMember && !resolution.HasActiveBreakGlass)
-                {
-                    await WriteProblemAsync(context, StatusCodes.Status403Forbidden, "CROSS_TENANT_ACCESS_DENIED", "Cross-Tenant Access Denied", "SuperAdmin requires membership or an active Break-Glass grant on the Data Plane.");
-                    return;
-                }
-
-                if (resolution.IsProjectDeactivated && (resolution.IsMember || resolution.HasActiveBreakGlass))
-                {
-                    await WriteProblemAsync(context, StatusCodes.Status403Forbidden, "PROJECT_DEACTIVATED", "Project Deactivated", "The target project is deactivated.");
-                    return;
-                }
-
-                // Anti-enumeration: unknown or non-member Project-Id returns 404 NOT_FOUND
-                await WriteProblemAsync(context, StatusCodes.Status404NotFound, "NOT_FOUND", "Resource Not Found", "The requested project was not found.");
-                return;
-            }
-
-            projectContextSetter.SetProject(targetProjectId);
-            await next(context);
-            return;
-        }
-
-        await next(context);
-    }
-}
+    Client->>MW: HTTP Request (Auth Header + Project-Id)
+    alt Channel A: Authorization: ApiKey smk_live_{keyId}_{secret}
+        MW->>Verifier: VerifyAsync(rawKey) [HMAC-SHA256 + FixedTimeEquals]
+        Verifier-->>MW: ApiKeyAuthResult (ProjectId, Scopes)
+        MW->>MW: Validate Project-Id Header Matches Key Binding (400 if mismatch)
+        MW->>MW: Validate Scope (403 if ReadOnly on mutating verb)
+        MW->>Ctx: SetProject(projectId) & SetActor(apiKeyId)
+    else Channel B: Authorization: Bearer JWT
+        MW->>Verifier: ResolveAccessAsync(projectId, userId, isSuperAdmin)
+        Verifier-->>MW: Resolution (IsAllowed, IsMember, HasBreakGlass)
+        MW->>MW: Enforce ZSA: 403 if SuperAdmin un-membered; 404 if unknown/non-member
+        MW->>Ctx: SetProject(projectId) & SetActor(userId, systemRole)
+    end
+    MW->>App: Forward to UseCase (Trusted Zone)
 ```
 
-### 3.2 Tier 2 Application Guard Archetype (Archetype A vs Archetype B)
+### 3.2 Tier 2 Application Guard Tenancy Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-SEC-002]:
-```csharp
-// --- Archetype A: Entity-Creating / Key-Consuming Slice (MANDATORY Context Injection) ---
-public sealed class Create{Aggregate}UseCase(
-    I{Aggregate}Repository repository,
-    IUnitOfWork unitOfWork,
-    ICurrentProjectContext projectContext,
-    TimeProvider timeProvider) : IUseCase<Create{Aggregate}Command, {Aggregate}ResultDto>
-{
-    public async Task<{Aggregate}ResultDto> ExecuteAsync(Create{Aggregate}Command command, CancellationToken ct)
-    {
-        // Step 1: Parse & Guard (Line 1 Fail-Fast via GetRequiredProjectId; throws TenantContextNotResolvedException (500))
-        var projectId = projectContext.GetRequiredProjectId();
-        var name = {Aggregate}Name.Create(command.Name);
-        var slug = {Aggregate}Slug.Create(command.Slug);
+* **Archetype A (`Create{Aggregate}`, API Keys, Fonts)**: Injects `ICurrentProjectContext`. Step 1 Line 1: `var projectId = projectContext.GetRequiredProjectId();` (throws `TenantContextNotResolvedException` 500 if middleware bypassed). Normalizes Value Objects before repository calls.
+* **Archetype B (`GetById`, `Update`, `Delete`, `List`, `Preview`)**: STRICTLY PROHIBITS injecting `ICurrentProjectContext`. Relies on Tier 1 Perimeter Guard and Tier 3 SQL filter + RLS. Cross-tenant resource lookups return `NotFoundException` (404, anti-enumeration).
+* Governed in detail in [02_application_layer.md §3.2](../01_clean_arch_patterns/02_application_layer.md#32-archetype-a-vs-archetype-b-tactical-selection-matrix).
 
-        // Step 2: Ensure Preconditions <Why: fail-fast on normalized duplicate business key before mutation>
-        if (await repository.SlugExistsAsync(projectId, slug, ct))
-            throw ConflictException.DuplicateSlug(slug.Value);
-
-        // Step 3: Mutate Domain State <Why: aggregate root encapsulates business invariants>
-        var now = timeProvider.GetUtcNow();
-        var entity = {Aggregate}.Create(projectId, name, slug, now);
-        repository.Add(entity);
-
-        // Step 4: Commit & Egress <Why: atomic persistence & ResultDto mapping>
-        await unitOfWork.CommitAsync(ct);
-        return entity.ToResultDto();
-    }
-}
-
-// --- Archetype B: ID-Based Mutating Slice (ZERO Phantom Context Injection + Two-Phase Explicit Concurrency) ---
-public sealed class Update{Aggregate}UseCase(
-    I{Aggregate}Repository repository,
-    IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : IUseCase<Update{Aggregate}Command, {Aggregate}ResultDto>
-{
-    public async Task<{Aggregate}ResultDto> ExecuteAsync(Update{Aggregate}Command command, CancellationToken ct)
-    {
-        // Step 1: Parse & Guard <Why: input validation only; command.Id already wrapped by Controller, tenancy secured by Tier 1 & EF filter + RLS>
-        var name = {Aggregate}Name.Create(command.Name);
-
-        // Step 2: Ensure Preconditions <Why: 404 on missing/other-tenant row; 412 on stale ExpectedVersion>
-        var entity = await repository.FindByIdAsync(command.Id, ct)
-            ?? throw NotFoundException.For<{Aggregate}>(command.Id.Value);
-
-        if (entity.Version != command.ExpectedVersion)
-            throw PreconditionFailedException.VersionMismatch();
-
-        // Step 3: Mutate Domain State <Why: advance state, UpdatedAt, and Version via SetUpdated(now)>
-        var now = timeProvider.GetUtcNow();
-        entity.UpdateDetails(name, now);
-
-        // Step 4: Commit & Egress <Why: atomic persistence; DbUpdateConcurrencyException also maps to 412>
-        await unitOfWork.CommitAsync(ct);
-        return entity.ToResultDto();
-    }
-}
-```
-
-### 3.3 Tier 3 Domain Invariant & Interceptor Guard Archetype
+### 3.3 Tier 3 Invariants, Interceptors & PostgreSQL RLS Blueprint
 >> MANDATORY CANONICAL BLUEPRINT [RULE-SEC-003]:
-```csharp
-// --- Tier 3: Aggregate Root Self-Guarding Factory ---
-public sealed class {Aggregate} : AggregateRoot<{Aggregate}Id>, IMustHaveProject
-{
-    public ProjectId ProjectId { get; private set; }
-    public {Aggregate}Name Name { get; private set; } = null!;
-
-    public static {Aggregate} Create(ProjectId projectId, {Aggregate}Name name, DateTimeOffset now)
-    {
-        // Step 1: Invariant Guard <Why: enforce valid tenant assignment and non-empty identity>
-        if (projectId == ProjectId.Empty)
-            throw DomainValidationException.Required(nameof(projectId));
-
-        return new {Aggregate}
-        {
-            Id = {Aggregate}Id.New(),
-            ProjectId = projectId,
-            Name = name,
-            CreatedAt = now,
-            Version = 1
-        };
-    }
-}
-
-// --- Tier 3: EF Core Compile-Time Global Tenancy Filter in AppDbContext ---
-protected override void OnModelCreating(ModelBuilder modelBuilder)
-{
-    base.OnModelCreating(modelBuilder);
-
-    foreach (var entityType in modelBuilder.Model.GetEntityTypes())
-    {
-        if (typeof(IMustHaveProject).IsAssignableFrom(entityType.ClrType))
-        {
-            var parameter = Expression.Parameter(entityType.ClrType, "e");
-            var property = Expression.Property(parameter, nameof(IMustHaveProject.ProjectId));
-            var currentTenant = Expression.Property(Expression.Constant(this), nameof(CurrentTenantId));
-            var isResolved = Expression.Property(Expression.Constant(this), nameof(IsTenantResolved));
-
-            var filter = Expression.Lambda(
-                Expression.AndAlso(isResolved, Expression.Equal(property, currentTenant)),
-                parameter);
-
-            modelBuilder.Entity(entityType.ClrType).HasQueryFilter(filter);
-        }
-    }
-}
-```
+* **Domain Factory**: Entity `Create(...)` enforces `ProjectId != ProjectId.Empty`.
+* **EF Core Global Query Filter**: Automatically applies `WHERE IsResolved && project_id = @id` across all `IMustHaveProject` entities.
+* **TenantWriteEnforcementInterceptor**: Intercepts `SavingChangesAsync`, verifies `entity.ProjectId == projectContext.GetRequiredProjectId()`, prohibits `ProjectId` mutation on existing rows (`409`), and sets `SET LOCAL app.current_project_id`.
+* **PostgreSQL RLS**: Enforces row-level isolation at database engine level.
+* Governed in detail in [database_persistence_and_schema_mechanics.md §3.4](database_persistence_and_schema_mechanics.md#34-write-side-tenant-enforcement-interceptor--postgresql-rls-blueprint).
 
 ---
 
