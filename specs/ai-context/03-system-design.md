@@ -148,43 +148,6 @@ sequenceDiagram
         Handler->>Minio: 5. Compensating DeleteAsync(storageKey)
     end
 ```
-
-### Surgical AST Skeleton — Spool-Before-Commit with Compensating Cleanup
-- **Required Types & Methods:**
-  - `HybridSpoolStream` (`WriteAsync`, `Position = 0`, `Length`, `DisposeAsync`)
-  - `SpooledRenderOutput` (`CreateAndDisposeSourceAsync(Stream source, CancellationToken ct)` returning `ContentStream`, `FileSizeBytes`, `Sha256Hex`)
-  - `IStoragePort` (`UploadAsync`, `DeleteAsync`)
-
-```csharp
-public sealed class DocumentSynthesizer(
-    IRenderEngineFactory engineFactory,
-    IStoragePort storagePort,
-    TimeProvider timeProvider) : IDocumentSynthesizer
-{
-    public async Task<SynthesizedArtifact> SynthesizeAndUploadAsync(
-        TenantId tenantId,
-        PublishedTemplateManifest manifest,
-        string boundDataJson,
-        OutputFormat outputFormat,
-        CancellationToken ct)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        var engine = engineFactory.GetEngine(manifest.Format);
-
-        // STEP 1: Stream template source from MinIO and render into bounded HybridSpoolStream
-        await using var templateStream = await storagePort.DownloadAsync(StorageBuckets.Templates, manifest.StorageKey, ct);
-        var rawRenderStream = await engine.RenderAsync(templateStream, boundDataJson, outputFormat, ct);
-        await using var spooled = await SpooledRenderOutput.CreateAndDisposeSourceAsync(rawRenderStream, ct); // <Why: computes SHA-256 & length in 64KB chunks>
-        stopwatch.Stop();
-
-        // STEP 2: Upload spooled stream to MinIO BEFORE any database transaction is opened
-        var outputKey = $"outputs/{tenantId.Value:N}/{timeProvider.GetUtcNow():yyyy/MM/dd}/{Guid.CreateVersion7():N}.{outputFormat.Extension}";
-        await storagePort.UploadAsync(StorageBuckets.Outputs, outputKey, spooled.ContentStream, outputFormat.MimeType, ct);
-
-        return new SynthesizedArtifact(outputKey, spooled.FileSizeBytes, spooled.Sha256Hex, (int)stopwatch.ElapsedMilliseconds);
-    }
-}
-```
 </transaction_and_memory_mechanics>
 
 ---
@@ -207,62 +170,6 @@ ArchitecturalRules:
 | **4. External Dataset Results** | `smk:ds:{tenantId}:{datasetId}:{sha256Params}` | `HybridCache` | `30 sec` | `Dataset.CacheTtlSeconds` (`60s–3600s`) | Manual dataset update / TTL expiry | **Fail-Open to Source:** Execute SQL on tenant DB |
 | **5. `StagedTemplate` Upload** | `smk:staged:{tenantId}:{stagedId}` | `IDistributedCache` (Redis only) | None | `30 min` (Sliding) | Consumed on `CommitStagedTemplate` or TTL | **Fail-Fast (`503`):** Portal upload requires Redis |
 | **6. Distributed Rate Limit** | `smk:rl:{policy}:{partitionKey}` | Redis Lua Fixed/Sliding Window | None | Window (`10s–60s`) | Window expiration | **Fail-Open (Log Warning):** Allow traffic |
-
-### 5.2 Surgical AST Skeleton — Fail-Open `HybridCache` Reader (in `SmkDoc.Infrastructure/Caching/`)
-- **Required Types & Methods:**
-  - `CacheKeys` static class defining deterministic key builders
-  - `HybridCache` (`GetOrCreateAsync`, `RemoveAsync`) with fail-open fallback to PostgreSQL
-
-```csharp
-public static class CacheKeys
-{
-    public static string PublishedTemplate(TenantId tenantId, TemplateSlug slug) =>
-        $"smk:tpl:pub:{tenantId.Value:N}:{slug.Value}";
-
-    public static string TenantStatus(TenantId tenantId) =>
-        $"smk:tenant:status:{tenantId.Value:N}";
-}
-
-public sealed partial class CachedPublishedTemplateReader(
-    HybridCache hybridCache,
-    ITemplateReadModel innerReadModel,
-    ILogger<CachedPublishedTemplateReader> logger) : IPublishedTemplateReader
-{
-    private static readonly HybridCacheEntryOptions CacheOptions = new()
-    {
-        LocalCacheExpiration = TimeSpan.FromMinutes(5),
-        Expiration = TimeSpan.FromHours(24)
-    };
-
-    public async Task<PublishedTemplateManifest?> FindPublishedBySlugAsync(
-        TenantId tenantId,
-        TemplateSlug slug,
-        CancellationToken ct)
-    {
-        var cacheKey = CacheKeys.PublishedTemplate(tenantId, slug);
-        try
-        {
-            // STEP 1: Stampede-protected L1 + L2 lookup; factory runs at most once per miss burst
-            return await hybridCache.GetOrCreateAsync(
-                cacheKey,
-                (tenantId, slug, innerReadModel),
-                static async (state, token) =>
-                    await state.innerReadModel.FindPublishedManifestAsync(state.tenantId, state.slug, token),
-                CacheOptions,
-                cancellationToken: ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // STEP 2: Fail-Open to PostgreSQL if Redis L2 is temporarily unreachable
-            LogCacheFallback(logger, ex, cacheKey);
-            return await innerReadModel.FindPublishedManifestAsync(tenantId, slug, ct); // <Why: keep M2M rendering operational during Redis blip>
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "HybridCache lookup failed for key {CacheKey}; falling back to PostgreSQL.")]
-    private static partial void LogCacheFallback(ILogger logger, Exception ex, string cacheKey);
-}
-```
 </caching_strategy>
 
 ---
@@ -324,33 +231,9 @@ PluggableMessagingArchitecture:
   MultiChannelNotifications: "Outbox event handlers (`INotificationHandler<TDomainEvent>`) drive external notifications through two standardized ports in `SmkDoc.Application/Common/Interfaces/`: **`IWebhookDispatcher`** (HMAC-SHA256 signed HTTPS callbacks for M2M job events) and **`IEmailSender`** (SMTP / AWS SES / SendGrid for user invitations, system alerts, and batch completion emails)."
 
 LeaseAndRetryProtocol:
+  ClaimCondition: "Claim next due job where `(status = 'queued' AND next_available_at <= NOW()) OR (status = 'running' AND lease_expires_at < NOW())` ordered by `created_at ASC` using `FOR UPDATE SKIP LOCKED LIMIT 1`."
   LeaseAndHeartbeat: "Workers claim queued jobs setting `status = 'running'`, `lease_owner = @workerId`, and `lease_expires_at = NOW() + @leaseDuration`. A background `PeriodicTimer` renews the lease every 20 seconds and checks `cancel_requested`. Expired leases (`lease_expires_at < NOW()`) from crashed pods are automatically reclaimed."
   RetryAndDeadLetterPolicy: "Transient failures (Gotenberg timeout, MinIO 503, DB connection drop) reschedule the job with jittered exponential backoff (`2^attempt * 2s + jitter`, up to `MaxAttempts = 3`). Deterministic failures (422 schema violation, missing template) fail the item immediately without retry."
-
-### Surgical AST Skeleton — Default PostgreSQL Atomic Job Claiming SQL
-```sql
--- Atomic PostgreSQL Job Claim Query (Default Adapter for IDocumentJobQueue)
-WITH next_job AS (
-    SELECT id
-    FROM public.document_jobs
-    WHERE (status = 'queued' AND next_available_at <= NOW())
-       OR (status = 'running' AND lease_expires_at < NOW())
-    ORDER BY created_at ASC
-    FOR UPDATE SKIP LOCKED
-    LIMIT 1
-)
-UPDATE public.document_jobs AS j
-SET status = 'running',
-    attempt = j.attempt + 1,
-    lease_owner = @p_worker_id,
-    lease_expires_at = NOW() + make_interval(secs => @p_lease_seconds),
-    started_at = COALESCE(j.started_at, NOW()),
-    updated_at = NOW(),
-    version = j.version + 1
-FROM next_job
-WHERE j.id = next_job.id
-RETURNING j.id, j.tenant_id;
-```
 </async_queue_and_outbox_mechanics>
 
 ---
@@ -435,7 +318,7 @@ Trap3_StoringSystemOfRecordStateOnlyInRedis:
 Trap4_HardFailingM2MRequestsWhenRedisIsDown:
   Symptom: "Letting a `RedisConnectionException` bubble up as a `500` error when reading cached template manifests, tenant status, or dataset results."
   WhyBad: "Turns a transient cache outage into a complete M2M platform outage (violates Section 5.1 `Fail-Open` policy)."
-  Guardrail: "Wrap `HybridCache` read lookups in a fail-open fallback block (Section 5.2) that logs a warning and queries PostgreSQL directly when Redis is unreachable."
+  Guardrail: "Wrap `HybridCache` read lookups in a fail-open fallback block (Section 5.1) that logs a warning and queries PostgreSQL directly when Redis is unreachable."
 
 Trap5_BypassingQueueAndNotificationPortsWithInMemoryChannels:
   Symptom: "Using `Channel.CreateUnbounded<T>()` or `_ = Task.Run(...)` to process async document jobs, emails, webhooks, or audit logs, or coupling Application Handlers directly to broker SDKs."
