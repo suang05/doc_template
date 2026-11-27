@@ -71,7 +71,7 @@ ResponsibilityTiers:
     Constraint: "Controllers inject `ISender` ONLY (1 constructor dependency). Maximum 5 LOC per controller action. Zero business branching."
   2_UseCaseOrchestrator (MediatR `IRequestHandler<TRequest, TResponse>`):
     Role: "Coordinate a single business action: normalize Value Objects -> load aggregate or call ReadModel -> invoke domain method or engine -> commit `IUnitOfWork.CommitAsync(ct)` -> return `*Dto`."
-    Constraint: "1 Handler = 1 Responsibility. Maximum 5 constructor dependencies. Maximum 20 LOC in `Handle()`. Never inject `ISender` to call another Handler."
+    Constraint: "1 Handler = 1 Responsibility. Maximum 5 constructor dependencies. Keep `Handle()` linear (<= 35 LOC, Cognitive Complexity <= 15, Nesting Depth <= 2) without fragmenting into single-use private methods. Never inject `ISender` to call another Handler."
   3_DomainModel (Aggregate Root / Entity / Value Object / Domain Service):
     Role: "Enforce business invariants, guard state transitions, increment concurrency `Version`, and emit Domain Events."
     Constraint: "100% pure in-memory C#. All entity state properties have `private set;` and mutate exclusively through expressive domain methods."
@@ -102,7 +102,7 @@ ThreeZoneInterfacePlacement:
     Scope: "Module-owned read models (`I{Module}ReadModel`), module processing engines (`IDataBindingEngine`, `IDocumentSynthesizer`), and narrow read contracts exposed by this module to downstream modules (`ITenantQuotaReader`, `ITenantStatusReader` in `Features/Tenancy/Abstractions/`)."
   Zone3_CrossCuttingPlatformPorts:
     Location: "SmkDoc.Application/Common/Interfaces/"
-    Scope: "Strictly technology-agnostic platform infrastructure ports shared across all modules (`ITenantContext`, `IUnitOfWork`, `IStoragePort`, `ICacheService`). Zero business-specific interfaces belong in `Common/Interfaces/`."
+    Scope: "Strictly technology-agnostic platform infrastructure ports shared across all modules (`ITenantContext`, `IUnitOfWork`, `IStoragePort`, `IDocumentJobQueue`, `IEventBus`, `IEmailSender`, `IWebhookDispatcher`). Zero business-specific interfaces belong in `Common/Interfaces/`."
 
 DirectoryTree:
 ```text
@@ -110,18 +110,18 @@ backend-v2/
 ├── src/
 │   ├── SmkDoc.Domain/
 │   │   ├── Common/                       # BaseEntity, AggregateRoot, ValueObject, IDomainEvent, Guard, DomainException
-│   │   ├── Tenancy/                      # Entities/, ValueObjects/, Events/, ITenantRepository.cs, IBreakGlassGrantRepository.cs
-│   │   ├── Identity/                     # Entities/, ValueObjects/, Events/, IUserRepository.cs, IApiKeyRepository.cs
-│   │   ├── Authoring/                    # Entities/, ValueObjects/, Events/, ITemplateRepository.cs, IFontRepository.cs
-│   │   ├── Integration/                  # Entities/, ValueObjects/, IDataConnectionRepository.cs, IDatasetRepository.cs
-│   │   └── Rendering/                    # Entities/, ValueObjects/, Events/, IDocumentRepository.cs, IDocumentJobRepository.cs
+│   │   ├── Tenancy/                      # Entities/ (Tenant), ValueObjects/ (TenantQuota), Events/, ITenantRepository.cs
+│   │   ├── Identity/                     # Entities/ (User, ApiKey), ValueObjects/, Events/, IUserRepository.cs, IApiKeyRepository.cs
+│   │   ├── Authoring/                    # Entities/ (Template, Font), ValueObjects/, Events/, ITemplateRepository.cs, IFontRepository.cs
+│   │   ├── Integration/                  # Entities/ (DataConnection, Dataset), ValueObjects/, IDataConnectionRepository.cs, IDatasetRepository.cs
+│   │   └── Rendering/                    # Entities/ (Document, DocumentJob, GenerationLog), ValueObjects/, Events/, IDocumentRepository.cs, IDocumentJobRepository.cs
 │   │
 │   ├── SmkDoc.Application/
 │   │   ├── Common/
 │   │   │   ├── Behaviors/                # LoggingBehavior, TenantGuardBehavior, ValidationBehavior, IdempotencyBehavior
 │   │   │   ├── Exceptions/               # NotFoundException, PreconditionFailedException, ForbiddenException
-│   │   │   ├── Interfaces/               # Platform infrastructure ports ONLY (ITenantContext, IUnitOfWork, IStoragePort, ICacheService)
-│   │   │   └── Models/                   # PagedResult<T>, CursorPagedResult<T>, SpooledArtifact
+│   │   │   ├── Interfaces/               # Platform ports ONLY (ITenantContext, IUnitOfWork, IStoragePort, IDocumentJobQueue, IEventBus, IEmailSender, IWebhookDispatcher)
+│   │   │   └── Models/                   # PagedResult<T>, CursorPagedResult<T>
 │   │   └── Features/
 │   │       ├── Tenancy/                  # Abstractions/ (ITenantReadModel, ITenantQuotaReader, ITenantStatusReader) + Slices
 │   │       ├── Identity/                 # Abstractions/ (IUserReadModel, IApiKeyReadModel) + Slices
@@ -131,11 +131,13 @@ backend-v2/
 │   │
 │   ├── SmkDoc.Infrastructure/
 │   │   ├── Persistence/                  # AppDbContext, Configurations/, Repositories/, ReadModels/, Interceptors/, Outbox/, Migrations/
-│   │   ├── Caching/                      # HybridCache adapter, RedisRateLimiter, StagedTemplateStore
+│   │   ├── Messaging/                    # PostgresDocumentJobQueue, OutboxEventBus (swappable to RabbitMQ/Kafka via Application ports)
+│   │   ├── Notifications/                # SmtpEmailSender, HttpWebhookDispatcher
+│   │   ├── Caching/                      # HybridCache decorators, RedisRateLimiter, StagedTemplateStore
 │   │   ├── Storage/                      # MinioStorageAdapter, HybridSpoolStream
 │   │   ├── Rendering/                    # Engines/ (Html, Docx, Xlsx), DataBinding/, Media/ (QrCode, Barcode), Schema/
 │   │   ├── ExternalData/                 # SqlDrivers/ (Postgres, MySql, SqlServer), ConnectionHostValidator (SSRF guard)
-│   │   └── Security/                     # JwtTokenGenerator, ApiKeyHasher, AesGcmEncryption, BcryptPasswordHasher
+│   │   └── Security/                     # JwtTokenGenerator, ApiKeyHasher, VersionedAesGcmEncryption, BcryptPasswordHasher
 │   │
 │   ├── SmkDoc.Api/
 │   │   ├── Controllers/                  # Organized by Tenancy/, Identity/, Authoring/, Integration/, Rendering/
@@ -174,12 +176,12 @@ ArchitecturalPlanes:
     RoutePrefix: "/api/v1/** (excluding /management, /auth, /health)"
     Authority: "M2M `Authorization: ApiKey` or Portal `Bearer JWT` + mandatory `Tenant-Id` header."
     TenantResolutionRule: "Tenancy is resolved strictly at HTTP ingress middleware from the verified credential + `Tenant-Id` header and exposed via `ITenantContext`. Data-plane request bodies, query strings, and commands must NEVER accept `TenantId` from caller payloads."
-    IsolationRule: "SuperAdmin has Zero Standing Access (blocked with 403 unless holding an active `BreakGlassGrant`). Cross-tenant resource lookups always return 404 Not Found."
+    IsolationRule: "Regular users without membership in the requested `Tenant-Id` receive `404 Not Found` (anti-enumeration). `SuperAdmin` may switch into any active `Tenant-Id` for operational support, with every mutation audited under the SuperAdmin's `CallerIdentity`."
 
 ModuleCatalog:
 | Module | Bounded Responsibility | Owned Aggregate Roots | Consumed Upstream Module Contracts (`Features/{Upstream}/Abstractions/`) |
 |---|---|---|---|
-| **`Tenancy`** | Tenant lifecycle, quotas, egress CIDR allow-lists, break-glass grants | `Tenant`, `BreakGlassGrant` | None (Foundation module) |
+| **`Tenancy`** | Tenant lifecycle, quotas, egress CIDR allow-lists | `Tenant` | None (Foundation module) |
 | **`Identity`** | Users, tenant memberships, M2M API keys, JWT/Refresh tokens | `User`, `ApiKey` | `Tenancy` (`TenantId`, `ITenantStatusReader`) |
 | **`Authoring`** | Templates, immutable published versions, staged uploads, fonts | `Template`, `Font` | `Tenancy` (`TenantId`) |
 | **`Integration`** | External tenant DB connections (SSRF-guarded) and SQL datasets | `DataConnection`, `Dataset` | `Tenancy` (`TenantId`, `ITenantStatusReader`) |
@@ -344,7 +346,7 @@ Trap4_BoundaryTypeLeakage:
 Trap5_GlobalInterfacesFolderDumping:
   Symptom: "Placing every new repository, read model, or module contract interface into `SmkDoc.Application/Common/Interfaces/`."
   WhyBad: "Turns `Common/Interfaces/` into a 50-file god folder coupling all modules together (violates Section 3 `ThreeZoneInterfacePlacement`)."
-  Guardrail: "Follow `ThreeZoneInterfacePlacement` in Section 3 strictly: Write Repositories in `Domain/{Module}/`, Module ReadModels/Engines/Public Contracts in `Application/Features/{Module}/Abstractions/`, and only technology-agnostic platform infrastructure ports (`ITenantContext`, `IUnitOfWork`, `IStoragePort`, `ICacheService`) in `Application/Common/Interfaces/`."
+  Guardrail: "Follow `ThreeZoneInterfacePlacement` in Section 3 strictly: Write Repositories in `Domain/{Module}/`, Module ReadModels/Engines/Public Contracts in `Application/Features/{Module}/Abstractions/`, and only technology-agnostic platform infrastructure ports (`ITenantContext`, `IUnitOfWork`, `IStoragePort`, `IDocumentJobQueue`, `IEventBus`, `IEmailSender`, `IWebhookDispatcher`) in `Application/Common/Interfaces/`."
 
 Trap6_HorizontalTechnicalFoldersInApplication:
   Symptom: "Creating top-level `Application/Services/`, `Application/DTOs/`, or `Application/Validators/` folders."

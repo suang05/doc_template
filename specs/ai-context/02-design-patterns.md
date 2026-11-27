@@ -126,8 +126,12 @@ public abstract class AggregateRoot<TId> : BaseEntity<TId>, IHaveDomainEvents wh
 ---
 
 #### Pattern D2: Strongly-Typed ID (`readonly record struct`) & Self-Validating Value Object (`sealed record class`)
-- **Use When:** Every entity identifier (`TenantId`, `TemplateId`) and every domain scalar with formatting/length invariants (`TemplateSlug`, `EmailAddress`, `DatasetAlias`, `Sha256Hash`).
-- **Do Not Use When:** Never use `record struct` for validated strings/scalars (C# permits `default(TStruct)` which bypasses constructors and leaves `Value` null).
+- **Use When:**
+  - **Strongly-Typed ID:** Every entity primary/foreign key (`TenantId`, `TemplateId`, `DocumentId`, `DocumentJobId`).
+  - **Value Object:** Strictly for domain scalars with **non-trivial formatting, normalization, regex, or structured multi-field invariants** (`TemplateSlug`, `EmailAddress`, `DatasetAlias`, `Sha256Hash`, `TenantQuota`).
+- **Do Not Use When:**
+  - **No Value Object Explosion:** Do **NOT** create wrapper Value Object classes for plain display strings (`Name`, `Category`, `Description`, `ChangeNote`); use standard `string` validated by `Guard.NotNullOrWhiteSpace` and FluentValidation.
+  - Never use `record struct` for validated strings/scalars (C# permits `default(TStruct)` which bypasses constructors and leaves `Value` null).
 - **Required Fields & Methods:**
   - Strongly-Typed ID: `Guid Value`, `static New()` using `Guid.CreateVersion7()`, `explicit operator Guid` and `explicit operator {Entity}Id`, `ToString()`
   - Value Object: `private` constructor, `string Value { get; }`, `static Create(string? raw)`, `[GeneratedRegex(..., matchTimeoutMilliseconds: 100)]`, `ToString() => Value`
@@ -188,18 +192,19 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
     private Template() { } // <Why: required by EF Core materialization; never callable by application code>
 
     public TenantId TenantId { get; private set; }
-    public TemplateName Name { get; private set; } = null!;
+    public string Name { get; private set; } = string.Empty;
     public TemplateSlug Slug { get; private set; } = null!;
     public bool IsActive { get; private set; }
     public IReadOnlyCollection<TemplateVersion> Versions => _versions.AsReadOnly();
 
-    public static Template Create(TenantId tenantId, TemplateName name, TemplateSlug slug, DateTimeOffset now)
+    public static Template Create(TenantId tenantId, string name, TemplateSlug slug, DateTimeOffset now)
     {
+        Guard.NotNullOrWhiteSpace(name, nameof(name));
         var template = new Template
         {
             Id = TemplateId.New(),
             TenantId = tenantId,
-            Name = name,
+            Name = name.Trim(),
             Slug = slug,
             IsActive = true
         };
@@ -210,7 +215,7 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
 
     public void PublishVersion(int versionNumber, long expectedVersion, DateTimeOffset now)
     {
-        // STEP 1: Parameter & Concurrency Token Guard
+        // STEP 1: Parameter & Concurrency Token Guard (Applied strictly on collaborative authoring entities)
         EnsureVersionMatches(expectedVersion); // <Why: fail with 412 before mutating state if version drifted>
 
         // STEP 2: Aggregate State Precondition Guard
@@ -241,9 +246,9 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
 - **Use When:** Implementing state-changing business actions in `SmkDoc.Application/Features/{Module}/{SliceName}/`.
 - **Do Not Use When:** Read-only queries (use Pattern A2) or calling one Handler from another (`ISender` injection in Handlers is forbidden).
 - **Required Types, Fields & Methods:**
-  - `{Verb}{Entity}Command` (`sealed record` implementing `IRequest<{Entity}Dto>`, optionally `IIdempotentCommand`)
+  - `{Verb}{Entity}Command` (`sealed record` implementing `IRequest<{Entity}Dto>`, plus `IIdempotentCommand` on M2M document/job creation commands)
   - `{Verb}{Entity}CommandValidator` (`sealed class` inheriting `AbstractValidator<TCommand>`)
-  - `{Verb}{Entity}CommandHandler` (`sealed class` with C# 14 Primary Constructor $\le 5$ dependencies, `Handle(TCommand command, CancellationToken ct)` $\le 20$ LOC)
+  - `{Verb}{Entity}CommandHandler` (`sealed class` with C# 14 Primary Constructor $\le 5$ dependencies, linear `Handle(TCommand command, CancellationToken ct)` $\le 35$ LOC, Nesting Depth $\le 2$, Cognitive Complexity $\le 15$)
 
 ```csharp
 // ARCHETYPE 1: Create Command Handler (Resolves ITenantContext, normalizes VOs before uniqueness query)
@@ -251,7 +256,7 @@ public sealed record CreateTemplateCommand(
     string Name,
     string Slug,
     Stream ContentStream,
-    string FileName) : IRequest<TemplateDto>, IIdempotentCommand;
+    string FileName) : IRequest<TemplateDto>;
 
 public sealed class CreateTemplateCommandHandler(
     ITenantContext tenantContext,
@@ -264,16 +269,15 @@ public sealed class CreateTemplateCommandHandler(
     {
         // STEP 1: Parse & Normalize (Extract ambient TenantId and construct Value Objects first)
         var tenantId = tenantContext.GetRequiredTenantId(); // <Why: fail-fast if middleware was bypassed>
-        var name = TemplateName.Create(command.Name);
         var slug = TemplateSlug.Create(command.Slug); // <Why: normalize before querying DB uniqueness>
 
-        // STEP 2: Ensure Preconditions (Query repository using normalized Value Objects)
+        // STEP 2: Ensure Preconditions (Query repository using normalized Value Object)
         if (await templateRepository.ExistsBySlugAsync(tenantId, slug, ct))
             throw ConflictException.DuplicateSlug(slug.Value);
 
         // STEP 3: Mutate & Spool External I/O (Upload to MinIO BEFORE opening DB transaction)
         var now = timeProvider.GetUtcNow();
-        var template = Template.Create(tenantId, name, slug, now);
+        var template = Template.Create(tenantId, command.Name, slug, now);
         var storageKey = $"templates/{tenantId.Value:N}/{template.Id.Value:N}/v1{Path.GetExtension(command.FileName)}";
         await storagePort.UploadAsync(StorageBuckets.Templates, storageKey, command.ContentStream, ct);
         template.AddInitialDraftVersion(storageKey, TemplateFormat.FromFileName(command.FileName), now);
@@ -343,7 +347,7 @@ public sealed class GetTemplateByIdQueryHandler(
   3. `ValidationBehavior<,>`
   4. `IdempotencyBehavior<,>`
 - **Required Interfaces & Methods:**
-  - `IIdempotentCommand` (`string IdempotencyKey { get; }`, `string PayloadFingerprint { get; }`)
+  - `IIdempotentCommand` (`string? IdempotencyKey { get; }`, `string PayloadFingerprint { get; }`)
   - `ValidationBehavior<TRequest, TResponse>` injecting `IEnumerable<IValidator<TRequest>>`
   - `IdempotencyBehavior<TRequest, TResponse>` injecting `IIdempotencyStore` and `ITenantContext`
 
@@ -616,7 +620,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
 ```csharp
 public sealed class DocumentJobWorker(
     IServiceScopeFactory scopeFactory,
-    IDocumentJobQueueClaimer queueClaimer,
+    IDocumentJobQueue jobQueue,
     TimeProvider timeProvider,
     ILogger<DocumentJobWorker> logger) : BackgroundService
 {
@@ -624,8 +628,8 @@ public sealed class DocumentJobWorker(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            // STEP 1: Claim next due job atomically via PostgreSQL FOR UPDATE SKIP LOCKED
-            var claimed = await queueClaimer.TryClaimNextJobAsync(stoppingToken);
+            // STEP 1: Claim next due job atomically via IDocumentJobQueue (PostgreSQL SKIP LOCKED default)
+            var claimed = await jobQueue.TryClaimNextJobAsync(stoppingToken);
             if (claimed is null)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(500), timeProvider, stoppingToken);
@@ -714,7 +718,7 @@ Trap4_RawIConfigurationInjection:
 
 Trap5_SwitchCaseEngineSprawlInHandlers:
   Symptom: "Writing `switch (templateFormat)` or `if (provider == \"Postgres\")` inside a Command/Query Handler to run format-specific rendering or SQL execution."
-  WhyBad: "Violates the Open-Closed Principle and bloats Handlers beyond the 20 LOC / 5 dependency ceiling (violates Pattern I2)."
+  WhyBad: "Violates the Open-Closed Principle and bloats Handlers beyond the 35 LOC / 5 dependency ceiling (violates Pattern I2)."
   Guardrail: "Follow Pattern I2: Implement format-specific logic as an `IRenderEngine` or `ISqlDriverStrategy` in `Infrastructure` and resolve it via `IRenderEngineFactory` or `ISqlDriverFactory` (backed by `FrozenDictionary`)."
 
 Trap6_InProcessEventDispatchBeforeCommit:
