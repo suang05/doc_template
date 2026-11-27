@@ -64,11 +64,12 @@ DoNotDuplicateHere:
 
 ---
 
-## 3. Code-Level SOLID, KISS, DRY & YAGNI Operational Rules
+## 3. Code-Level SOLID, KISS, DRY, YAGNI & Clean Readability Rules
 
 <solid_kiss_dry_yagni_rules>
-# Actionable code-level design principles (complementing macro layer topology in 01-architecture.md).
+# Actionable code-level design and readability principles (complementing macro layer topology in 01-architecture.md).
 
+### 3.1 Code-Level SOLID, KISS, DRY & YAGNI Matrix
 | Principle | Concrete C# Coding Rule | Prohibited Violation (`❌`) |
 |---|---|---|
 | **SRP & Pure Domain Logic (Testability)** | Domain Entities, Aggregates, Value Objects, and Domain Services must be **100% pure in-memory logic** with zero I/O dependencies (`AppDbContext`, `HttpClient`, `MinioStorageAdapter`, `ILogger`). Pass external data or `TimeProvider` timestamps into domain methods so 100% of business rules can be unit-tested in `< 1ms` without mocks or containers. | Injecting repositories or infrastructure clients into a Domain Entity or calling static I/O inside domain methods. |
@@ -77,6 +78,27 @@ DoNotDuplicateHere:
 | **DIP (Depend on Abstractions at Boundaries)** | Application Handlers depend exclusively on Domain types and Application/Domain Port interfaces (`IStoragePort`, `IDocumentSynthesizer`, `ITenantContext`)—never on concrete `SmkDoc.Infrastructure` classes (`MinioStorageAdapter`, `GotenbergPdfRenderer`, `AppDbContext`). | Referencing any `SmkDoc.Infrastructure.*` namespace inside `SmkDoc.Application` or `SmkDoc.Domain`. |
 | **KISS & YAGNI (Zero Speculative Abstraction)** | Write the simplest direct C# code that satisfies the current requirement. Do **NOT** create `1:1` interfaces for internal in-layer helper classes that are not architectural ports or mocked boundaries. | Creating `ITemplateVariableParser` for a pure deterministic in-memory parser class, or building generic `<TEntity, TDto>` reflection frameworks. |
 | **DRY vs. False Coupling (Rule of Three)** | Centralize shared **business invariants** into a Value Object or Domain Method once used in multiple places. **NEVER apply false DRY across vertical-slice API contracts**: keep `Create*Command`, `Update*Command`, and their FluentValidation validators separate even if fields overlap. | Inheriting `UpdateTemplateCommand : CreateTemplateCommand` or sharing a base validator across distinct API endpoints. |
+
+### 3.2 Clean Code Readability & The `"new" is Glue` Object Creation Rule
+- **`"new" is Glue` (Separate Collaborator Wiring from Data Construction):**
+  - **NEVER `new` Collaborators or Services in Methods:** Instantiating services, engines, validators, repositories, or I/O clients (`new DocxParser()`, `new HttpClient()`, `new CreateTemplateCommandValidator()`) inside a method is prohibited. Inject all behavior collaborators via Primary Constructor (or an injected Factory).
+  - **NEVER `new` Entities or Value Objects Directly:** Construct Domain Entities, Aggregates, Value Objects, and Strongly-Typed IDs exclusively through expressive **Static Factory Methods** (`Template.Create(...)`, `TemplateSlug.Create(...)`, `TemplateId.New()`).
+  - **Where `new` IS Permitted in Methods:** Pure immutable **Data Records** (`Command`, `Query`, `*Dto`, `ApiResponse<T>`), **Typed Exceptions** (`throw new BusinessRuleViolationException(...)`), and **Method-Local Pooled/Spool Streams** bound with `using var` (`await using var spool = new HybridSpoolStream();`).
+- **Single Level of Abstraction (SLAP) & Unindented Happy Path:**
+  - Place all precondition/null/state guard clauses (`if (...) throw ...;`) at the top of the method so the main "Happy Path" remains completely unindented (`Nesting Depth <= 2`).
+  - Extract complex compound boolean checks (`> 2` conditions) into a self-documenting local boolean variable (`var isEligibleForRetry = ...;`) or a C# 14 extension property.
+  - Eliminate magic numbers and raw string literals in logic; use typed enums or named constants (`AuthorizationPolicies.*`, `StorageBuckets.*`, `ErrorCodes.*`).
+
+### 3.3 5-Way Logic Decomposition Taxonomy (Pipeline vs. Workflow vs. Engine vs. Domain vs. Extension)
+To keep code highly readable and eliminate vague `*Helper` / `*Utils` dumping grounds, every piece of logic has one deterministic home:
+
+| Logic Category | Canonical Construct & Location | Readability Role | Prohibited Anti-Pattern (`❌`) |
+|---|---|---|---|
+| **1. Cross-Cutting Pipeline** | `IPipelineBehavior<TRequest, TResponse>` (`Application/Common/Behaviors/`) | Wraps **every** request uniformly (Logging, Tenant Guard, Validation, Idempotency) so Handlers contain zero cross-cutting boilerplate. | Calling `validator.ValidateAsync()` or logging start/stop manually inside a Handler. |
+| **2. Top-Level Use-Case Workflow** | MediatR `CommandHandler` / `QueryHandler` (`Application/Features/{Module}/{Slice}/`) | Reads like a **4-step newspaper summary** (`<= 35 LOC`): `1. Parse VOs -> 2. Check Preconditions -> 3. Call Domain/Engine -> 4. Commit & Map`. | Embedding multi-step byte loops, XML parsing, or SQL building directly inside `Handle()`. |
+| **3. Multi-Step Subsystem Workflow** | Stateless **Application Engine** (`Application/Features/{Module}/Abstractions/`, e.g., `IDocumentSynthesizer`) | Coordinates multi-port processing (DataBind $\rightarrow$ Render $\rightarrow$ Spool SHA-256 $\rightarrow$ MinIO Upload) shared by API and Worker. | Stuffing 8 dependencies into a single God Handler or creating a 1:1 pass-through `*Service`. |
+| **4. Business Rule & State Transition** | **Rich Domain Aggregate Method** or **Value Object** (`Domain/{Module}/`) | Encapsulates state mutation, concurrency version checks, and formatting (`template.PublishVersion(...)`, `TemplateSlug.Create(...)`) per **Tell, Don't Ask**. | Static `TemplateHelper.Publish(template)` methods or mutating entity properties from a Handler. |
+| **5. Pure Shape Transformation** | **C# 14 `extension(T)` Block** (`{Aggregate}Mappings.cs` or `{Enum}Extensions.cs` inside the owning module) | Pure, deterministic, 100% I/O-free projections (`template.ToDto()`, `status.IsTerminal`). | Global `Common/Helpers/StringUtils.cs` grab-bag classes or extension methods that perform I/O. |
 </solid_kiss_dry_yagni_rules>
 
 ---

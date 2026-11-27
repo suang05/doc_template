@@ -580,33 +580,85 @@ public sealed class OutboxSaveChangesInterceptor : SaveChangesInterceptor
 
 ### 2.4 Presentation & Host Layer Patterns (`SmkDoc.Api` & `SmkDoc.Worker`)
 
-#### Pattern P1: Thin 3-Step API Controller Dispatcher
+#### Pattern P1: Thin 3-Step API Controller Dispatcher & Wire Envelope Archetypes
 - **Use When:** Every HTTP endpoint in `SmkDoc.Api/Controllers/{Module}/`.
-- **Required Structure:** `sealed` controller injecting `ISender sender` only; every action follows the 3-Step Controller Cadence ($\le 5$ LOC):
-  1. **Explicit Input Translation** (instantiate Command/Query into a local variable; bind `[FromIfMatch] long expectedVersion` for mutations).
-  2. **MediatR Dispatch** (`var result = await sender.Send(command, ct);`).
-  3. **Envelope Return** (`return Ok(new ApiResponse<TDto>(result));` or `File(stream, ...)`).
+- **Required Types & Structure:**
+  - Wire Envelopes (`SmkDoc.Api/Contracts/Common/`): `ApiResponse<T>(T Data)`, `PagedApiResponse<T>(IReadOnlyList<T> Data, PaginationMeta Meta)`, `CursorPagedApiResponse<T>(IReadOnlyList<T> Data, CursorPaginationMeta Meta)`.
+  - Controller class: `sealed`, decorated with `[ApiController]`, `[Route("api/v1/...")]`, `[Authorize(Policy = ...)]`, `[Produces(MediaTypeNames.Application.Json)]`, injecting `ISender sender` only.
+  - Every action declares its typed OpenAPI success contract (`[ProducesResponseType<...>(StatusCodes.Status2xx)]`) and follows the 3-Step Controller Cadence ($\le 5$ executable statements):
+    1. **Explicit Input Translation** (instantiate Command/Query into a local variable; bind `[FromIfMatch] long expectedVersion` for collaborative mutations).
+    2. **MediatR Dispatch** (`var result = await sender.Send(command, ct);`).
+    3. **Envelope & Header Return** (`200 OK`, `201 CreatedAtAction`, `202 AcceptedAtAction`, `200 FileStreamResult`, or `204 NoContent` per `06-conventions.md` Section 5.1).
 
 ```csharp
+// 1. Canonical Wire Envelope Records (SmkDoc.Api/Contracts/Common/ApiEnvelopes.cs)
+public sealed record ApiResponse<T>(T Data);
+
+public sealed record PaginationMeta(
+    int Page, int PageSize, long TotalCount, int TotalPages, bool HasNextPage, bool HasPreviousPage);
+
+public sealed record PagedApiResponse<T>(IReadOnlyList<T> Data, PaginationMeta Meta)
+{
+    public static PagedApiResponse<T> From(PagedResult<T> result) => new(
+        result.Items,
+        new PaginationMeta(result.Page, result.PageSize, result.TotalCount, result.TotalPages,
+            result.Page < result.TotalPages, result.Page > 1));
+}
+
+// 2. Thin Controller Showing All 5 Canonical Return Archetypes (200, 201, 202, FileStream, 204)
 [ApiController]
 [Route("api/v1/templates")]
+[Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
+[Produces(MediaTypeNames.Application.Json)]
 public sealed class TemplatesController(ISender sender) : ControllerBase
 {
+    // ARCHETYPE A: 201 Created + Location + ETag "v1"
+    [HttpPost]
+    [ProducesResponseType<ApiResponse<TemplateDto>>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> Create([FromForm] CreateTemplateRequest request, CancellationToken ct)
+    {
+        await using var stream = request.File.OpenReadStream();
+        var command = new CreateTemplateCommand(request.Name, request.Slug, stream, request.File.FileName);
+        var result = await sender.Send(command, ct);
+        Response.Headers.ETag = $"\"v{result.Version}\""; // <Why: RFC 9110 quoted ETag for optimistic concurrency>
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse<TemplateDto>(result));
+    }
+
+    // ARCHETYPE B: 200 OK Single / Mutate + Updated ETag "v{version}"
     [HttpPost("{id:guid}:publish")]
+    [ProducesResponseType<ApiResponse<TemplateDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Publish(
         [FromRoute] Guid id,
         [FromIfMatch] long expectedVersion,
         [FromBody] PublishTemplateRequest request,
         CancellationToken ct)
     {
-        // STEP 1: Translate route, header, and body inputs into a strongly-typed Command
         var command = new PublishTemplateVersionCommand(new TemplateId(id), request.VersionNumber, expectedVersion);
-
-        // STEP 2: Dispatch through MediatR pipeline behaviors to the single-responsibility Handler
         var result = await sender.Send(command, ct);
-
-        // STEP 3: Wrap DTO in standard ApiResponse<T> envelope (ETag emitted automatically from result.Version)
+        Response.Headers.ETag = $"\"v{result.Version}\"";
         return Ok(new ApiResponse<TemplateDto>(result));
+    }
+
+    // ARCHETYPE C: 200 OK Paginated Collection
+    [HttpGet]
+    [ProducesResponseType<PagedApiResponse<TemplateSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List([FromQuery] ListTemplatesQuery query, CancellationToken ct)
+    {
+        var result = await sender.Send(query, ct);
+        return Ok(PagedApiResponse<TemplateSummaryDto>.From(result));
+    }
+
+    // ARCHETYPE D: 202 Accepted Async Job + Location + Retry-After (on DocumentJobsController)
+    // Response.Headers.RetryAfter = "2";
+    // return AcceptedAtAction(nameof(GetById), new { id = job.Id }, new ApiResponse<DocumentJobStatusDto>(job));
+
+    // ARCHETYPE E: 204 No Content on Delete (or File(stream, contentType, fileName) on Binary Download)
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete([FromRoute] Guid id, CancellationToken ct)
+    {
+        await sender.Send(new DeleteTemplateCommand(new TemplateId(id)), ct);
+        return NoContent();
     }
 }
 ```
