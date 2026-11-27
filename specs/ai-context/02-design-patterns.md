@@ -278,7 +278,8 @@ public sealed class CreateTemplateCommandHandler(
         // STEP 3: Mutate & Spool External I/O (Upload to MinIO BEFORE opening DB transaction)
         var now = timeProvider.GetUtcNow();
         var template = Template.Create(tenantId, command.Name, slug, now);
-        var storageKey = $"templates/{tenantId.Value:N}/{template.Id.Value:N}/v1{Path.GetExtension(command.FileName)}";
+        var ext = Path.GetExtension(command.FileName).ToLowerInvariant();
+        var storageKey = $"tenants/{tenantId.Value:D}/templates/{template.Id.Value:D}/v1/template{ext}";
         await storagePort.UploadAsync(StorageBuckets.Templates, storageKey, command.ContentStream, ct);
         template.AddInitialDraftVersion(storageKey, TemplateFormat.FromFileName(command.FileName), now);
 

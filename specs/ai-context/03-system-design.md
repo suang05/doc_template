@@ -120,6 +120,17 @@ KeyVersionedEnvelopeEncryption:
 | **`CanManageTemplates`** | Data Plane | `TenantRole.Admin`, `TenantRole.Author`, `SystemRole.SuperAdmin` | `ApiKeyScope.ReadWrite` | `POST/PUT/DELETE /api/v1/templates/**`, `/api/v1/staged-templates/**`, `/api/v1/fonts/**` |
 | **`CanManageDatasets`** | Data Plane | `TenantRole.Admin`, `TenantRole.Author`, `SystemRole.SuperAdmin` | `ApiKeyScope.ReadWrite` | `POST/PUT/DELETE /api/v1/datasets/**` |
 | **`CanGenerateDocuments`** | Data Plane | `TenantRole.Admin`, `TenantRole.Author`, `TenantRole.Viewer`, `SystemRole.SuperAdmin` | `ApiKeyScope.ReadWrite` (`ReadOnly` allowed strictly for `GET` and stateless `/preview` & `/validate`) | `/api/v1/documents/**`, `/api/v1/document-jobs/**`, `GET /api/v1/templates/**`, `GET /api/v1/logs/**` |
+
+### 3.2 EF Core 10 $\leftrightarrow$ PostgreSQL 17 Row-Level Security (RLS) Handshake Contract
+To enforce defense-in-depth multi-tenant isolation across both EF Core LINQ queries and raw Dapper read queries without leaking session state across pooled Npgsql connections:
+1. **Layer 1 — EF Core Global Query Filter:** Every `IMustHaveTenant` entity configures `.HasQueryFilter(e => e.TenantId == dbContext.CurrentTenantId)` so accidental unfiltered LINQ queries automatically append `WHERE tenant_id = @tenantId`.
+2. **Layer 2 — PostgreSQL 17 RLS Connection Interceptor (`TenantRlsConnectionInterceptor : DbConnectionInterceptor`):**
+   - **On `ConnectionOpenedAsync`:** Reads `ITenantContext` from the current request/worker scope and executes parameterized `SELECT set_config('app.current_tenant_id', @tenantId, false);` (setting `""` when on Control Plane without ambient tenant).
+   - **On `ConnectionClosingAsync` (and Npgsql Pool Return):** Resets `SELECT set_config('app.current_tenant_id', '', false);` so a pooled physical connection NEVER retains a previous request's tenant context.
+3. **Layer 3 — PostgreSQL Table RLS Policy (`FORCE ROW LEVEL SECURITY`):**
+   - All tenant-owned tables enable `ALTER TABLE {table} ENABLE ROW LEVEL SECURITY; ALTER TABLE {table} FORCE ROW LEVEL SECURITY;` with policy:
+     `USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)`
+   - The application connects strictly as non-superuser role `smk_app` (`NOSUPERUSER NOBYPASSRLS`), guaranteeing that any query executed on the Data Plane without a valid `app.current_tenant_id` returns `0` rows (fail-closed).
 </security_and_rbac_architecture>
 
 ---

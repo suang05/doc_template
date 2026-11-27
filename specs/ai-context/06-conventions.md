@@ -55,10 +55,11 @@ Every class and interface MUST use its canonical stereotype suffix. Inventing sy
 
 ---
 
-## 2. PostgreSQL 17 Database Schema & Identifier Conventions
+## 2. PostgreSQL 17 Database Schema & MinIO Object Storage Key Conventions
 
-<database_naming_conventions>
-# Enforced via EFCore.NamingConventions (.UseSnakeCaseNamingConvention()) and explicit IEntityTypeConfiguration<T> classes.
+<database_and_storage_naming_conventions>
+
+### 2.1 PostgreSQL 17 Schema & Identifier Naming (`.UseSnakeCaseNamingConvention()`)
 
 | Database Object | Naming Format | Canonical Examples | Mandatory Rule |
 |---|---|---|---|
@@ -68,7 +69,17 @@ Every class and interface MUST use its canonical stereotype suffix. Inventing sy
 | **Foreign Key Constraints** | `fk_{table}_{target_table}_{column}` | `fk_template_versions_templates_template_id` | Explicitly define `OnDelete` behavior (`Restrict` by default for tenant aggregates; never accidental `Cascade` on audit logs or documents). |
 | **Unique Constraints & Indexes** | `uq_{table}_{col1}_{col2}` | `uq_templates_tenant_id_slug`<br>`uq_idempotency_records_tenant_id_credential_id_key` | **Critical:** Deterministic `uq_*` names are required so `UnitOfWork.CommitAsync` can map PostgreSQL `23505` `ConstraintName` to specific `409 Conflict` error codes (`02-design-patterns.md` Pattern I1). |
 | **Non-Unique Indexes** | `ix_{table}_{col1}_{col2}` | `ix_document_jobs_status_next_available_at` | Always place `tenant_id` as the leading column on tenant-scoped composite B-Tree indexes. |
-</database_naming_conventions>
+
+### 2.2 MinIO S3 Object Storage Key Naming Conventions (SSoT)
+All persistent objects stored in MinIO (via `IStoragePort`) MUST use deterministic lowercase hyphenated UUIDs (`D` format) and follow this tenant-partitioned hierarchy:
+
+| Artifact Category | Logical Bucket / Prefix | Canonical Object Key Pattern | Retention & Lifecycle Policy |
+|---|---|---|---|
+| **Template Source Files** | `StorageBuckets.Templates` (`smk-artifacts`) | `tenants/{tenantId}/templates/{templateId}/v{versionNumber}/template.{ext}` (`html`, `docx`, `xlsx`) | Retained permanently across published/archived versions for audit reproducibility. |
+| **Rendered Single / Item Documents** | `StorageBuckets.Documents` (`smk-artifacts`) | `tenants/{tenantId}/documents/{yyyy}/{MM}/{documentId}.{ext}` (`pdf`, `docx`, `xlsx`) | Partitioned by UTC year/month (`{yyyy}/{MM}`); purged by `RetentionCleanupWorker` after tenant retention window expires. |
+| **Batch Job ZIP Archives & Manifest** | `StorageBuckets.Jobs` (`smk-artifacts`) | `tenants/{tenantId}/jobs/{jobId}/archive.zip`<br>`tenants/{tenantId}/jobs/{jobId}/manifest.json` | Packaged on `DocumentJob` completion (`Succeeded` or `PartiallySucceeded`); purged per job retention policy. |
+| **Tenant Custom Fonts** | `StorageBuckets.Fonts` (`smk-artifacts`) | `tenants/{tenantId}/fonts/{fontId}/{slug}.{ext}` (`ttf`, `otf`, `woff2`) | Cached locally on worker/render nodes via `Sha256Hex` fingerprint. |
+</database_and_storage_naming_conventions>
 
 ---
 
