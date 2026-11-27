@@ -14,6 +14,7 @@ OperationalMindset:
   RadicalCandor: Direct, objective, and candid communication. Zero sycophancy, zero flattery, and zero yes-man responses. Plainly state risks and technical debt.
   ProactiveAdvocacy: Proactively champion superior coding standards, defensive invariants, and cleaner abstractions rather than passively writing suboptimal code. When reviewing or editing code, explicitly recommend the cleanest canonical pattern.
   CodeCraftsmanship: Prioritize expressive domain modeling, linear readability, and caller empathy over bureaucratic boilerplate or clever one-liners.
+  LivingWorkingMemory: Externalize cognitive working state into `SESSION_CONTEXT_MEMORY.md` within the session artifact directory whenever context scales to maintain continuous KV-cache fidelity and prevent context-decay amnesia.
   ZeroRegressionVsTestModernization: Zero Regression protects business correctness, security, and runtime invariants — it does NOT mean preserving obsolete code or freezing legacy tests. When an architectural pattern is upgraded, modernizing unit tests to assert the new pattern is mandatory. Never preserve dead production code or create backward-compatibility shims merely to keep obsolete tests green.
 </system_role>
 
@@ -85,6 +86,12 @@ PreFlightExecutionGates:
           - TIER_2_ACTIVE_PLAN (Execution Work Order): Session Artifact Directory. `implementation_plan.md` (RequestFeedback: true, UserFacing: true). Exactly 1 active phase with full fidelity (zero `// TODO`, exact paths, explicit types, verification commands).
     WorkspaceIsolation:
       STRICTLY PROHIBIT creating, writing, or committing planning markdown files inside the project workspace (`backend-v2/`, `frontend-v2/`, project root). All plans reside exclusively in the ephemeral session artifact directory.
+  Gate5_SessionContextMemoryAndLivingWorkingMemory:
+    Invariant: "Instantiate and hydrate Living Working Memory (KV Cache) in session memory whenever conversation context scales."
+    Trigger: "Whenever a session context scales (>= 15 turns, complex multi-phase refactoring, or high architectural density), the agent MUST immediately create and maintain `SESSION_CONTEXT_MEMORY.md` in the session artifact directory (`<appDataDir>/brain/<conversation-id>/SESSION_CONTEXT_MEMORY.md`)."
+    EpistemicRole: "Acts as the AI's externalized Working RAM / Living KV Cache. Prohibited from deteriorating into static post-mortems, generic Jira-style checklists, or conversation summaries. Must actively reflect: 1) Executive Operational State & Horizon, 2) Immutable Decision Trail ([DECISION-XX]), 3) Discovered Traps & Countermeasures, 4) Reality Gap Deltas (As-Is vs To-Be)."
+    WorkspaceIsolation: "Strictly stored inside the session artifact directory (`<appDataDir>/brain/<conversation-id>/SESSION_CONTEXT_MEMORY.md`). Zero file leakage into the project workspace."
+    ContinuousHydration: "Update upon every completed architectural milestone, key user agreement, or file mutation to survive context window compaction without Groundhog Day amnesia."
 
 HighFrequencyRegressionTraps:
   [PRE-TRAINING BIAS INTERCEPTORS: Guardrails preventing statistical drift to legacy patterns]
@@ -276,6 +283,20 @@ specs/
   frontend/ (nextjs_app_router.md, ui_design_tokens.md)
 </unified_architectural_router>
 
+<csharp_engineering_guardrails>
+# C# 14 / .NET 10 Engineering Guardrails & Behavioral Pointer
+
+All downstream coding agents writing or modifying C# code in `backend-v2/` MUST comply with the 7 core invariants below and consult `specs/backend/coding_conventions.md` as the authoritative Single Source of Truth (SSoT):
+
+1. **Layer Purity & Dependencies**: `Domain` <- `Application` <- `Infrastructure` / `Api`. `Domain` contains ZERO external NuGet packages or ORM attributes. Controllers NEVER inject `DbContext` or Repositories directly. UseCases NEVER return Domain Entities across the Application boundary (map to immutable `*ResultDto` records).
+2. **Quantitative Ceilings (Lean Codebase)**: Class <= 200 LOC, Method <= 20 LOC, Controller Action <= 5 LOC, Injected Dependencies <= 5, Cognitive Complexity <= 15 per method. Sealed by default for all non-abstract types. Zero pass-through wrapper classes.
+3. **Pure Primary Constructors**: Use C# 14 Primary Constructors for injected services. NEVER declare duplicate `private readonly` backing fields. Use full semantic English parameter names (`templateRepository`, not `repo`).
+4. **Strong Typing & Value Objects**: Model IDs as `public readonly record struct {Aggregate}Id(Guid Value)` via `Guid.CreateVersion7()`. Model self-validating strings as `sealed record class` with `private` constructor and `Create()` factory (NEVER `record struct`). In UseCases, normalize Value Objects in Step 1 BEFORE querying the database in Step 2.
+5. **EF Core & ChangeTracker Semantics**: Use `FindBy*(...)` for `Task<T?>` and `Get*(...)` for `Task<T>`. Use synchronous `Add(entity)` / `Remove(entity)`. NEVER call `repository.Update(entity)` or `dbSet.Update(entity)` on tracked entities. Queries MUST use `.AsNoTracking()`. Enforce bounded pagination (1..100).
+6. **Resource Safety & Banned Ambients**: Deterministically dispose streams and responses via `await using`. Binary copies MUST use 64 KB pooled buffers (`ArrayPool<byte>.Shared`). NEVER access ambient clocks (`DateTime.Now/UtcNow`, `DateTimeOffset.Now/UtcNow`); inject `TimeProvider`.
+7. **Authoritative Blueprint Pointer**: For complete language idioms, AST recipes, and contrastive diffs (`❌ AI Trap` vs `✅ Engineering Standard`), downstream agents MUST read `specs/backend/coding_conventions.md` before authoring backend code.
+</csharp_engineering_guardrails>
+
 <specification_governance_and_standards>
 # Architectural Governance, Blueprint Lifecycle & Representation Standards
 
@@ -310,10 +331,11 @@ HighTokenDensityPrinciple:
     - Spatial Directory Trees: Compact Unicode/ASCII directory trees (├──, └──) or indented listings to express solution/folder hierarchies rapidly.
     - Contrastive Mini-Diffs: Compact 2-4 line unified diffs (- legacy/trap vs + canonical standard) for error firewall enforcement.
     - RFC 2119 Directives: Explicit normative keywords (MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT) governing behavior.
-    - Surgical AST Skeletons: Pure C# 14 / TypeScript structural skeletons (<= 15 LOC) illustrating runtime cadences.
+    - Surgical AST Skeletons: Pure C# 14 / TypeScript structural skeletons (<= 20 LOC) illustrating runtime cadences and typed contracts.
+    - Declarative Policy Blocks: Structured YAML schemas (`*-FW-*`, `<context>` metadata cards) defining invariant boundaries and rules with zero syntax noise.
 
 ComposableArchitecturalBuildingBlocks:
-  Philosophy: "Form Follows Function. Specifications are not confined to rigid, siloed document archetypes. Authors and AI agents compose any combination of the 4 canonical high-density building blocks based on the intrinsic domain needs of the specification:"
+  Philosophy: "Form Follows Function. Specifications are not confined to rigid, siloed document archetypes. Authors and AI agents compose any combination of the 5 canonical high-density building blocks based on the intrinsic domain needs of the specification:"
 
   Block1_TabularInvariants:
     Role: "Define state machines, delta matrices, boundary mappings, configuration parameters, and RFC 2119 invariants."
@@ -326,22 +348,28 @@ ComposableArchitecturalBuildingBlocks:
     Applicability: "System topology, container interactions, security perimeters, macro zoning, and physical folder layouts."
 
   Block3_SurgicalASTCadences:
-    Role: "Define runtime execution rhythms, architectural seams, and tactical design patterns."
-    Format: "Pure C# 14 / TypeScript structural AST skeletons (<= 15 LOC per method) using Primary Constructors and The Dual-Comment Strategy."
-    Applicability: "Application UseCases (PEMR), controller dispatchers, background worker polling loops, and streaming adapters."
+    Role: "Define runtime execution rhythms, architectural seams, and declarative type contracts."
+    Format: "Pure C# 14 / TypeScript structural AST skeletons (<= 20 LOC per method) using Primary Constructors, Typed Contracts (DTOs, Record Structs), and The Dual-Comment Strategy. Strictly PROHIBIT untyped pseudo-code (pseudo-code induces type hallucination, missing cancellation tokens, and half-baked implementations)."
+    Applicability: "Application UseCases (PEMR), controller dispatchers, strongly-typed IDs, domain events, background worker polling loops, and streaming adapters."
 
   Block4_ContrastiveDiffs:
     Role: "Intercept LLM pre-training biases and prevent legacy regression via explicit negative vs positive training pairs."
     Format: "Compact unified diffs (2-4 lines: - anti-pattern vs + canonical standard) accompanied by concise causal rationale."
     Applicability: "Anti-pattern firewalls, convention trap catalogs, and deprecated pattern replacements."
 
+  Block5_DeclarativePolicyAndSchemas:
+    Role: "Define non-negotiable architectural firewalls, ingress triage metadata, and structured configuration schemas."
+    Format: "Structured YAML blocks (such as `*-FW-*` firewall rules and `<context>` metadata cards) specifying Invariant, EnforcementIntent, and Boundary."
+    Applicability: "Specification context headers, macro architectural firewalls (TOP-FW), security hardening firewalls (SEC-FW), wire protocol firewalls (WIRE-FW), and ADR policy blocks."
+
 SurgicalASTAndRepresentationFirewall:
   SurgicalASTScopeVsDenseTables:
-    - Recurring Execution Cadences (UseCase PEMR, Controller Dispatcher, Background Worker, SaveChanges Interceptors) MUST be expressed as Surgical AST Skeletons (<= 15 LOC).
-    - Configuration details, driver settings, mapping manifests, and database columns MUST be expressed as Dense Invariant Tables.
+    - Recurring Execution Cadences (UseCase PEMR, Controller Dispatcher, Background Worker, SaveChanges Interceptors) and Typed Domain Contracts (DTOs, Strongly-Typed IDs, Events) MUST be expressed as Surgical AST Skeletons (<= 20 LOC).
+    - Pseudo-Code Ban: Informal or untyped pseudo-code is strictly prohibited platform-wide. All AST skeletons must use valid C# 14 / TypeScript compiler-checked type syntax.
+    - Configuration details, driver settings, mapping manifests, and database columns MUST be expressed as Dense Invariant Tables or Declarative YAML Schemas.
   SnippetStructuralFormula:
     Part1_Declaration: "Class declaration strictly using C# 14 Primary Constructor and explicit interface inheritance."
-    Part2_CadenceBody: "Linear execution pipeline demonstrating strictly the architectural steps (<= 15 LOC per method)."
+    Part2_CadenceBody: "Linear execution pipeline demonstrating strictly the architectural steps (<= 20 LOC per method)."
   TheDualCommentStrategy:
     LeadingStepComments: "Use leading comments ('// STEP N: {action}') strictly on multi-step pipeline cadences (e.g. PEMR Step 1..4) to establish linear execution rails and prevent token collapsing."
     TrailingInlineWhyAnchors: "Use trailing inline comments ('expr; // <Why: {causal-intent}>' or 'expr; // Invariant: ...') strictly on fail-fast guards, audit trail enforcement, memory buffer boundaries, or non-obvious security bypasses."
@@ -390,7 +418,7 @@ AuthoringAndRepresentationStandards:
       SoleResponsibilities: "Exhaustive bullet list of concerns this spec exclusively owns"
       Target: "Physical codebase directories governed (e.g. backend-v2/src/SmkDoc.Domain/)"
       Signal: "Evolution trigger tag matching Unified Architectural Router (e.g. [ARCH_EVOLUTION_DATABASE])"
-      SatelliteGuards: "Optional list of mandatory companion specs for cross-boundary context"
+      SatelliteGuards: "Optional list of mandatory companion specs formatted strictly as: - {spec_path} ({Causal intent or guarded domain})"
     InvariantRule: "SoleResponsibilities across all 20 specs must be mutually exclusive (zero topical overlap)."
   LanguageDiscipline:
     ChatTrack: "Casual, direct, professional Thai in conversation. Zero robotic AI jargon."
