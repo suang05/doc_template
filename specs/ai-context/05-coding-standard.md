@@ -27,9 +27,21 @@ DoNotDuplicateHere:
 |---|---|---|
 | **Compiler Strictness (`Directory.Build.props`)** | `net10.0`, `<LangVersion>14.0</LangVersion>`, `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<ImplicitUsings>enable</ImplicitUsings>` | Zero nullable warnings (`CS86xx`), zero unused variables, mandatory file-scoped namespaces across all projects. |
 | **.NET SDK Code Quality & Style** | `<AnalysisLevel>latest-all</AnalysisLevel>`, `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>` | Enforces `.editorconfig` rules, `CA1852` (seal internal/leaf types), `CA2000` (dispose scoped objects), `CA1307`/`CA1309` (ordinal string comparison), and `SYSLIB1045` (`[GeneratedRegex]`). |
-| **Banned API Gate (`BannedSymbols.txt`)** | `Microsoft.CodeAnalysis.BannedApiAnalyzers` | Hard compile-time error if code references: `DateTime.Now`, `DateTime.UtcNow`, `Thread.Sleep`, `Task.Result`, `Task.Wait`, `Task.GetAwaiter().GetResult()`, `Database.EnsureCreated`, `FromSqlRaw`, or `Newtonsoft.Json`. |
+| **Banned API Gate (`BannedSymbols.txt`)** | `Microsoft.CodeAnalysis.BannedApiAnalyzers` | Hard compile-time error if code references: `DateTime.Now`, `DateTime.UtcNow`, `Thread.Sleep`, `Task.Result`, `Task.Wait`, `Task.GetAwaiter().GetResult()`, `Database.EnsureCreated`, `FromSqlRaw`, `Newtonsoft.Json`, or `System.Drawing` (`libgdiplus`). |
 | **Async & Threading Gate** | `Microsoft.VisualStudio.Threading.Analyzers` (`VSTHRD`) | Hard compile-time error on `async void` (`VSTHRD100`), synchronous blocking on async work (`VSTHRD002`, `VSTHRD103`), and unawaited tasks (`VSTHRD110`). |
 | **Complexity & Code Smell Gate** | `SonarAnalyzer.CSharp` | Fails build when Cognitive Complexity exceeds `15` (`S3776`), parameter count exceeds ceilings (`S107`), or catch blocks are empty (`S2486`). |
+
+### 1.2 Approved Open-Source & Zero-Native-GDI (`libgdiplus`-Free) Library Matrix
+To prevent Linux container crashes (`PlatformNotSupportedException` from `System.Drawing.Common` / `libgdiplus`) and commercial/AGPL license contamination, only these vetted permissive-license (MIT / Apache-2.0 / BSD) packages are permitted for document processing:
+
+| Capability | Approved NuGet Package (License) | Strictly Banned Alternatives (`❌ Reason`) |
+|---|---|---|
+| **QR Code Generation (`qrcode`)** | **`QRCoder`** (`SvgQRCode` / `PngByteQRCode`, MIT) or **`Net.Codecrete.QrCodeGenerator`** (MIT) — 100% managed C#, zero `System.Drawing` | ❌ `QRCoder.Bitmap` (`System.Drawing.Common` / `libgdiplus`), `IronBarCode` (Commercial) |
+| **1D/2D Barcodes (`barcode`)** | **`ZXing.Net`** (Apache-2.0, using pure SVG or raw byte pixel renderer) | ❌ Any barcode library requiring `System.Drawing.Bitmap` or GDI+ native DLLs |
+| **Word `.docx` Processing** | **`DocumentFormat.OpenXml`** (MIT) | ❌ `Spire.Doc`, `Aspose.Words`, `GemBox` (Commercial licenses) |
+| **Excel `.xlsx` Processing** | **`ClosedXML`** (MIT) | ❌ `EPPlus` v5+ (Polyform Noncommercial license trap) |
+| **HTML Templating & JSON Schema** | **`Scriban`** (BSD-2-Clause) & **`JsonSchema.Net`** (MIT, Draft 2020-12) | ❌ `RazorEngine` (Unmaintained/memory leaks), `Newtonsoft.Json.Schema` (Commercial quota limit) |
+| **PDF Inspection (Tests)** | **`PdfPig`** (`UglyToad.PdfPig`, Apache-2.0, pure managed C#) | ❌ `iText7` / `iTextSharp` (AGPL viral license), `PdfSharp` GDI+ builds |
 </automated_compiler_governance>
 
 ---

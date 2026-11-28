@@ -298,6 +298,21 @@ public sealed record PublishTemplateVersionCommand(
     int VersionNumber,
     long ExpectedVersion) : IRequest<TemplateDto>;
 
+// ARCHETYPE 3: Idempotent M2M Creation Command (Implements IIdempotentCommand for IdempotencyBehavior)
+public interface IIdempotentCommand
+{
+    string IdempotencyKey { get; }
+    string PayloadFingerprint { get; } // <Why: SHA-256 hex of canonical request payload to detect key reuse with different body>
+}
+
+public sealed record GenerateDocumentCommand(
+    string TemplateSlug,
+    string DocumentRef,
+    OutputFormat OutputFormat,
+    JsonDocument Variables,
+    string IdempotencyKey,
+    string PayloadFingerprint) : IRequest<GenerateDocumentDto>, IIdempotentCommand;
+
 public sealed class PublishTemplateVersionCommandHandler(
     ITemplateRepository templateRepository,
     IUnitOfWork unitOfWork,
@@ -350,7 +365,7 @@ public sealed class GetTemplateByIdQueryHandler(
   3. `ValidationBehavior<,>`
   4. `IdempotencyBehavior<,>`
 - **Required Interfaces & Methods:**
-  - `IIdempotentCommand` (`string? IdempotencyKey { get; }`, `string PayloadFingerprint { get; }`)
+  - `IIdempotentCommand` (`string IdempotencyKey { get; }`, `string PayloadFingerprint { get; }`)
   - `ValidationBehavior<TRequest, TResponse>` injecting `IEnumerable<IValidator<TRequest>>`
   - `IdempotencyBehavior<TRequest, TResponse>` injecting `IIdempotencyStore` and `ITenantContext`
 
