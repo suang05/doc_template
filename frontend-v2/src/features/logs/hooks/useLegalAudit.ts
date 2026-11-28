@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { extractErrorMessage } from '@/lib/api/client';
 import type { DocumentVersionDto } from '@/lib/api/types';
 import { documentsApi } from '@/features/generator/api/documents.api';
 import { downloadBlobFile } from '@/utils/download';
 
-export function useLegalAudit() {
-  const [documentRef, setDocumentRef] = useState('');
+export function useLegalAudit(initialRef?: string) {
+  const [documentRef, setDocumentRef] = useState(initialRef ?? '');
   const [versions, setVersions] = useState<DocumentVersionDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +28,13 @@ export function useLegalAudit() {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const trimmed = initialRef?.trim();
+    if (trimmed) {
+      void fetchVersions(trimmed);
+    }
+  }, [initialRef, fetchVersions]);
 
   const downloadVersion = useCallback(async (ref: string, version: number) => {
     setDownloadingVersion(version);

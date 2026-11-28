@@ -7,18 +7,21 @@ import {
   bffProblemJson,
   readSessionJwt,
 } from '@/lib/auth/refreshCoordinator';
+import { normalizeProjectRole } from '@/lib/rbac';
 
 const activeProjectPayloadSchema = z.object({
   projectId: z.string().uuid('projectId ต้องเป็น UUID ที่ถูกต้อง'),
 });
 
-interface PortalProjectsEnvelope {
-  data?: Array<{
-    id: string;
-    name: string;
-    slug: string;
-    role: string;
-  }> | null;
+interface AuthMeEnvelope {
+  data?: {
+    accessibleProjects?: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      role: string;
+    }> | null;
+  } | null;
 }
 
 export async function POST(req: NextRequest) {
@@ -44,24 +47,25 @@ export async function POST(req: NextRequest) {
   let resolvedRole = sessionJwt.token.role ?? null;
 
   try {
-    const portalRes = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/portal/projects`, {
+    const meRes = await fetch(`${BACKEND_INTERNAL_URL}/api/v1/auth/me`, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${sessionJwt.token.backendToken}`,
+        'Project-Id': targetProjectId,
       },
       cache: 'no-store',
     });
 
-    if (portalRes.ok) {
-      const json = (await portalRes.json()) as PortalProjectsEnvelope;
-      const match = json.data?.find(
+    if (meRes.ok) {
+      const json = (await meRes.json()) as AuthMeEnvelope;
+      const match = json.data?.accessibleProjects?.find(
         (p) => p.id.toLowerCase() === targetProjectId.toLowerCase(),
       );
       if (!match && !isSuperAdmin) {
         return bffProblemJson(403, 'Forbidden', 'คุณไม่มีสิทธิ์เข้าถึงโปรเจกต์ที่เลือก');
       }
       if (match?.role) {
-        resolvedRole = match.role;
+        resolvedRole = normalizeProjectRole(match.role) ?? match.role;
       }
     } else if (!isSuperAdmin) {
       return bffProblemJson(403, 'Forbidden', 'ไม่สามารถยืนยันสิทธิ์เข้าถึงโปรเจกต์ได้');

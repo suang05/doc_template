@@ -27,3 +27,8 @@ T:System.Net.Dns;Resolve remote hosts strictly through IConnectionHostValidator 
 
 # Artifact Delivery ADR (03 §1.1)
 M:Microsoft.AspNetCore.Mvc.ControllerBase.Redirect(System.String);Forbidden Artifact Delivery bypass; stream artifacts via File(stream, contentType, fileDownloadName) instead (03 §1.1).
+
+# TRAP-CONV-004 & TRAP-CONV-002: Structured Logging & EF Core ChangeTracker
+T:System.Diagnostics.Trace;Use ILogger with [LoggerMessage] source generators instead of System.Diagnostics.Trace (CONV-FW-007).
+M:Microsoft.EntityFrameworkCore.DbSet`1.AddAsync(`0,System.Threading.CancellationToken);Synchronous Add is preferred for UUIDv7 entities; AddAsync introduces state machine overhead (CONV-FW-002 / Pillar 4.2).
+

@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Home,
   Search,
-  Bell,
   HelpCircle,
 } from 'lucide-react';
 
@@ -18,6 +17,7 @@ export interface TopbarProps {
   onToggleSidebar: () => void;
   onNavigateHome?: () => void;
   onOpenSearch?: () => void;
+  onOpenDocs?: () => void;
   activeViewTitle?: string;
 }
 
@@ -26,6 +26,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   onToggleSidebar,
   onNavigateHome,
   onOpenSearch,
+  onOpenDocs,
   activeViewTitle,
 }) => {
   useEffect(() => {
@@ -112,20 +113,17 @@ export const Topbar: React.FC<TopbarProps> = ({
           </kbd>
         </button>
 
-        <button
-          className="p-1.5 rounded-sm text-textSecondary hover:text-textPrimary hover:bg-surfaceSubtle transition-colors relative cursor-pointer"
-          title="การแจ้งเตือน"
-        >
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-sky-500 rounded-full" />
-        </button>
-
-        <button
-          className="p-1.5 rounded-sm text-textSecondary hover:text-textPrimary hover:bg-surfaceSubtle transition-colors cursor-pointer"
-          title="คู่มือ"
-        >
-          <HelpCircle className="w-4 h-4" />
-        </button>
+        {onOpenDocs && (
+          <button
+            type="button"
+            onClick={onOpenDocs}
+            className="p-1.5 rounded-sm text-textSecondary hover:text-textPrimary hover:bg-surfaceSubtle transition-colors cursor-pointer"
+            title="คู่มือ API (Developer Reference)"
+            aria-label="เปิดคู่มือ API"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </header>
   );

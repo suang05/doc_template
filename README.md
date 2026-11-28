@@ -130,10 +130,10 @@ smk-doc-server/
 │       └── lib/                        # api/client.ts, api/schema.d.ts (generated), api/types.ts, auth/*, proxy/*, rbac.ts
 ├── specs/
 │   ├── openapi.json                    # Build-generated OpenAPI 3.x specification
-│   ├── 00_architecture_core/           # Core architecture, conventions, security, naming, firewall, API contract
-│   ├── 01_clean_arch_patterns/         # Domain, Application, Infrastructure, Api Presentation, Testing archetypes
-│   ├── 02_frontend_patterns/           # App Router & data fetching, UI component conventions
-│   └── 03_specialized_mechanics/       # Tenancy/Security pipeline, Document rendering mechanics, DB & Schema mechanics
+│   ├── core/                           # System topology, security, naming lexicon, anti-pattern firewall, API contracts, ubiquitous glossary, ADRs, reality matrix
+│   ├── backend/                        # C# coding conventions, domain invariants, usecases, infrastructure ports, presentation routing, testing archetypes
+│   │   └── subsystems/                 # Multi-tenant pipeline, document rendering engine, database persistence & RLS, async jobs & workers (Pipeline C)
+│   └── frontend/                       # Next.js App Router, UI component conventions & design tokens
 ├── tests/                              # E2E sample templates, tests/http/v2-api-smoke.http และ benchmark reports
 └── tools/
     ├── ci/                             # check-specs.ps1, run-ps.mjs
@@ -361,20 +361,31 @@ semgrep scan --config .semgrep/smk-rules.yml --error backend-v2/src frontend-v2/
 
 มาตรฐานการออกแบบทั้งหมดอยู่ที่ `specs/` และ [AGENTS.md](AGENTS.md):
 
-- **00 Core Architecture & Contracts:**
-  - [01_system_architecture.md](specs/00_architecture_core/01_system_architecture.md)
-  - [02_coding_conventions.md](specs/00_architecture_core/02_coding_conventions.md)
-  - [03_security_and_performance.md](specs/00_architecture_core/03_security_and_performance.md)
-  - [04_naming_standards.md](specs/00_architecture_core/04_naming_standards.md)
-  - [05_anti_pattern_firewall.md](specs/00_architecture_core/05_anti_pattern_firewall.md)
-  - [06_api_contract_standards.md](specs/00_architecture_core/06_api_contract_standards.md)
+- **Core Platform Architecture & Invariants (`specs/core/`):**
+  - [system_topology.md](specs/core/system_topology.md) — System Topology, Tier Boundaries & Failure Domains
+  - [enterprise_security.md](specs/core/enterprise_security.md) — Defense-in-Depth, Zero-Trust Ingress & Compliance
+  - [naming_lexicon.md](specs/core/naming_lexicon.md) — Universal Lexicon, Canonical Verbs & Suffix Taxonomy
+  - [anti_pattern_firewall.md](specs/core/anti_pattern_firewall.md) — Anti-Pattern Catalog & Structural Firewalls
+  - [api_wire_contracts.md](specs/core/api_wire_contracts.md) — Wire Invariants, RFC 9457 ProblemDetails & Envelope Schemas
+  - [ubiquitous_glossary.md](specs/core/ubiquitous_glossary.md) — DDD Ubiquitous Language & Thai-English Semantic Dictionary
+  - [architecture_decisions.md](specs/core/architecture_decisions.md) — Immutable Architectural Decision Records (ADR-01 to ADR-08)
+  - [system_evolution_matrix.md](specs/core/system_evolution_matrix.md) — Blueprint Law vs Code Reality Delta Matrix
   - [openapi.json](specs/openapi.json) และ [redocly.yaml](redocly.yaml)
-- **01 Clean Architecture Patterns:**
-  - [01_domain_layer.md](specs/01_clean_arch_patterns/01_domain_layer.md) · [02_application_layer.md](specs/01_clean_arch_patterns/02_application_layer.md) · [03_infrastructure_layer.md](specs/01_clean_arch_patterns/03_infrastructure_layer.md) · [04_api_presentation_layer.md](specs/01_clean_arch_patterns/04_api_presentation_layer.md) · [05_testing_archetypes.md](specs/01_clean_arch_patterns/05_testing_archetypes.md)
-- **02 Frontend Patterns:**
-  - [01_app_router_and_data_fetching.md](specs/02_frontend_patterns/01_app_router_and_data_fetching.md) · [02_ui_component_conventions.md](specs/02_frontend_patterns/02_ui_component_conventions.md)
-- **03 Specialized Mechanics:**
-  - [multi_tenant_security_pipeline.md](specs/03_specialized_mechanics/multi_tenant_security_pipeline.md) · [document_rendering_mechanics.md](specs/03_specialized_mechanics/document_rendering_mechanics.md) · [database_persistence_and_schema_mechanics.md](specs/03_specialized_mechanics/database_persistence_and_schema_mechanics.md)
+- **Backend Clean Architecture (`specs/backend/`):**
+  - [coding_conventions.md](specs/backend/coding_conventions.md) — C# 14 / .NET 10 Standards & Architectural Cadences
+  - [domain_invariants.md](specs/backend/domain_invariants.md) — Enterprise Domain Model & Aggregate Invariants
+  - [application_usecases.md](specs/backend/application_usecases.md) — CQRS UseCases & PEMR Flow Orchestration
+  - [infrastructure_ports.md](specs/backend/infrastructure_ports.md) — Infrastructure Adapters & I/O Isolation
+  - [presentation_routing.md](specs/backend/presentation_routing.md) — API Controllers & Minimal Dispatchers
+  - [testing_archetypes.md](specs/backend/testing_archetypes.md) — DAMP AAA Testing & Architecture Tests
+- **Backend Subsystems & Specialized Engines (`specs/backend/subsystems/`):**
+  - [multi_tenant_pipeline.md](specs/backend/subsystems/multi_tenant_pipeline.md) — Multi-Tenant Security Pipeline & Isolation Rails
+  - [document_rendering_engine.md](specs/backend/subsystems/document_rendering_engine.md) — Document Rendering Engine, Gotenberg Streaming & Memory Pooling
+  - [database_persistence_and_rls.md](specs/backend/subsystems/database_persistence_and_rls.md) — PostgreSQL Persistence, RLS Security & EF Core Architecture
+  - [async_jobs_and_workers.md](specs/backend/subsystems/async_jobs_and_workers.md) — Batch Engine, PostgreSQL SKIP LOCKED Queue & Workers (Pipeline C)
+- **Frontend Patterns (`specs/frontend/`):**
+  - [nextjs_app_router.md](specs/frontend/nextjs_app_router.md) — Next.js 15 App Router, RSC Boundaries & Server Actions
+  - [ui_design_tokens.md](specs/frontend/ui_design_tokens.md) — UI Component Conventions, Tailwind Tokens & Interactive States
 
 ---
 

@@ -1,13 +1,11 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Eye, FileText, Maximize2, RotateCcw, Printer, ExternalLink } from 'lucide-react';
-import { documentsApi } from '@/features/generator';
+import { Eye, FileText, Maximize2, RotateCcw, Printer, ExternalLink, AlertCircle } from 'lucide-react';
 
 export interface PdfPreviewPanelProps {
-  file: File | null;
   payload: string;
-  /** When provided, called instead of the stateless render endpoint — used by the draft pipeline. */
+  /** Preview generator callback (e.g. POST /api/v1/template-drafts/{draftId}/preview). */
   onPreview?: (payload: string) => Promise<Blob>;
   title?: string;
   badge?: React.ReactNode;
@@ -35,7 +33,6 @@ const ToolButton: React.FC<ToolButtonProps> = ({ icon, label, onClick, disabled 
 );
 
 export const PdfPreviewPanel: React.FC<PdfPreviewPanelProps> = ({
-  file,
   payload,
   onPreview,
   title = 'Live PDF Preview',
@@ -49,8 +46,9 @@ export const PdfPreviewPanel: React.FC<PdfPreviewPanelProps> = ({
   const timerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const urlRef       = useRef<string | null>(null);
 
-  const [pdfUrl,  setPdfUrl]  = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const revoke = () => {
     if (urlRef.current) {
@@ -59,26 +57,26 @@ export const PdfPreviewPanel: React.FC<PdfPreviewPanelProps> = ({
     }
   };
 
-  const schedule = useCallback((f: File | null, p: string) => {
+  const schedule = useCallback((p: string) => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (!f && !onPreview) {
+    if (!onPreview) {
       revoke();
       setPdfUrl(null);
+      setPreviewError(null);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setPreviewError(null);
     timerRef.current = setTimeout(async () => {
       try {
-        const blob = onPreview
-          ? await onPreview(p)
-          : await documentsApi.renderStatelessDocument(f!, p);
+        const blob = await onPreview(p);
         revoke();
         const url = URL.createObjectURL(blob);
         urlRef.current = url;
         setPdfUrl(url);
-      } catch {
-        // preview failure is non-fatal — keep current display
+      } catch (err) {
+        setPreviewError(err instanceof Error ? err.message : 'ไม่สามารถสร้าง PDF Preview ได้');
       } finally {
         setLoading(false);
       }
@@ -86,8 +84,8 @@ export const PdfPreviewPanel: React.FC<PdfPreviewPanelProps> = ({
   }, [onPreview]);
 
   useEffect(() => {
-    schedule(file, payload);
-  }, [file, payload, schedule]);
+    schedule(payload);
+  }, [payload, schedule]);
 
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -135,6 +133,11 @@ export const PdfPreviewPanel: React.FC<PdfPreviewPanelProps> = ({
           <div className="h-full flex flex-col items-center justify-center bg-white p-6 text-center">
             <span className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin inline-block mb-3" />
             <p className="text-sm font-medium text-textSecondary">กำลังสร้าง Preview...</p>
+          </div>
+        ) : previewError ? (
+          <div className="h-full flex flex-col items-center justify-center bg-white p-6 text-center gap-2">
+            <AlertCircle className="w-9 h-9 text-red-400" />
+            <p className="text-xs font-medium text-red-600">{previewError}</p>
           </div>
         ) : emptySlot ? (
           <div className="h-full flex flex-col items-center justify-center bg-white p-6 text-center">

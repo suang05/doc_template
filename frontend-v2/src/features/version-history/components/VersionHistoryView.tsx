@@ -9,20 +9,29 @@ import {
   CheckCircle2,
   AlertTriangle,
   FileCode,
+  FileText,
   Calendar,
   User,
-  ArrowRight,
+  Download,
+  Info,
 } from 'lucide-react';
 import { useVersionHistory } from '../hooks/useVersionHistory';
+import { templatesApi } from '@/features/templates/api/templates.api';
+import { extractErrorMessage } from '@/lib/api/client';
+import { downloadBlobFile } from '@/utils/download';
 import { PageHeader, Button, Select, Badge, EmptyState, ConflictBanner, ConfirmModal } from '@/components/ui';
 import { formatThaiDate } from '@/utils/format';
 
-const DiffEditor = dynamic(
-  () => import('@monaco-editor/react').then((mod) => mod.DiffEditor),
+const Editor = dynamic(
+  () => import('@monaco-editor/react').then((mod) => mod.Editor),
   { ssr: false }
 );
 
-export const VersionHistoryView: React.FC = () => {
+export interface VersionHistoryViewProps {
+  initialTemplateId?: string;
+}
+
+export const VersionHistoryView: React.FC<VersionHistoryViewProps> = ({ initialTemplateId }) => {
   const {
     templates,
     templatesLoading,
@@ -41,31 +50,49 @@ export const VersionHistoryView: React.FC = () => {
     clearConflict,
     handleRollback,
     refresh,
-  } = useVersionHistory();
+  } = useVersionHistory(initialTemplateId);
 
-  const [sideBySide, setSideBySide] = useState(true);
   const [confirmRollbackVersion, setConfirmRollbackVersion] = useState<number | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const templateOptions = templates.map((t) => ({
     value: t.id,
     label: `${t.name} (${t.slug})`,
   }));
 
-  const activeVersionObj = versions.find((v) => v.version === selectedVersion);
-  const previousVersionObj = versions.find((v) => v.version === (selectedVersion ? selectedVersion - 1 : 0));
+  const latestVersionNumber =
+    versions.length > 0 ? Math.max(...versions.map((v) => v.version)) : null;
+  const activeVersionObj = versions.find((v) => v.version === selectedVersion) ?? null;
+  const isActiveLatest =
+    activeVersionObj !== null &&
+    latestVersionNumber !== null &&
+    activeVersionObj.version === latestVersionNumber;
 
-  // Placeholder diff content if raw historical HTML is stored on MinIO
-  const modifiedCode = currentHtml || `<!-- v${selectedVersion || 1} HTML Content -->\n<html>\n  <body>\n    <h1>${selectedTemplate?.name || 'Template'}</h1>\n  </body>\n</html>`;
-  const originalCode = previousVersionObj
-    ? `<!-- v${previousVersionObj.version} Previous HTML Content -->\n<html>\n  <body>\n    <!-- Earlier revision -->\n  </body>\n</html>`
-    : `<!-- Initial commit -->`;
+  const format = (selectedTemplate?.fileFormat || 'html').toLowerCase();
+  const isHtmlTemplate = format === 'html';
+
+  const handleDownloadCurrent = async () => {
+    if (!selectedTemplate) return;
+    setDownloading(true);
+    setDownloadError(null);
+    const fallbackExt = format === 'docx' || format === 'xlsx' ? format : 'html';
+    try {
+      const { blob, fileName } = await templatesApi.downloadTemplate(selectedTemplate.id);
+      downloadBlobFile(blob, fileName || `${selectedTemplate.slug}.${fallbackExt}`);
+    } catch (err: unknown) {
+      setDownloadError(extractErrorMessage(err, 'ดาวน์โหลดไฟล์แม่แบบไม่สำเร็จ'));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
       {/* Header */}
       <PageHeader
-        title="ประวัติเวอร์ชันแม่แบบ (Template Version History & Diff)"
-        description="เปรียบเทียบการเปลี่ยนแปลงโค้ด HTML ของแม่แบบแต่ละเวอร์ชัน และย้อนคืนค่าเดิม (Rollback)"
+        title="ประวัติเวอร์ชันแม่แบบ (Template Revision Inspector)"
+        description="ตรวจสอบประวัติการบันทึกแต่ละเวอร์ชัน ดาวน์โหลดไฟล์ต้นฉบับปัจจุบัน และย้อนคืนเวอร์ชันที่ต้องการ (Rollback)"
         icon={GitFork}
         iconColor="indigo"
         rightSlot={
@@ -73,7 +100,10 @@ export const VersionHistoryView: React.FC = () => {
             <Select
               options={templateOptions}
               value={selectedTemplateId}
-              onChange={(e) => setSelectedTemplateId(e.target.value)}
+              onChange={(e) => {
+                setDownloadError(null);
+                setSelectedTemplateId(e.target.value);
+              }}
               disabled={templatesLoading}
             />
           </div>
@@ -87,10 +117,10 @@ export const VersionHistoryView: React.FC = () => {
         </div>
       )}
 
-      {error && (
+      {(error || downloadError) && (
         <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-sm flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
-          <span>{error}</span>
+          <span>{error ?? downloadError}</span>
         </div>
       )}
 
@@ -103,7 +133,7 @@ export const VersionHistoryView: React.FC = () => {
         onDismiss={clearConflict}
       />
 
-      {/* Main Split Layout: Left Timeline (30%), Right Diff Editor (70%) */}
+      {/* Main Split Layout: Left Timeline (30%), Right Revision Inspector (70%) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[calc(100vh-13rem)] min-h-[500px]">
         {/* Left Column: Revision Timeline */}
         <div className="lg:col-span-4 bg-surface border border-border rounded-md shadow-xs flex flex-col overflow-hidden">
@@ -138,7 +168,7 @@ export const VersionHistoryView: React.FC = () => {
             ) : (
               versions.map((ver) => {
                 const isSelected = selectedVersion === ver.version;
-                const isLatest = ver.version === Math.max(...versions.map((v) => v.version));
+                const isLatest = ver.version === latestVersionNumber;
 
                 return (
                   <div
@@ -177,7 +207,7 @@ export const VersionHistoryView: React.FC = () => {
                         <User className="w-3 h-3" />
                         {ver.createdBy || 'ระบบอัตโนมัติ'}
                       </span>
-                      <span className="truncate max-w-[120px]">
+                      <span className="truncate max-w-[140px]" title={ver.storageKey}>
                         {ver.storageKey.split('/').pop()}
                       </span>
                     </div>
@@ -188,32 +218,38 @@ export const VersionHistoryView: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column: Monaco Diff Editor */}
+        {/* Right Column: Revision Inspector */}
         <div className="lg:col-span-8 bg-surface border border-border rounded-md shadow-xs flex flex-col overflow-hidden">
-          {/* Diff Header Controls */}
           <div className="p-3 border-b border-border bg-surfaceSubtle flex items-center justify-between flex-wrap gap-2 shrink-0">
             <div className="flex items-center gap-2 text-xs">
-              <FileCode className="w-4 h-4 text-primary" />
-              <span className="font-semibold text-textPrimary">
-                เปรียบเทียบความแตกต่าง:
-              </span>
-              <span className="font-mono text-textMuted">
-                {previousVersionObj ? `v${previousVersionObj.version}` : 'ฉบับเริ่มต้น'}
-              </span>
-              <ArrowRight className="w-3 h-3 text-textMuted" />
+              {isHtmlTemplate ? (
+                <FileCode className="w-4 h-4 text-primary" />
+              ) : (
+                <FileText className="w-4 h-4 text-primary" />
+              )}
+              <span className="font-semibold text-textPrimary">รายละเอียดเวอร์ชัน:</span>
               <span className="font-mono font-bold text-sky-700">
-                v{selectedVersion || 1}
+                {activeVersionObj ? `v${activeVersionObj.version}` : '—'}
               </span>
+              {isActiveLatest && (
+                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-xs border border-emerald-200">
+                  เวอร์ชันล่าสุดที่ใช้งานอยู่
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSideBySide(!sideBySide)}
-                className="text-[11px] font-medium px-2 py-1 rounded-sm border border-border bg-surface text-textSecondary hover:bg-surfaceSubtle transition-colors cursor-pointer"
-              >
-                {sideBySide ? 'โหมด Unified' : 'โหมด Side-by-Side'}
-              </button>
+              {selectedTemplate && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Download}
+                  loading={downloading}
+                  onClick={() => void handleDownloadCurrent()}
+                >
+                  ดาวน์โหลดไฟล์ล่าสุด
+                </Button>
+              )}
 
               {activeVersionObj && (
                 <Button
@@ -221,32 +257,117 @@ export const VersionHistoryView: React.FC = () => {
                   size="sm"
                   icon={RotateCcw}
                   loading={rollingBack}
+                  disabled={isActiveLatest || rollingBack}
+                  title={
+                    isActiveLatest
+                      ? 'เวอร์ชันนี้เป็นเวอร์ชันล่าสุดที่ใช้งานอยู่แล้ว'
+                      : `ย้อนกลับไปใช้สแนปช็อต v${activeVersionObj.version}`
+                  }
                   onClick={() => setConfirmRollbackVersion(activeVersionObj.version)}
                 >
-                  ย้อนกลับเป็น v{activeVersionObj.version}
+                  {isActiveLatest
+                    ? 'ใช้งาน v ปัจจุบันอยู่แล้ว'
+                    : `ย้อนกลับเป็น v${activeVersionObj.version}`}
                 </Button>
               )}
             </div>
           </div>
 
-          {/* Monaco Diff Viewer Canvas */}
-          <div className="flex-1 min-h-0 bg-zinc-950">
-            <DiffEditor
-              original={originalCode}
-              modified={modifiedCode}
-              language="html"
-              theme="vs-dark"
-              options={{
-                readOnly: true,
-                renderSideBySide: sideBySide,
-                minimap: { enabled: false },
-                fontSize: 12,
-                scrollBeyondLastLine: false,
-                wordWrap: 'on',
-              }}
-              height="100%"
-            />
-          </div>
+          {/* Revision Metadata Banner */}
+          {activeVersionObj && (
+            <div className="px-3.5 py-2.5 border-b border-border bg-canvas text-[11px] space-y-1.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-textSecondary">
+                <span>
+                  <strong className="text-textPrimary">บันทึกการแก้ไข:</strong>{' '}
+                  {activeVersionObj.commitMessage || 'บันทึกการแก้ไขแม่แบบ'}
+                </span>
+                <span className="font-mono text-textMuted">
+                  ผู้บันทึก: {activeVersionObj.createdBy || 'ระบบอัตโนมัติ'} ·{' '}
+                  {formatThaiDate(activeVersionObj.createdAt)}
+                </span>
+              </div>
+
+              <div className="font-mono text-[10px] text-textMuted break-all">
+                Snapshot Key: {activeVersionObj.storageKey}
+              </div>
+
+              {!isActiveLatest && isHtmlTemplate && (
+                <div className="flex items-start gap-1.5 pt-1 text-amber-800">
+                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    ตัวแก้ไขด้านล่างแสดงโค้ด HTML ของเวอร์ชันล่าสุดที่เผยแพร่อยู่ (v{latestVersionNumber}) เพื่อใช้เทียบอ้างอิง ส่วนเนื้อหาสแนปช็อต v{activeVersionObj.version} ถูกจัดเก็บอยู่ใน Object Storage และสามารถสั่ง Rollback เพื่อนำกลับมาใช้งานได้ทันที
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Inspector Canvas */}
+          {!activeVersionObj ? (
+            <div className="flex-1 flex items-center justify-center p-6">
+              <EmptyState
+                title="เลือกเวอร์ชันเพื่อตรวจสอบ"
+                description="คลิกเลือกเวอร์ชันจากรายการด้านซ้ายเพื่อดูรายละเอียด Snapshot หรือสั่ง Rollback"
+              />
+            </div>
+          ) : isHtmlTemplate ? (
+            <div className="flex-1 min-h-0 flex flex-col">
+              <div className="px-3 py-1.5 bg-zinc-900 border-b border-zinc-800 text-[11px] font-mono text-zinc-300 flex items-center justify-between shrink-0">
+                <span>
+                  {isActiveLatest
+                    ? `Active Published HTML Source (v${activeVersionObj.version})`
+                    : `Reference: Current Active HTML Source (v${latestVersionNumber ?? activeVersionObj.version})`}
+                </span>
+                <span className="text-zinc-500">Read-Only</span>
+              </div>
+              <div className="flex-1 min-h-0 bg-zinc-950">
+                <Editor
+                  value={currentHtml || ''}
+                  language="html"
+                  theme="vs-dark"
+                  options={{
+                    readOnly: true,
+                    minimap: { enabled: false },
+                    fontSize: 12,
+                    scrollBeyondLastLine: false,
+                    wordWrap: 'on',
+                  }}
+                  height="100%"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-canvas">
+              <div className="max-w-md space-y-3 bg-surface border border-border rounded-sm p-6 shadow-xs">
+                <div className="w-10 h-10 mx-auto rounded-sm bg-sky-50 text-sky-600 flex items-center justify-center">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <h3 className="text-xs font-bold text-textPrimary">
+                  แม่แบบรูปแบบ Office ({format.toUpperCase()}) เก็บเป็นไฟล์ไบนารี
+                </h3>
+                <p className="text-xs text-textSecondary leading-relaxed">
+                  เวอร์ชัน v{activeVersionObj.version} ถูกเก็บไว้ใน Object Storage ที่{' '}
+                  <span className="font-mono text-textPrimary break-all">
+                    {activeVersionObj.storageKey}
+                  </span>{' '}
+                  จึงไม่สามารถแสดงเป็นซอร์สโค้ดข้อความได้ คุณสามารถดาวน์โหลดไฟล์เวอร์ชันล่าสุด หรือกด Rollback เพื่อย้อนกลับไปยังสแนปช็อตนี้ได้
+                </p>
+                {selectedTemplate && (
+                  <div className="pt-2 flex items-center justify-center gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={Download}
+                      loading={downloading}
+                      onClick={() => void handleDownloadCurrent()}
+                    >
+                      ดาวน์โหลดไฟล์ล่าสุด (.{format === 'xlsx' ? 'xlsx' : 'docx'})
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

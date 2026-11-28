@@ -3,6 +3,7 @@ import {
   hasRole,
   canAccess,
   isSuperAdmin,
+  normalizeProjectRole,
   SUPER_ADMIN_ONLY_ITEMS,
 } from '@/lib/rbac';
 import type { NavigationItemId } from '@/components/layout/Sidebar';
@@ -69,5 +70,25 @@ describe('SuperAdmin RBAC Controls', () => {
     expect(canAccess('Admin', 'projects', 'SuperAdmin')).toBe(true);
     expect(canAccess('Viewer', 'projects', 'SuperAdmin')).toBe(true);
     expect(canAccess(null, 'projects', 'SuperAdmin')).toBe(true);
+  });
+
+  it('normalizes BreakGlassAdmin to Admin and enforces Phase 10 route parity', () => {
+    expect(normalizeProjectRole('BreakGlassAdmin')).toBe('Admin');
+    expect(normalizeProjectRole('Admin')).toBe('Admin');
+    expect(normalizeProjectRole('Developer')).toBe('Developer');
+    expect(normalizeProjectRole('Viewer')).toBe('Viewer');
+    expect(normalizeProjectRole('Unknown')).toBeNull();
+    expect(normalizeProjectRole(undefined)).toBeNull();
+
+    expect(hasRole('BreakGlassAdmin', 'Admin')).toBe(true);
+    expect(canAccess('BreakGlassAdmin', 'logs')).toBe(true);
+    expect(canAccess('BreakGlassAdmin', 'projects', 'PortalUser')).toBe(false);
+
+    expect(canAccess('Viewer', 'datasources')).toBe(false);
+    expect(canAccess('Developer', 'datasources')).toBe(true);
+    expect(canAccess('Developer', 'studio')).toBe(true);
+    expect(canAccess('Developer', 'version-history')).toBe(true);
+    expect(canAccess('Developer', 'analytics')).toBe(false);
+    expect(canAccess('Admin', 'analytics')).toBe(true);
   });
 });

@@ -97,21 +97,4 @@ export const documentsApi = {
       method: 'GET',
     });
   },
-
-  /**
-   * Render any document to PDF statelessly from file and JSON (SSoT: POST /api/v1/documents/render/stateless)
-   */
-  async renderStatelessDocument(file: File, jsonData: string): Promise<Blob> {
-    const formData = new FormData();
-    formData.append('file', file);
-    if (jsonData) {
-      formData.append('jsonData', jsonData);
-    }
-
-    const { blob } = await apiClientBlob('/api/v1/documents/render/stateless', {
-      method: 'POST',
-      body: formData,
-    });
-    return blob;
-  },
 };

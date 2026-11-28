@@ -88,7 +88,7 @@ public sealed class TemplateLifecycleController(
         [FromBody] UpdateTemplateMetadataRequest request,
         CancellationToken ct)
     {
-        var command = new UpdateTemplateDetailsCommand(id, request.Name ?? string.Empty, request.Category, expectedVersion);
+        var command = new UpdateTemplateDetailsCommand(id, request.Name ?? string.Empty, request.Category, expectedVersion, request.IsActive);
         var result = await updateTemplateDetailsUseCase.ExecuteAsync(command, ct);
         return Ok(new ApiResponse<TemplateResultDto>(result));
     }

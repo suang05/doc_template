@@ -85,24 +85,6 @@ export const FieldMappingView: React.FC<FieldMappingViewProps> = ({ initialTempl
             </div>
           </div>
 
-          <ConflictBanner
-        conflict={mapping.conflict}
-        onReload={async () => {
-          mapping.clearConflict();
-          await mapping.loadMappings(selectedTemplateId);
-        }}
-        onDismiss={mapping.clearConflict}
-        className="mb-3"
-      />
-
-      {saveError && (
-        <Toast
-          type="error"
-          message={saveError}
-          onClose={() => setSaveError(null)}
-        />
-      )}
-
       {mapping.unmapped > 0 && (
             <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-sm px-2.5 py-0.5">
               <AlertTriangle className="w-3 h-3" />

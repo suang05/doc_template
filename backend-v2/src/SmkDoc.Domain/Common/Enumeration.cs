@@ -19,12 +19,11 @@ public abstract class Enumeration(int id, string name) : IComparable
         internal static readonly Dictionary<string, T> ByName = All.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
 
         private static T[] BuildAll() =>
-            typeof(T).GetFields(BindingFlags.Public |
+            [.. typeof(T).GetFields(BindingFlags.Public |
                                 BindingFlags.Static |
                                 BindingFlags.DeclaredOnly)
                 .Select(f => f.GetValue(null))
-                .Cast<T>()
-                .ToArray();
+                .Cast<T>()];
     }
 
     public static IEnumerable<T> GetAll<T>() where T : Enumeration => Cache<T>.All;

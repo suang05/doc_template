@@ -5,30 +5,25 @@ import { Search, ArrowRight } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { canAccess } from '@/lib/rbac';
-import { NavigationItemId, navLabels, navSections } from './Sidebar';
+import { NavigationItemId, navSections } from './Sidebar';
 
-// Build searchItems once from navSections
-const searchItems: { id: NavigationItemId; title: string; category: string }[] = [];
-
-navSections.forEach((section) => {
-  section.items.forEach((item) => {
-    searchItems.push({
-      id: item.id,
-      title: item.label,
-      category: section.title,
+// Build unique searchItems strictly from navSections so CommandPalette and Sidebar stay SSoT
+export const commandSearchItems: { id: NavigationItemId; title: string; category: string }[] = (() => {
+  const seen = new Set<NavigationItemId>();
+  const items: { id: NavigationItemId; title: string; category: string }[] = [];
+  navSections.forEach((section) => {
+    section.items.forEach((item) => {
+      if (seen.has(item.id)) return;
+      seen.add(item.id);
+      items.push({
+        id: item.id,
+        title: item.label,
+        category: section.title,
+      });
     });
   });
-});
-
-// Add hidden items manually to search
-const hiddenItems: NavigationItemId[] = ['logs', 'mapping', 'apidocs'];
-hiddenItems.forEach((id) => {
-  searchItems.push({
-    id,
-    title: navLabels[id],
-    category: 'ซ่อน (Hidden)',
-  });
-});
+  return items;
+})();
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -40,11 +35,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
   const { role, systemRole } = useAuthContext();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredItems = searchItems.filter(
+  const filteredItems = commandSearchItems.filter(
     (item) =>
       canAccess(role, item.id, systemRole) &&
       (item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.category.toLowerCase().includes(searchQuery.toLowerCase()))
+        item.category.toLowerCase().includes(searchQuery.toLowerCase())),
   );
 
   const handleClose = () => {

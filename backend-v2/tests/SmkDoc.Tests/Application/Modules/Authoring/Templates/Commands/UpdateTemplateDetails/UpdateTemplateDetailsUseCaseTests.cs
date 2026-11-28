@@ -88,4 +88,35 @@ public sealed class UpdateTemplateDetailsUseCaseTests
         _templateRepo.Received(1).Update(template);
         await _unitOfWork.Received(1).CommitAsync(Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenIsActiveTrue_ShouldReactivateDeactivatedTemplate()
+    {
+        // Arrange
+        var templateId = Guid.NewGuid();
+        Template template = TemplateBuilder.ATemplate()
+            .WithId(templateId)
+            .WithName("Old Name")
+            .WithSlug("slug")
+            .AsInactive();
+
+        _templateRepo.GetByIdAsync(new TemplateId(templateId), Arg.Any<CancellationToken>())
+            .Returns(template);
+
+        var command = new UpdateTemplateDetailsCommand(
+            templateId,
+            "Reactivated Name",
+            "contract",
+            template.Version,
+            IsActive: true);
+
+        // Act
+        TemplateResultDto result = await CreateSut().ExecuteAsync(command, CancellationToken.None);
+
+        // Assert
+        template.IsActive.Should().BeTrue();
+        result.IsActive.Should().BeTrue();
+        _templateRepo.Received(1).Update(template);
+        await _unitOfWork.Received(1).CommitAsync(Arg.Any<CancellationToken>());
+    }
 }

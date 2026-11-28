@@ -20,9 +20,9 @@ export default function NotFound() {
           ลิงก์นี้อาจถูกย้าย ลบออก หรือไม่ถูกต้องในระบบ SMK Doc Server
         </p>
         <div className="mt-5 flex justify-center">
-          <Link href="/templates" className={buttonVariants({ variant: 'primary', size: 'md' })}>
+          <Link href="/" className={buttonVariants({ variant: 'primary', size: 'md' })}>
             <Home className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>กลับไปหน้าแม่แบบเอกสาร</span>
+            <span>กลับหน้าหลัก</span>
           </Link>
         </div>
       </CardBlock>

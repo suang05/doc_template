@@ -1,20 +1,27 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Database } from 'lucide-react';
+import { Database, ShieldAlert } from 'lucide-react';
 import { Tabs } from '@/components/ui';
+import { useAuthContext } from '@/contexts/AuthContext';
+import { hasRole } from '@/lib/rbac';
 import { useDataConnections } from '../hooks/useDataConnections';
 import { ConnectionsSection } from './ConnectionsSection';
 import { DatasetsSection } from './DatasetsSection';
 
 export const DatasourcesView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'connections' | 'datasets'>('connections');
+  const { role } = useAuthContext();
+  const canManageConnections = hasRole(role, 'Admin');
+  const [selectedTab, setSelectedTab] = useState<'connections' | 'datasets'>('connections');
+  const activeTab: 'connections' | 'datasets' = canManageConnections ? selectedTab : 'datasets';
   const { connections } = useDataConnections();
 
-  const tabs = [
-    { id: 'connections', label: 'DataConnections', count: connections.length },
-    { id: 'datasets',    label: 'Datasets' },
-  ];
+  const tabs = canManageConnections
+    ? [
+        { id: 'connections', label: 'DataConnections', count: connections.length },
+        { id: 'datasets', label: 'Datasets' },
+      ]
+    : [{ id: 'datasets', label: 'Datasets' }];
 
   return (
     <div className="h-full flex flex-col p-6 max-w-6xl mx-auto space-y-4">
@@ -28,16 +35,25 @@ export const DatasourcesView: React.FC = () => {
         </div>
       </div>
 
+      {!canManageConnections && (
+        <div className="px-3 py-2 bg-sky-50 border border-sky-200 rounded-sm text-sky-900 text-xs flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 shrink-0 text-sky-600" />
+          <span>
+            บทบาท Developer สามารถสร้าง/แก้ไขและทดสอบ SQL Datasets ได้ ส่วนการเพิ่มหรือแก้ไขข้อมูลเชื่อมต่อฐานข้อมูล (DataConnections) จำกัดเฉพาะผู้ดูแลระบบ (Admin)
+          </span>
+        </div>
+      )}
+
       <Tabs
         tabs={tabs}
         activeTab={activeTab}
-        onChange={id => setActiveTab(id as 'connections' | 'datasets')}
+        onChange={(id) => setSelectedTab(id as 'connections' | 'datasets')}
         className="-mx-6 px-6"
       />
 
       <div className="space-y-4">
-        {activeTab === 'connections' && <ConnectionsSection />}
-        {activeTab === 'datasets'    && <DatasetsSection connections={connections} />}
+        {activeTab === 'connections' && canManageConnections && <ConnectionsSection />}
+        {activeTab === 'datasets' && <DatasetsSection connections={connections} />}
       </div>
     </div>
   );

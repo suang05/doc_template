@@ -1,7 +1,22 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ListOrdered, Search, AlertCircle, Eye, Clock, Download } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ListOrdered,
+  Search,
+  AlertCircle,
+  Eye,
+  Clock,
+  Download,
+  CheckCircle2,
+  AlertTriangle,
+  Activity,
+  Layers,
+  History,
+  RefreshCw,
+} from 'lucide-react';
 import {
   Badge,
   Button,
@@ -14,14 +29,15 @@ import {
   CodeBlock,
   EmptyState,
   PageHeader,
+  StatBlock,
   Toast,
 } from '@/components/ui';
 import { documentsApi } from '@/features/generator';
 import { extractErrorMessage } from '@/lib/api/client';
-import type { GenerationLogDto, LogPayloadResultDto } from '@/lib/api/types';
+import type { GenerationLogDto, LogMetricsDto, LogPayloadResultDto } from '@/lib/api/types';
 import { isSuccessGenerationStatus } from '@/constants/domain';
 import { downloadBlobFile } from '@/utils/download';
-import { formatThaiDateTime } from '@/utils/format';
+import { formatBytes, formatThaiDateTime } from '@/utils/format';
 import type { DocumentFormat } from '@/tokens';
 import { logsApi } from '../api/logs.api';
 import { useGenerationLogs } from '../hooks/useGenerationLogs';
@@ -36,9 +52,22 @@ export const LogsView: React.FC = () => {
     appFilter,
     setAppFilter,
     loading,
+    error,
     refresh,
   } = useGenerationLogs();
 
+  const metricsQuery = useQuery<LogMetricsDto | null>({
+    queryKey: ['logs', 'metrics'],
+    queryFn: async () => {
+      try {
+        return await logsApi.getMetrics();
+      } catch {
+        return null;
+      }
+    },
+  });
+
+  const [errorsOnly, setErrorsOnly] = useState(false);
   const [inspectPayload, setInspectPayload] = useState<LogPayloadResultDto | null>(null);
   const [loadingPayloadId, setLoadingPayloadId] = useState<string | null>(null);
   const [selectedError, setSelectedError] = useState<string | null>(null);
@@ -46,6 +75,21 @@ export const LogsView: React.FC = () => {
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(
     null,
   );
+
+  const visibleLogs = useMemo(
+    () => (errorsOnly ? logs.filter((l) => !isSuccessGenerationStatus(l.status)) : logs),
+    [errorsOnly, logs],
+  );
+
+  const metrics = metricsQuery.data;
+  const slaRate =
+    metrics && metrics.totalGenerations > 0
+      ? Math.round((metrics.successfulGenerations / metrics.totalGenerations) * 1000) / 10
+      : 100;
+
+  const handleRefreshAll = async () => {
+    await Promise.all([refresh(), metricsQuery.refetch()]);
+  };
 
   const handleInspectPayload = async (logId: string) => {
     setLoadingPayloadId(logId);
@@ -93,9 +137,18 @@ export const LogsView: React.FC = () => {
     {
       header: 'แอปพลิเคชัน (Caller App)',
       accessor: (item) => (
-        <span className="font-mono text-xs text-sky-700 bg-sky-50 px-2 py-0.5 rounded-sm border border-sky-200">
-          {item.callerApp || 'direct-portal'}
-        </span>
+        <div className="space-y-0.5">
+          <span className="font-mono text-xs text-sky-700 bg-sky-50 px-2 py-0.5 rounded-sm border border-sky-200 inline-block">
+            {item.callerApp || 'direct-portal'}
+          </span>
+          {(item.triggerSource || item.fileSizeBytes) && (
+            <p className="text-[10px] font-mono text-textMuted">
+              {[item.triggerSource, item.fileSizeBytes ? formatBytes(item.fileSizeBytes) : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </div>
       ),
       align: 'center',
     },
@@ -174,42 +227,120 @@ export const LogsView: React.FC = () => {
       {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
 
       <PageHeader
-        title="ประวัติการเรียกสร้างเอกสารทั้งหมด (System Generation Logs)"
-        description="บันทึกการส่งคำขอแบบเรียลไทม์จากระบบภายนอก พร้อมระยะเวลา Duration และ Error Diagnosis"
+        title="Support Overview & ประวัติเรียกใช้ API (Generation Logs)"
+        description="ตรวจสอบคำขอสร้างเอกสารจากระบบภายนอก วิเคราะห์ Error Trace และเปิดดู Request Payload Snapshot"
         icon={ListOrdered}
         iconColor="slate"
+        rightSlot={
+          <div className="flex items-center gap-2">
+            <Link
+              href="/jobs"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-border bg-surface hover:bg-surfaceSubtle text-xs font-medium text-textPrimary transition-colors"
+            >
+              <Layers className="w-3.5 h-3.5 text-sky-600" />
+              <span>คิวงาน (Jobs)</span>
+            </Link>
+            <Link
+              href="/audit"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-border bg-surface hover:bg-surfaceSubtle text-xs font-medium text-textPrimary transition-colors"
+            >
+              <History className="w-3.5 h-3.5 text-indigo-600" />
+              <span>ค้นหา Document Ref</span>
+            </Link>
+          </div>
+        }
       />
+
+      {/* Support SLA Metrics Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatBlock
+          label="คำขอทั้งหมดในโปรเจกต์"
+          value={metrics ? metrics.totalGenerations.toLocaleString() : total.toLocaleString()}
+          category="official"
+          icon={Activity}
+        />
+        <StatBlock
+          label="อัตราสำเร็จ (SLA)"
+          value={`${slaRate}%`}
+          category="financial"
+          icon={CheckCircle2}
+        />
+        <StatBlock
+          label="รายการล้มเหลว (Failures)"
+          value={metrics ? metrics.failedGenerations.toLocaleString() : logs.filter((l) => !isSuccessGenerationStatus(l.status)).length}
+          category="contract"
+          icon={AlertTriangle}
+        />
+        <StatBlock
+          label="เวลาประมวลผลเฉลี่ย"
+          value={`${metrics ? Math.round(metrics.averageDurationMs) : 0} ms`}
+          category="operations"
+          icon={Clock}
+        />
+      </div>
+
+      {error && (
+        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-sm flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <Toolbar
         leftSlot={
-          <div className="w-64">
-            <Input
-              placeholder="กรองตาม Caller App (เช่น sales-app)..."
-              icon={Search}
-              value={appFilter}
-              onChange={(e) => {
-                setAppFilter(e.target.value);
-                setPage(1);
-              }}
-            />
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="w-64">
+              <Input
+                placeholder="กรองตาม Caller App (เช่น sales-app)..."
+                icon={Search}
+                value={appFilter}
+                onChange={(e) => {
+                  setAppFilter(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorsOnly((prev) => !prev)}
+              aria-pressed={errorsOnly}
+              className={`px-2.5 py-1.5 rounded-sm text-xs font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                errorsOnly
+                  ? 'bg-red-50 border-red-300 text-red-700'
+                  : 'bg-surface border-border text-textSecondary hover:bg-surfaceSubtle'
+              }`}
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              <span>เฉพาะที่มี Error (หน้านี้)</span>
+            </button>
           </div>
         }
         rightSlot={
-          <Button variant="outline" size="sm" onClick={() => void refresh()}>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={RefreshCw}
+            loading={loading || metricsQuery.isFetching}
+            onClick={() => void handleRefreshAll()}
+          >
             รีเฟรช
           </Button>
         }
       />
 
-      {logs.length === 0 && !loading ? (
+      {visibleLogs.length === 0 && !loading ? (
         <EmptyState
           icon={ListOrdered}
-          title="ไม่พบประวัติการสร้างเอกสาร"
-          description="เมื่อมีคำขอสร้างเอกสารผ่าน API ระบบจะบันทึกประวัติการทำงานไว้ที่นี่โดยอัตโนมัติ"
+          title={errorsOnly ? 'ไม่พบรายการที่ล้มเหลวในหน้านี้' : 'ไม่พบประวัติการสร้างเอกสาร'}
+          description={
+            errorsOnly
+              ? 'คำขอสร้างเอกสารในหน้าปัจจุบันทำงานสำเร็จทั้งหมด'
+              : 'เมื่อมีคำขอสร้างเอกสารผ่าน API ระบบจะบันทึกประวัติการทำงานไว้ที่นี่โดยอัตโนมัติ'
+          }
         />
       ) : (
         <div className="space-y-2">
-          <Table columns={columns} data={logs} keyExtractor={(l) => l.id} loading={loading} />
+          <Table columns={columns} data={visibleLogs} keyExtractor={(l) => l.id} loading={loading} />
 
           <Pagination
             currentPage={page}

@@ -6,11 +6,13 @@ import {
   Search,
   Plus,
   Edit3,
+  FileCode,
   GitFork,
   Play,
   FileText,
   Download,
   Trash2,
+  Power,
   History,
   Copy,
   AlertCircle,
@@ -25,6 +27,7 @@ import {
   Badge,
   CardBlock,
   ConfirmModal,
+  Modal,
   Input,
   Select,
   Toolbar,
@@ -41,13 +44,21 @@ import type { TemplateDto } from '@/lib/api/types';
 import { useConflictRecovery } from '@/hooks/useConflictRecovery';
 import { downloadBlobFile } from '@/utils/download';
 import { formatThaiDate } from '@/utils/format';
+import { toFieldErrorMap } from '@/utils/zod';
 import { templatesApi } from '../api/templates.api';
+import { getTemplateDatasets, saveTemplateDatasets } from '@/features/datasources/api/templateDatasets.api';
+import { dtoToRow, rowToSaveItem } from '@/features/mapping/domain/mappingMapper';
+import {
+  CreateTemplateRequestSchema,
+  UpdateTemplateRequestSchema,
+} from '../schemas/template.schema';
 import { CreateTemplateChoiceModal } from './CreateTemplateChoiceModal';
 
 export interface TemplatesViewProps {
   onOpenStudio: (templateId: string) => void;
   onOpenMapping: (templateId: string) => void;
   onOpenGenerator: (templateSlug: string) => void;
+  onOpenVersionHistory?: (templateId: string) => void;
   onNavigateUpload?: () => void;
 }
 
@@ -55,6 +66,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   onOpenStudio,
   onOpenMapping,
   onOpenGenerator,
+  onOpenVersionHistory,
   onNavigateUpload,
 }) => {
   const {
@@ -67,6 +79,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     selectedCategory,
     setSelectedCategory,
     refresh,
+    invalidate,
   } = useTemplates();
 
   const router = useRouter();
@@ -75,8 +88,28 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   const { conflict, captureConflict, clearConflict } = useConflictRecovery();
 
   const [isChoiceModalOpen, setIsChoiceModalOpen] = useState(false);
-  const [deactivateTarget, setDeactivateTarget] = useState<{ id: string; name: string } | null>(null);
-  const [deactivating, setDeactivating] = useState(false);
+  const [toggleStatusTarget, setToggleStatusTarget] = useState<{
+    id: string;
+    name: string;
+    currentlyActive: boolean;
+  } | null>(null);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+
+  const [editTarget, setEditTarget] = useState<TemplateDto | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState('contract');
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+  const [editFormError, setEditFormError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+
+  const [cloneSource, setCloneSource] = useState<TemplateDto | null>(null);
+  const [cloneName, setCloneName] = useState('');
+  const [cloneSlug, setCloneSlug] = useState('');
+  const [cloneCategory, setCloneCategory] = useState('contract');
+  const [cloneErrors, setCloneErrors] = useState<Record<string, string>>({});
+  const [cloneFormError, setCloneFormError] = useState<string | null>(null);
+  const [cloning, setCloning] = useState(false);
+
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const viewMode: 'cards' | 'table' = searchParams.get('view') === 'cards' ? 'cards' : 'table';
 
@@ -86,34 +119,264 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
 
-  const executeDeactivate = async () => {
-    if (!deactivateTarget) return;
-    const { id, name } = deactivateTarget;
-    setDeactivating(true);
+  const executeStatusChange = async () => {
+    if (!toggleStatusTarget) return;
+    const { id, name, currentlyActive } = toggleStatusTarget;
+    setTogglingStatus(true);
     clearConflict();
     try {
-      const { etag } = await templatesApi.getTemplateWithETag(id);
-      await templatesApi.deactivateTemplate(id, etag);
-      setDeactivateTarget(null);
+      const { data: latest, etag } = await templatesApi.getTemplateWithETag(id);
+      if (currentlyActive) {
+        await templatesApi.deactivateTemplate(id, etag);
+      } else {
+        await templatesApi.updateTemplate(
+          id,
+          {
+            name: latest.name,
+            category: latest.category ?? null,
+            isActive: true,
+          },
+          etag,
+        );
+      }
+      setToggleStatusTarget(null);
+      await invalidate();
       await refresh();
-      setToast({ type: 'success', message: `อัปเดตสถานะแม่แบบ "${name}" เรียบร้อยแล้ว` });
+      setToast({
+        type: 'success',
+        message: currentlyActive
+          ? `ระงับการใช้งานแม่แบบ "${name}" เรียบร้อยแล้ว`
+          : `เปิดใช้งานแม่แบบ "${name}" เรียบร้อยแล้ว`,
+      });
     } catch (err: unknown) {
-      setDeactivateTarget(null);
+      setToggleStatusTarget(null);
       if (!captureConflict(err)) {
-        setToast({ type: 'error', message: extractErrorMessage(err, 'ปิดใช้งานล้มเหลว') });
+        setToast({
+          type: 'error',
+          message: extractErrorMessage(
+            err,
+            currentlyActive ? 'ระงับการใช้งานล้มเหลว' : 'เปิดใช้งานแม่แบบล้มเหลว',
+          ),
+        });
       }
     } finally {
-      setDeactivating(false);
+      setTogglingStatus(false);
     }
   };
 
-  const handleDownload = async (id: string, slug: string) => {
+  const openEditModal = (item: TemplateDto) => {
+    setEditTarget(item);
+    setEditName(item.name);
+    setEditCategory(item.category || 'contract');
+    setEditErrors({});
+    setEditFormError(null);
+  };
+
+  const executeEditMetadata = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+
+    const parsed = UpdateTemplateRequestSchema.safeParse({
+      name: editName.trim(),
+      category: editCategory,
+    });
+    if (!parsed.success) {
+      setEditErrors(toFieldErrorMap(parsed.error));
+      setEditFormError('กรุณาตรวจสอบข้อมูลชื่อแม่แบบและหมวดหมู่ให้ถูกต้อง');
+      return;
+    }
+
+    setEditErrors({});
+    setEditFormError(null);
+    setEditing(true);
+    clearConflict();
+    try {
+      const { etag } = await templatesApi.getTemplateWithETag(editTarget.id);
+      await templatesApi.updateTemplate(
+        editTarget.id,
+        {
+          name: parsed.data.name.trim(),
+          category: parsed.data.category ?? null,
+        },
+        etag,
+      );
+      const savedName = parsed.data.name.trim();
+      setEditTarget(null);
+      await invalidate();
+      await refresh();
+      setToast({ type: 'success', message: `บันทึกข้อมูลแม่แบบ "${savedName}" เรียบร้อยแล้ว` });
+    } catch (err: unknown) {
+      if (captureConflict(err)) {
+        setEditTarget(null);
+      } else {
+        setEditFormError(extractErrorMessage(err, 'แก้ไขข้อมูลแม่แบบไม่สำเร็จ'));
+      }
+    } finally {
+      setEditing(false);
+    }
+  };
+
+  const openCloneModal = (item: TemplateDto) => {
+    const baseSlug = `${item.slug}-copy`.slice(0, 64).replace(/-+$/, '') || `${item.slug.slice(0, 59)}-cp`;
+    setCloneSource(item);
+    setCloneName(`${item.name} (สำเนา)`);
+    setCloneSlug(baseSlug);
+    setCloneCategory(item.category || 'contract');
+    setCloneErrors({});
+    setCloneFormError(null);
+  };
+
+  const executeClone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cloneSource) return;
+
+    const normalizedSlug = cloneSlug.trim().toLowerCase();
+    const parsed = CreateTemplateRequestSchema.safeParse({
+      name: cloneName.trim(),
+      slug: normalizedSlug,
+      category: cloneCategory,
+    });
+    if (!parsed.success) {
+      setCloneErrors(toFieldErrorMap(parsed.error));
+      setCloneFormError('กรุณาตรวจสอบชื่อแม่แบบและ Slug ให้ถูกต้อง');
+      return;
+    }
+
+    setCloneErrors({});
+    setCloneFormError(null);
+    setCloning(true);
+
+    try {
+      const fmt = (cloneSource.fileFormat || 'html').toLowerCase();
+      const fallbackExt = fmt === 'docx' || fmt === 'xlsx' ? fmt : 'html';
+      const { blob, fileName } = await templatesApi.downloadTemplate(cloneSource.id);
+      const sourceMappings = await templatesApi.getTemplateMappings(cloneSource.id).catch(() => []);
+      const sourceDatasets = await getTemplateDatasets(cloneSource.id).catch(() => []);
+
+      const formData = new FormData();
+      formData.append('name', parsed.data.name.trim());
+      formData.append('slug', parsed.data.slug);
+      formData.append('category', parsed.data.category);
+      formData.append('file', blob, fileName || `${parsed.data.slug}.${fallbackExt}`);
+
+      const created = await templatesApi.createTemplate(formData);
+
+      let partialWarning: string | null = null;
+      try {
+        if (sourceDatasets.length > 0 || sourceMappings.length > 0) {
+          const initialMeta = await templatesApi.getTemplateWithETag(created.id);
+          let currentEtag = initialMeta.etag;
+
+          if (sourceDatasets.length > 0) {
+            await saveTemplateDatasets(
+              created.id,
+              sourceDatasets.map((ds, idx) => ({
+                datasetId: ds.datasetId,
+                alias: ds.alias,
+                sortOrder: ds.sortOrder ?? idx,
+              })),
+              currentEtag,
+            );
+            const refreshedMeta = await templatesApi.getTemplateWithETag(created.id);
+            currentEtag = refreshedMeta.etag;
+          }
+
+          if (sourceMappings.length > 0) {
+            const mappingItems = sourceMappings.map(dtoToRow).map((row, idx) => rowToSaveItem(row, idx));
+            await templatesApi.saveTemplateMappings(created.id, mappingItems, currentEtag);
+          }
+        }
+      } catch {
+        partialWarning = 'สร้างสำเนาแม่แบบแล้ว แต่ไม่สามารถคัดลอกฟิลด์หรือชุดข้อมูลทั้งหมดได้';
+      }
+
+      setCloneSource(null);
+      await invalidate();
+      await refresh();
+      setToast(
+        partialWarning
+          ? { type: 'info', message: partialWarning }
+          : { type: 'success', message: `สร้างสำเนาแม่แบบ "${parsed.data.name.trim()}" สำเร็จ` },
+      );
+    } catch (err: unknown) {
+      setCloneFormError(extractErrorMessage(err, 'ทำสำเนาแม่แบบไม่สำเร็จ'));
+    } finally {
+      setCloning(false);
+    }
+  };
+
+  const handleDownload = async (id: string, slug: string, fileFormat?: string | null) => {
+    const fmt = (fileFormat || 'html').toLowerCase();
+    const fallbackExt = fmt === 'docx' || fmt === 'xlsx' ? fmt : 'html';
     try {
       const { blob, fileName } = await templatesApi.downloadTemplate(id);
-      downloadBlobFile(blob, fileName || `${slug}-template.html`);
+      downloadBlobFile(blob, fileName || `${slug}.${fallbackExt}`);
     } catch (err: unknown) {
       setToast({ type: 'error', message: extractErrorMessage(err, 'ดาวน์โหลดแม่แบบล้มเหลว') });
     }
+  };
+
+  const buildDropdownItems = (item: TemplateDto) => {
+    const fmt = (item.fileFormat || 'html').toLowerCase();
+    const isCurrentlyActive = item.isActive !== false;
+    return [
+      ...(fmt === 'html'
+        ? [
+            {
+              id: 'studio',
+              label: 'แก้ไขโค้ด (Monaco Studio)',
+              icon: FileCode,
+              onClick: () => onOpenStudio(item.id),
+            },
+          ]
+        : []),
+      {
+        id: 'mapping',
+        label: 'กำหนดฟิลด์ (Field Mapping)',
+        icon: GitFork,
+        onClick: () => onOpenMapping(item.id),
+      },
+      {
+        id: 'edit',
+        label: 'แก้ไขข้อมูลแม่แบบ',
+        icon: Edit3,
+        onClick: () => openEditModal(item),
+      },
+      {
+        id: 'clone',
+        label: 'ทำสำเนาแม่แบบ',
+        icon: Copy,
+        onClick: () => openCloneModal(item),
+      },
+      ...(onOpenVersionHistory
+        ? [
+            {
+              id: 'history',
+              label: 'ประวัติเวอร์ชัน',
+              icon: History,
+              onClick: () => onOpenVersionHistory(item.id),
+            },
+          ]
+        : []),
+      {
+        id: 'download',
+        label: fmt === 'html' ? 'ดาวน์โหลดไฟล์ HTML' : 'ดาวน์โหลดไฟล์ต้นฉบับ',
+        icon: Download,
+        onClick: () => void handleDownload(item.id, item.slug, item.fileFormat),
+      },
+      {
+        id: 'toggle-status',
+        label: isCurrentlyActive ? 'ระงับการใช้งาน' : 'เปิดใช้งานอีกครั้ง',
+        icon: isCurrentlyActive ? Trash2 : Power,
+        danger: isCurrentlyActive,
+        onClick: () =>
+          setToggleStatusTarget({
+            id: item.id,
+            name: item.name,
+            currentlyActive: isCurrentlyActive,
+          }),
+      },
+    ];
   };
 
   const categoryOptions = [
@@ -188,39 +451,22 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     },
     {
       header: 'การจัดการ',
-      accessor: (item) => {
-        const fmt = (item.fileFormat || 'html') as DocumentFormat;
-        return (
-          <div className="flex items-center justify-end gap-1.5">
-            <Button
-              variant="primary"
-              size="sm"
-              icon={Play}
-              onClick={() => onOpenGenerator(item.slug)}
-            >
-              สร้างเอกสาร
-            </Button>
-            <Dropdown
-              align="right"
-              items={
-                fmt === 'html'
-                  ? [
-                      { id: 'studio', label: 'แก้ไขโค้ด (Monaco Studio)', icon: Edit3, onClick: () => onOpenStudio(item.id) },
-                      { id: 'duplicate', label: 'ทำสำเนา', icon: Copy, onClick: () => console.log('Duplicate', item.id) },
-                      { id: 'download', label: 'ดาวน์โหลดไฟล์ HTML', icon: Download, onClick: () => handleDownload(item.id, item.slug) },
-                      { id: 'deactivate', label: item.isActive !== false ? 'ระงับการใช้งาน' : 'เปิดใช้งาน', icon: Trash2, danger: item.isActive !== false, onClick: () => setDeactivateTarget({ id: item.id, name: item.name }) },
-                    ]
-                  : [
-                      { id: 'mapping', label: 'กำหนดฟิลด์ (Field Mapping)', icon: GitFork, onClick: () => onOpenMapping(item.id) },
-                      { id: 'history', label: 'ประวัติเวอร์ชัน', icon: History, onClick: () => console.log('Version history', item.id) },
-                      { id: 'download', label: 'ดาวน์โหลดไฟล์ต้นฉบับ', icon: Download, onClick: () => handleDownload(item.id, item.slug) },
-                      { id: 'deactivate', label: item.isActive !== false ? 'ระงับการใช้งาน' : 'เปิดใช้งาน', icon: Trash2, danger: item.isActive !== false, onClick: () => setDeactivateTarget({ id: item.id, name: item.name }) },
-                    ]
-              }
-            />
-          </div>
-        );
-      },
+      accessor: (item) => (
+        <div className="flex items-center justify-end gap-1.5">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Play}
+            onClick={() => onOpenGenerator(item.slug)}
+          >
+            สร้างเอกสาร
+          </Button>
+          <Dropdown
+            align="right"
+            items={buildDropdownItems(item)}
+          />
+        </div>
+      ),
       align: 'right',
     },
   ];
@@ -406,21 +652,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                 <div className="pt-2 border-t border-border flex items-center justify-between gap-1">
                   <Dropdown
                     align="left"
-                    items={
-                      fmt === 'html'
-                        ? [
-                            { id: 'studio', label: 'แก้ไขโค้ด (Monaco Studio)', icon: Edit3, onClick: () => onOpenStudio(t.id) },
-                            { id: 'duplicate', label: 'ทำสำเนา', icon: Copy, onClick: () => console.log('Duplicate', t.id) },
-                            { id: 'download', label: 'ดาวน์โหลดไฟล์ HTML', icon: Download, onClick: () => handleDownload(t.id, t.slug) },
-                            { id: 'deactivate', label: t.isActive !== false ? 'ระงับการใช้งาน' : 'เปิดใช้งาน', icon: Trash2, danger: t.isActive !== false, onClick: () => setDeactivateTarget({ id: t.id, name: t.name }) },
-                          ]
-                        : [
-                            { id: 'mapping', label: 'กำหนดฟิลด์ (Field Mapping)', icon: GitFork, onClick: () => onOpenMapping(t.id) },
-                            { id: 'history', label: 'ประวัติเวอร์ชัน', icon: History, onClick: () => console.log('Version history', t.id) },
-                            { id: 'download', label: 'ดาวน์โหลดไฟล์ต้นฉบับ', icon: Download, onClick: () => handleDownload(t.id, t.slug) },
-                            { id: 'deactivate', label: t.isActive !== false ? 'ระงับการใช้งาน' : 'เปิดใช้งาน', icon: Trash2, danger: t.isActive !== false, onClick: () => setDeactivateTarget({ id: t.id, name: t.name }) },
-                          ]
-                    }
+                    items={buildDropdownItems(t)}
                   />
 
                   <Button
@@ -450,23 +682,164 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       />
 
       <ConfirmModal
-        isOpen={deactivateTarget !== null}
+        isOpen={toggleStatusTarget !== null}
         onClose={() => {
-          if (!deactivating) setDeactivateTarget(null);
+          if (!togglingStatus) setToggleStatusTarget(null);
         }}
-        onConfirm={() => void executeDeactivate()}
-        title="ยืนยันการเปลี่ยนสถานะแม่แบบเอกสาร"
+        onConfirm={() => void executeStatusChange()}
+        title={
+          toggleStatusTarget?.currentlyActive
+            ? 'ยืนยันการระงับการใช้งานแม่แบบ'
+            : 'ยืนยันการเปิดใช้งานแม่แบบ'
+        }
         message={
+          toggleStatusTarget?.currentlyActive ? (
+            <>
+              คุณต้องการระงับการใช้งานแม่แบบ{' '}
+              <strong className="text-textPrimary">&ldquo;{toggleStatusTarget?.name}&rdquo;</strong>{' '}
+              ใช่หรือไม่? แม่แบบที่ถูกระงับจะไม่สามารถใช้สร้างเอกสารใหม่ได้ชั่วคราว
+            </>
+          ) : (
+            <>
+              คุณต้องการเปิดใช้งานแม่แบบ{' '}
+              <strong className="text-textPrimary">&ldquo;{toggleStatusTarget?.name}&rdquo;</strong>{' '}
+              อีกครั้งใช่หรือไม่?
+            </>
+          )
+        }
+        confirmLabel={toggleStatusTarget?.currentlyActive ? 'ระงับการใช้งาน' : 'เปิดใช้งาน'}
+        variant={toggleStatusTarget?.currentlyActive ? 'danger' : 'primary'}
+        loading={togglingStatus}
+      />
+
+      {/* Edit Metadata Modal */}
+      <Modal
+        isOpen={editTarget !== null}
+        onClose={() => {
+          if (!editing) setEditTarget(null);
+        }}
+        title="แก้ไขข้อมูลแม่แบบเอกสาร"
+        maxWidth="md"
+        footer={
           <>
-            คุณต้องการเปลี่ยนสถานะการใช้งานแม่แบบ{' '}
-            <strong className="text-textPrimary">&ldquo;{deactivateTarget?.name}&rdquo;</strong>{' '}
-            ใช่หรือไม่?
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditTarget(null)}
+              disabled={editing}
+            >
+              ยกเลิก
+            </Button>
+            <Button type="submit" form="edit-template-metadata-form" variant="primary" loading={editing}>
+              บันทึกการเปลี่ยนแปลง
+            </Button>
           </>
         }
-        confirmLabel="ยืนยัน"
-        variant="danger"
-        loading={deactivating}
-      />
+      >
+        <form id="edit-template-metadata-form" onSubmit={(e) => void executeEditMetadata(e)} className="space-y-3">
+          {editFormError && (
+            <div className="p-2.5 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{editFormError}</span>
+            </div>
+          )}
+
+          <Input
+            label="ชื่อแม่แบบเอกสาร"
+            value={editName}
+            onChange={(e) => {
+              setEditName(e.target.value);
+              setEditErrors((prev) => ({ ...prev, name: '' }));
+            }}
+            error={editErrors.name}
+            placeholder="เช่น สัญญาซื้อขายมาตรฐาน"
+            autoFocus
+          />
+
+          <Input
+            label="รหัสอ้างอิง (Slug)"
+            value={editTarget?.slug ?? ''}
+            disabled
+            helperText="รหัส Slug ไม่สามารถเปลี่ยนแปลงได้หลังสร้างแม่แบบ"
+          />
+
+          <Select
+            label="หมวดหมู่เอกสาร"
+            value={editCategory}
+            onChange={(e) => setEditCategory(e.target.value)}
+            options={categoryOptions.filter((opt) => opt.value !== 'all')}
+            error={editErrors.category}
+          />
+        </form>
+      </Modal>
+
+      {/* Clone Template Modal */}
+      <Modal
+        isOpen={cloneSource !== null}
+        onClose={() => {
+          if (!cloning) setCloneSource(null);
+        }}
+        title={`ทำสำเนาแม่แบบ: ${cloneSource?.name ?? ''}`}
+        maxWidth="md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCloneSource(null)}
+              disabled={cloning}
+            >
+              ยกเลิก
+            </Button>
+            <Button type="submit" form="clone-template-form" variant="primary" loading={cloning}>
+              สร้างสำเนาแม่แบบ
+            </Button>
+          </>
+        }
+      >
+        <form id="clone-template-form" onSubmit={(e) => void executeClone(e)} className="space-y-3">
+          <p className="text-[11px] text-textMuted">
+            ระบบจะคัดลอกไฟล์แม่แบบต้นฉบับ การเชื่อมโยงฟิลด์ (Field Mappings) และชุดข้อมูล SQL ทั้งหมดไปยังแม่แบบใหม่
+          </p>
+
+          {cloneFormError && (
+            <div className="p-2.5 rounded-sm bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{cloneFormError}</span>
+            </div>
+          )}
+
+          <Input
+            label="ชื่อแม่แบบใหม่"
+            value={cloneName}
+            onChange={(e) => {
+              setCloneName(e.target.value);
+              setCloneErrors((prev) => ({ ...prev, name: '' }));
+            }}
+            error={cloneErrors.name}
+            autoFocus
+          />
+
+          <Input
+            label="รหัสอ้างอิง (Slug)"
+            value={cloneSlug}
+            onChange={(e) => {
+              setCloneSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
+              setCloneErrors((prev) => ({ ...prev, slug: '' }));
+            }}
+            error={cloneErrors.slug}
+            helperText="ใช้ตัวอักษรพิมพ์เล็ก ตัวเลข และขีดกลาง (-) เท่านั้น"
+          />
+
+          <Select
+            label="หมวดหมู่เอกสาร"
+            value={cloneCategory}
+            onChange={(e) => setCloneCategory(e.target.value)}
+            options={categoryOptions.filter((opt) => opt.value !== 'all')}
+            error={cloneErrors.category}
+          />
+        </form>
+      </Modal>
 
       {toast && (
         <Toast

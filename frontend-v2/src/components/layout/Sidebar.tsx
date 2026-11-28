@@ -19,6 +19,8 @@ import {
   LogOut,
   ListChecks,
   ShieldCheck,
+  ListOrdered,
+  BookOpen,
 } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { canAccess } from '@/lib/rbac';
@@ -45,17 +47,17 @@ export const navLabels: Record<NavigationItemId, string> = {
   templates: 'แม่แบบทั้งหมด',
   generator: 'สร้างเอกสาร',
   jobs: 'คิวงาน (Jobs)',
-  audit: 'ประวัติการสร้าง',
-  logs: 'ประวัติการใช้งาน',
-  studio: 'Template Editor',
+  audit: 'ค้นหาตาม Document Ref',
+  logs: 'ประวัติเรียกใช้ & Error',
+  studio: 'HTML Studio',
   mapping: 'กำหนดฟิลด์',
-  upload: 'อัปโหลด Template',
+  upload: 'อัปโหลด Office',
   'version-history': 'Version History',
-  analytics: 'Analytics',
+  analytics: 'Analytics & SLA',
   datasources: 'Datasources',
   'api-keys': 'API Keys',
   projects: 'Control Plane',
-  apidocs: 'API Docs',
+  apidocs: 'คู่มือ API',
   users: 'จัดการผู้ใช้',
   settings: 'ตั้งค่าระบบ',
 };
@@ -73,32 +75,34 @@ interface NavSection {
 
 export const navSections: NavSection[] = [
   {
-    title: 'เอกสาร',
+    title: 'ปฏิบัติการและซัพพอร์ต',
     items: [
-      { id: 'templates', label: navLabels['templates'], icon: LayoutTemplate },
-      { id: 'generator', label: navLabels['generator'], icon: FileText },
+      { id: 'logs', label: navLabels['logs'], icon: ListOrdered },
       { id: 'jobs', label: navLabels['jobs'], icon: ListChecks },
       { id: 'audit', label: navLabels['audit'], icon: History },
+      { id: 'generator', label: navLabels['generator'], icon: FileText },
+      { id: 'analytics', label: navLabels['analytics'], icon: BarChart },
+      { id: 'apidocs', label: navLabels['apidocs'], icon: BookOpen },
     ],
   },
   {
-    title: 'จัดการ',
+    title: 'ออกแบบแม่แบบ',
     items: [
+      { id: 'templates', label: navLabels['templates'], icon: LayoutTemplate },
       { id: 'studio', label: navLabels['studio'], icon: Code2, tag: 'v2' },
       { id: 'upload', label: navLabels['upload'], icon: Upload },
       { id: 'mapping', label: navLabels['mapping'], icon: Sliders },
       { id: 'version-history', label: navLabels['version-history'], icon: GitFork },
-      { id: 'analytics', label: navLabels['analytics'], icon: BarChart },
     ],
   },
   {
-    title: 'ผู้ดูแลระบบ',
+    title: 'โครงสร้างและผู้ดูแล',
     items: [
       { id: 'datasources', label: navLabels['datasources'], icon: Database },
       { id: 'api-keys', label: navLabels['api-keys'], icon: Key },
       { id: 'users', label: navLabels['users'], icon: Users },
-      { id: 'projects', label: navLabels['projects'], icon: ShieldCheck, tag: 'SA' },
       { id: 'settings', label: navLabels['settings'], icon: Settings },
+      { id: 'projects', label: navLabels['projects'], icon: ShieldCheck, tag: 'SA' },
     ],
   },
 ];
@@ -258,13 +262,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <p className="text-[10px] text-textMuted truncate mt-0.5">{user?.email}</p>
             </div>
             <div className="py-1">
-              <button
-                onClick={() => { setMenuOpen(false); onSelectItem('settings'); }}
-                className="w-full text-left px-3 py-1.5 text-xs font-medium flex items-center gap-2 text-textPrimary hover:bg-surfaceSubtle cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5 shrink-0" />
-                ตั้งค่า
-              </button>
+              {canAccess(role, 'settings', systemRole) && (
+                <button
+                  onClick={() => { setMenuOpen(false); onSelectItem('settings'); }}
+                  className="w-full text-left px-3 py-1.5 text-xs font-medium flex items-center gap-2 text-textPrimary hover:bg-surfaceSubtle cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5 shrink-0" />
+                  ตั้งค่า
+                </button>
+              )}
               <button
                 onClick={() => { setMenuOpen(false); logout(); }}
                 className="w-full text-left px-3 py-1.5 text-xs font-medium flex items-center gap-2 text-red-600 hover:bg-surfaceSubtle hover:text-red-700 cursor-pointer"

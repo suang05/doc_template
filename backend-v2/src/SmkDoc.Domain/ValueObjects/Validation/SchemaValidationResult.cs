@@ -22,5 +22,5 @@ public class SchemaValidationResult
         new(false, errors);
 
     public static SchemaValidationResult Failure(params ValidationErrorItem[] errors) =>
-        new(false, errors.ToList());
+        new(false, [.. errors]);
 }

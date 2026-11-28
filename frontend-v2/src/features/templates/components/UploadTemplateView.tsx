@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState, useRef, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { FileText, FileSpreadsheet, CheckCircle2 } from 'lucide-react';
 import { templatesApi } from '../api/templates.api';
+import { TEMPLATES_QUERY_KEY } from '../hooks/useTemplates';
 import { ApiError, extractErrorMessage } from '@/lib/api/client';
 import { DocumentCategory, tokens } from '@/tokens';
 import { Badge, PdfPreviewPanel } from '@/components/ui';
@@ -49,6 +51,7 @@ export interface UploadTemplateViewProps {
 }
 
 export const UploadTemplateView: React.FC<UploadTemplateViewProps> = ({ onSuccess, onCancel }) => {
+  const queryClient = useQueryClient();
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   // Shared state
@@ -194,6 +197,7 @@ export const UploadTemplateView: React.FC<UploadTemplateViewProps> = ({ onSucces
         category,
         mappings,
       });
+      await queryClient.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY });
       onSuccess?.(templateId);
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 410) {
@@ -279,7 +283,6 @@ export const UploadTemplateView: React.FC<UploadTemplateViewProps> = ({ onSucces
 
         {/* Right PDF preview panel */}
         <PdfPreviewPanel
-          file={step === 1 ? file : null}
           payload={jsonPayload}
           onPreview={step === 2 ? handlePreview : undefined}
           className="lg:col-span-7 h-full"
@@ -303,8 +306,16 @@ export const UploadTemplateView: React.FC<UploadTemplateViewProps> = ({ onSucces
             !file ? (
               <>
                 <FileText className="w-12 h-12 text-slate-200 mb-3" />
-                <p className="text-sm font-medium text-textSecondary">เลือกไฟล์เพื่อดูตัวอย่าง</p>
-                <p className="text-xs text-textMuted mt-1">Word · Excel · HTML</p>
+                <p className="text-sm font-medium text-textSecondary">เลือกไฟล์ Office เพื่อเริ่มต้น</p>
+                <p className="text-xs text-textMuted mt-1">Word (.docx) · Excel (.xlsx)</p>
+              </>
+            ) : step === 1 ? (
+              <>
+                {getFileIcon(file.name)}
+                <p className="text-sm font-medium text-textPrimary mt-3">{file.name}</p>
+                <p className="text-xs text-textMuted mt-1">
+                  กดปุ่ม &ldquo;วิเคราะห์ Field&rdquo; ด้านซ้ายเพื่อคลี่ Placeholder และแสดง Live PDF Preview ในขั้นตอนถัดไป
+                </p>
               </>
             ) : step === 3 ? (
               <>
@@ -315,7 +326,7 @@ export const UploadTemplateView: React.FC<UploadTemplateViewProps> = ({ onSucces
             ) : (
               <>
                 {getFileIcon(file.name)}
-                <p className="text-xs text-red-500 mt-2">Preview ล้มเหลว</p>
+                <p className="text-xs text-textMuted mt-2">กำลังเตรียมข้อมูลตัวอย่าง...</p>
               </>
             )
           }

@@ -154,11 +154,14 @@ public sealed class TemplateLifecycleControllerTests
             2L);
 
         _updateTemplateDetailsUseCase.ExecuteAsync(
-            Arg.Is<UpdateTemplateDetailsCommand>(c => c.TemplateId == templateId && c.ExpectedVersion == 1L),
+            Arg.Is<UpdateTemplateDetailsCommand>(c =>
+                c.TemplateId == templateId &&
+                c.ExpectedVersion == 1L &&
+                c.IsActive == true),
             Arg.Any<CancellationToken>())
             .Returns(resultDto);
 
-        var request = new UpdateTemplateMetadataRequest("New Template Name", "Billing");
+        var request = new UpdateTemplateMetadataRequest("New Template Name", "Billing", IsActive: true);
 
         // Act
         var result = await sut.UpdateMetadata(templateId, 1L, request, CancellationToken.None);

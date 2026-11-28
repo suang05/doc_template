@@ -8,6 +8,13 @@ const ROLE_LEVEL: Record<UserRole, number> = {
   Admin: 3,
 };
 
+export function normalizeProjectRole(role: string | null | undefined): UserRole | null {
+  if (!role) return null;
+  if (role === 'BreakGlassAdmin') return 'Admin';
+  if (role in ROLE_LEVEL) return role as UserRole;
+  return null;
+}
+
 export const SUPER_ADMIN_ONLY_ITEMS: ReadonlySet<NavigationItemId> = new Set([
   'projects',
 ]);
@@ -23,9 +30,9 @@ const NAV_MIN_ROLE: Record<NavigationItemId, UserRole> = {
   upload: 'Developer',
   mapping: 'Developer',
   'version-history': 'Developer',
+  datasources: 'Developer',
   logs: 'Admin',
   analytics: 'Admin',
-  datasources: 'Admin',
   'api-keys': 'Admin',
   projects: 'Admin',
   users: 'Admin',
@@ -38,8 +45,9 @@ export function isSuperAdmin(systemRole: string | null | undefined): boolean {
 
 /** True if userRole meets or exceeds the required role */
 export function hasRole(userRole: string | null, required: UserRole): boolean {
-  if (!userRole) return false;
-  return (ROLE_LEVEL[userRole as UserRole] ?? 0) >= ROLE_LEVEL[required];
+  const normalized = normalizeProjectRole(userRole);
+  if (!normalized) return false;
+  return ROLE_LEVEL[normalized] >= ROLE_LEVEL[required];
 }
 
 /** True if user can access the given nav item */

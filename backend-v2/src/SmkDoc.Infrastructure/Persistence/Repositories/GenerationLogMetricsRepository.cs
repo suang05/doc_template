@@ -38,10 +38,15 @@ public sealed class GenerationLogMetricsRepository(AppDbContext context) : IGene
 
         var topApps = await query
             .Where(l => l.CallerApp != null)
-            .GroupBy(l => l.CallerApp)
-            .Select(g => new AppUsageMetricDto(g.Key!, g.Count()))
+            .GroupBy(l => l.CallerApp!)
+            .Select(g => new
+            {
+                CallerApp = g.Key,
+                GenerationCount = g.Count(),
+            })
             .OrderByDescending(x => x.GenerationCount)
             .Take(10)
+            .Select(x => new AppUsageMetricDto(x.CallerApp, x.GenerationCount))
             .ToListAsync(ct);
 
         return new LogMetricsDto(

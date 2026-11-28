@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { RequireRole } from '@/components/ui/RequireRole';
 import { AnalyticsView } from '@/features/analytics';
 
 export const metadata: Metadata = {
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function AnalyticsPage() {
-  return <AnalyticsView />;
+  return (
+    <RequireRole role="Admin">
+      <AnalyticsView />
+    </RequireRole>
+  );
 }

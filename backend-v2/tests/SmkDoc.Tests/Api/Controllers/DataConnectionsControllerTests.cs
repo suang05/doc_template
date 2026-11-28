@@ -48,11 +48,27 @@ public sealed class DataConnectionsControllerTests
 
         var authAttr = type.GetCustomAttribute<AuthorizeAttribute>();
         authAttr.Should().NotBeNull();
-        authAttr!.Policy.Should().Be(AuthorizationPolicies.CanManageDataConnections);
 
         var routeAttr = type.GetCustomAttribute<RouteAttribute>();
         routeAttr.Should().NotBeNull();
         routeAttr!.Template.Should().Be("api/v1/data-connections");
+
+        type.GetMethod(nameof(DataConnectionsController.GetAll))!
+            .GetCustomAttribute<AuthorizeAttribute>()!.Policy
+            .Should().Be(AuthorizationPolicies.CanManageDatasets);
+
+        foreach (string adminAction in new[]
+        {
+            nameof(DataConnectionsController.GetById),
+            nameof(DataConnectionsController.Create),
+            nameof(DataConnectionsController.Update),
+            nameof(DataConnectionsController.Delete),
+        })
+        {
+            type.GetMethod(adminAction)!
+                .GetCustomAttribute<AuthorizeAttribute>()!.Policy
+                .Should().Be(AuthorizationPolicies.CanManageDataConnections);
+        }
     }
 
     [Fact]

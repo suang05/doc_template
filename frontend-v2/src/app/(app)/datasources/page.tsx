@@ -4,7 +4,7 @@ import { DatasourcesView } from '@/features/datasources';
 
 export default function DatasourcesPage() {
   return (
-    <RequireRole role="Admin">
+    <RequireRole role="Developer">
       <DatasourcesView />
     </RequireRole>
   );

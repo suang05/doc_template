@@ -18,7 +18,11 @@ import type { DocumentVersionDto } from '@/lib/api/types';
 import { formatThaiDateTime } from '@/utils/format';
 import { useLegalAudit } from '../hooks/useLegalAudit';
 
-export const AuditView: React.FC = () => {
+export interface AuditViewProps {
+  initialRef?: string;
+}
+
+export const AuditView: React.FC<AuditViewProps> = ({ initialRef }) => {
   const {
     documentRef,
     setDocumentRef,
@@ -28,7 +32,7 @@ export const AuditView: React.FC = () => {
     fetchVersions,
     downloadVersion,
     downloadingVersion,
-  } = useLegalAudit();
+  } = useLegalAudit(initialRef);
 
   const [inspectVersion, setInspectVersion] = useState<DocumentVersionDto | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(
@@ -136,23 +140,9 @@ export const AuditView: React.FC = () => {
               </Button>
             </form>
 
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-textMuted text-[11px]">ตัวอย่างค้นหา:</span>
-              <button
-                type="button"
-                onClick={() => handleSearch(undefined, 'DOC-2026-0001')}
-                className="px-2 py-0.5 bg-surfaceSubtle hover:bg-slate-200 text-textSecondary text-[11px] font-mono rounded-xs border border-border transition-colors cursor-pointer"
-              >
-                DOC-2026-0001
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSearch(undefined, 'CONDO-2026-001')}
-                className="px-2 py-0.5 bg-surfaceSubtle hover:bg-slate-200 text-textSecondary text-[11px] font-mono rounded-xs border border-border transition-colors cursor-pointer"
-              >
-                CONDO-2026-001
-              </button>
-            </div>
+            <p className="text-[11px] text-textMuted">
+              กรอก <code className="font-mono bg-surfaceSubtle px-1 rounded-xs border border-border">documentRef</code> ที่ระบุไว้ตอนเรียกสร้างเอกสาร (รองรับเลขที่สัญญา / ใบแจ้งหนี้)
+            </p>
           </div>
         }
       />

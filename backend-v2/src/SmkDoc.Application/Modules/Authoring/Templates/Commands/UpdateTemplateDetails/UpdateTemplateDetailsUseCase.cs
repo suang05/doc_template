@@ -27,6 +27,14 @@ public sealed class UpdateTemplateDetailsUseCase(
         // 2. Domain Invariants Execution
         var now = timeProvider.GetUtcNow();
         template.UpdateDetails(TemplateName.Create(command.Name), command.Category?.Trim(), now);
+        if (command.IsActive == true)
+        {
+            template.Activate(now);
+        }
+        else if (command.IsActive == false)
+        {
+            template.Deactivate(now);
+        }
 
         // 3. Persistence & Atomic Commit
         templateRepo.Update(template);

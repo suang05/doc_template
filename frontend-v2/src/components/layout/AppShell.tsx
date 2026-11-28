@@ -1,5 +1,9 @@
+'use client';
+
 import React, { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useAuthContext } from '@/contexts/AuthContext';
+import { resolveHomeRoute } from '@/lib/auth/homeRoute';
 import { Topbar } from './Topbar';
 import { Sidebar, NavigationItemId, navLabels } from './Sidebar';
 import { CommandPalette } from './CommandPalette';
@@ -13,14 +17,16 @@ const titles = navLabels;
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
+  const { systemRole, role, projectId } = useAuthContext();
   const activeTab = (pathname.split('/')[1] || 'templates') as NavigationItemId;
   const navigate = (id: NavigationItemId) => router.push(`/${id}`);
+  const homeRoute = resolveHomeRoute({ systemRole, role, projectId });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const isFixedViewport =
-    pathname.startsWith('/studio') ||
+    pathname.startsWith('/studio/') ||
     pathname.startsWith('/generator') ||
     pathname.startsWith('/mapping');
 
@@ -36,8 +42,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <Topbar
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-          onNavigateHome={() => navigate('templates')}
+          onNavigateHome={() => router.push(homeRoute)}
           onOpenSearch={() => setIsSearchOpen(true)}
+          onOpenDocs={() => navigate('apidocs')}
           activeViewTitle={titles[activeTab]}
         />
 

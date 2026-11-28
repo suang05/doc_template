@@ -17,11 +17,11 @@ namespace SmkDoc.Api.Controllers.Integration;
 
 /// <summary>
 /// Database connection definitions for dynamic template data binding.
-/// Auth: Admin or SuperAdmin via AuthorizationPolicies.CanManageDataConnections.
+/// Read list allowed for Developer/Admin (no secrets returned); inspection &amp; mutations require Admin via CanManageDataConnections.
 /// </summary>
 [ApiController]
 [Route("api/v1/data-connections")]
-[Authorize(Policy = AuthorizationPolicies.CanManageDataConnections)]
+[Authorize]
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType(StatusCodes.Status403Forbidden)]
 public sealed class DataConnectionsController(
@@ -33,6 +33,7 @@ public sealed class DataConnectionsController(
 {
     /// <summary>List all configured database connections.</summary>
     [HttpGet]
+    [Authorize(Policy = AuthorizationPolicies.CanManageDatasets)]
     [ProducesResponseType(typeof(ApiResponse<IEnumerable<DataConnectionResultDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
@@ -43,6 +44,7 @@ public sealed class DataConnectionsController(
 
     /// <summary>Get a specific database connection definition by its ID.</summary>
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.CanManageDataConnections)]
     [ProducesResponseType(typeof(ApiResponse<DataConnectionResultDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById([FromRoute] Guid id, CancellationToken ct)
@@ -55,6 +57,7 @@ public sealed class DataConnectionsController(
     /// <summary>Create a new database connection definition.</summary>
     [HttpPost]
     [Idempotent]
+    [Authorize(Policy = AuthorizationPolicies.CanManageDataConnections)]
     [ProducesResponseType(typeof(ApiResponse<DataConnectionResultDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create([FromBody] CreateDataConnectionRequest request, CancellationToken ct)
@@ -66,6 +69,7 @@ public sealed class DataConnectionsController(
 
     /// <summary>Update an existing database connection definition.</summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.CanManageDataConnections)]
     [ProducesResponseType(typeof(ApiResponse<DataConnectionResultDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -84,6 +88,7 @@ public sealed class DataConnectionsController(
 
     /// <summary>Delete a database connection definition.</summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.CanManageDataConnections)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status412PreconditionFailed)]

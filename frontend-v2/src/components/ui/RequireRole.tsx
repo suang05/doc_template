@@ -1,10 +1,13 @@
 'use client';
 
 import React from 'react';
-import { ShieldOff } from 'lucide-react';
+import Link from 'next/link';
+import { Home, ShieldOff } from 'lucide-react';
 import { useAuthContext } from '@/contexts/AuthContext';
+import { resolveHomeRoute } from '@/lib/auth/homeRoute';
 import { hasRole, isSuperAdmin as checkSuperAdmin } from '@/lib/rbac';
 import type { UserRole } from '@/constants/domain';
+import { buttonVariants } from './Button';
 
 interface RequireRoleProps {
   /** Minimum project role required — enforced against UserRole union */
@@ -16,7 +19,7 @@ interface RequireRoleProps {
   fallback?: React.ReactNode;
 }
 
-function AccessDenied({ message }: { message?: string }) {
+function AccessDenied({ message, homeHref }: { message?: string; homeHref: string }) {
   return (
     <div className="flex h-full items-center justify-center pt-20">
       <div className="text-center space-y-3">
@@ -29,6 +32,12 @@ function AccessDenied({ message }: { message?: string }) {
             {message || 'บัญชีของคุณไม่มีสิทธิ์ดูหน้านี้'}
           </p>
         </div>
+        <div className="pt-1">
+          <Link href={homeHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            <Home className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>กลับหน้าหลักของคุณ</span>
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -40,20 +49,24 @@ export function RequireRole({
   children,
   fallback,
 }: RequireRoleProps) {
-  const { role: userRole, systemRole } = useAuthContext();
+  const { role: userRole, systemRole, projectId } = useAuthContext();
+  const homeHref = resolveHomeRoute({ systemRole, role: userRole, projectId });
 
   if (superAdminOnly && !checkSuperAdmin(systemRole)) {
     return (
       <>
         {fallback ?? (
-          <AccessDenied message="หน้านี้จำกัดเฉพาะผู้ดูแลแพลตฟอร์มระดับ SuperAdmin เท่านั้น" />
+          <AccessDenied
+            homeHref={homeHref}
+            message="หน้านี้จำกัดเฉพาะผู้ดูแลแพลตฟอร์มระดับ SuperAdmin เท่านั้น"
+          />
         )}
       </>
     );
   }
 
   if (!superAdminOnly && !hasRole(userRole, role)) {
-    return <>{fallback ?? <AccessDenied />}</>;
+    return <>{fallback ?? <AccessDenied homeHref={homeHref} />}</>;
   }
 
   return <>{children}</>;

@@ -88,8 +88,17 @@ dotnet_diagnostic.VSTHRD100.severity = error
 dotnet_diagnostic.VSTHRD110.severity = error
 
 # Cognitive complexity & technical debt tracking
-dotnet_diagnostic.S3776.severity = warning
+dotnet_diagnostic.S3776.severity = error
+dotnet_diagnostic.CA1502.severity = error
 dotnet_diagnostic.S1135.severity = suggestion
+
+# Modern C# 14 Collection expressions & Logging templates (02_coding_conventions.md)
+dotnet_diagnostic.IDE0300.severity = error
+dotnet_diagnostic.IDE0301.severity = error
+dotnet_diagnostic.IDE0305.severity = error
+dotnet_diagnostic.CA2254.severity = error
+dotnet_diagnostic.CA2000.severity = error
+dotnet_diagnostic.CA2200.severity = error
 
 # Style & Modifier preferences
 csharp_preferred_modifier_order = public,private,protected,internal,file,static,extern,new,virtual,abstract,sealed,override,readonly,unsafe,required,volatile,async:suggestion

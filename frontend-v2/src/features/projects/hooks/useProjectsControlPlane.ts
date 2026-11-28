@@ -17,6 +17,7 @@ import {
   type UpsertProjectQuotaRequest,
 } from '@/lib/api/types';
 import { projectsApi, type RegisterPlatformFontPayload } from '../api/projects.api';
+import { PORTAL_PROJECTS_QUERY_KEY } from '@/components/layout/WorkspaceSwitcher';
 
 export interface TenantsPaginationState {
   page: number;
@@ -248,7 +249,10 @@ export function useProjectsControlPlane() {
       idempotencyKey: string;
     }) => projectsApi.grantBreakGlassAccess(request, idempotencyKey),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['control-plane', 'grants'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['control-plane', 'grants'] }),
+        queryClient.invalidateQueries({ queryKey: PORTAL_PROJECTS_QUERY_KEY }),
+      ]);
     },
   });
 
@@ -269,7 +273,10 @@ export function useProjectsControlPlane() {
       try {
         const current = await projectsApi.getBreakGlassGrantWithETag(grantId);
         await projectsApi.revokeBreakGlassAccess(grantId, current.etag);
-        await queryClient.invalidateQueries({ queryKey: ['control-plane', 'grants'] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['control-plane', 'grants'] }),
+          queryClient.invalidateQueries({ queryKey: PORTAL_PROJECTS_QUERY_KEY }),
+        ]);
       } finally {
         setRevokingGrantId(null);
       }
