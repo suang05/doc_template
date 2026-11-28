@@ -194,6 +194,7 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
     public TenantId TenantId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public TemplateSlug Slug { get; private set; } = null!;
+    public int? PublishedVersionNumber { get; private set; } // <Why: scalar pointer avoids circular FK while enabling O(1) active version lookup>
     public bool IsActive { get; private set; }
     public IReadOnlyCollection<TemplateVersion> Versions => _versions.AsReadOnly();
 
@@ -230,6 +231,7 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
             currentPublished.Archive(now); // <Why: guarantee at most 1 Published version per Template>
 
         target.MarkPublished(now);
+        PublishedVersionNumber = versionNumber;
         SetUpdated(now);
 
         // STEP 4: Domain Event Registration (harvested into Outbox on commit)

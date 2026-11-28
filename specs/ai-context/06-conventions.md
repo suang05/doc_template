@@ -161,8 +161,8 @@ FileAndNamespaceRules:
 {
   "data": {
     "id": "0195f3e0-7c1a-7000-8000-000000000010",
-    "name": "Motor Policy Schedule",
-    "slug": "motor-policy-schedule",
+    "name": "Monthly Sales Summary Report",
+    "slug": "monthly-sales-summary-report",
     "version": 3,
     "isActive": true,
     "createdAt": "2026-11-28T02:00:00Z",
@@ -175,8 +175,8 @@ FileAndNamespaceRules:
   "data": [
     {
       "id": "0195f3e0-7c1a-7000-8000-000000000010",
-      "name": "Motor Policy Schedule",
-      "slug": "motor-policy-schedule"
+      "name": "Monthly Sales Summary Report",
+      "slug": "monthly-sales-summary-report"
     }
   ],
   "meta": {
