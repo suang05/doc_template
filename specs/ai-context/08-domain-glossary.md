@@ -29,7 +29,7 @@ Every class, property, database table, API contract, and conversation MUST use t
 | Canonical Term | Thai Domain Meaning (ความหมายในโดเมน) | Owning Module | Precise Architectural Definition & Scope | Retired Legacy Terms (`❌ Banned`) |
 |---|---|---|---|---|
 | **`Tenant`** | ผู้เช่าพื้นที่ระบบ / หน่วยงานธุรกิจ | `Tenancy` | Single-level organizational isolation boundary owning templates, datasets, fonts, API keys, and documents. Identified by `TenantId` (`Tenant-Id` HTTP header). | `Company`, `Project`, `Workspace`, `ProjectId` |
-| **`TenantQuota`** | โควตาการใช้งานของผู้เช่า | `Tenancy` | Value Object on `Tenant` governing max templates, max RPM rate limits, storage quota, and batch size limits. | `ProjectLimit`, `CompanyPlan` |
+| **`TenantQuota` & `WebhookConfig`** | โควตาและการตั้งค่า Webhook ของผู้เช่า | `Tenancy` | JSONB Value Objects on `Tenant`: `TenantQuota` governs max templates, RPM rate limits, storage quota, and batch size; `WebhookConfig` (`tenants.webhook_config`) stores the tenant's M2M `CallbackUrl`, key-versioned `EncryptedHmacSecret` (`v{keyId}:...`), and `IsEnabled` flag (stored in JSONB on `tenants`; extensible to a child table if multi-webhook subscriptions are needed in a future phase). | `ProjectLimit`, `CompanyPlan` |
 | **`User` & `TenantMember`** | ผู้ใช้งานพอร์ทัล และสิทธิ์ในแต่ละผู้เช่า | `Identity` | Human account authenticating via JWT (`SystemRole`: `SuperAdmin` or `User`). `TenantMember` binds a `User` to a `Tenant` with a `TenantRole` (`Admin`, `Author`, `Viewer`). | `Account`, `BreakGlassGrant`, `ProjectMember` |
 | **`ApiKey`** | กุญแจเชื่อมต่อระบบอัตโนมัติ (M2M) | `Identity` | Tenant-scoped M2M credential (`smk_live_{12charPrefix}_{secret}`) stored as an HMAC-SHA256 hash with `ApiKeyScope` (`ReadOnly` or `ReadWrite`). | `ClientToken`, `ServiceAccountKey` |
 | **`StagedTemplate`** | ไฟล์แม่แบบพักชั่วคราวรอตรวจสอบ | `Authoring` | Ephemeral 30-minute Redis session (`smk:staged:{tenantId}:{stagedId}`) holding an uploaded file and auto-extracted variable tags before committing as a persistent `TemplateVersion`. | `TemplateDraft`, `TempUpload`, `PendingTemplate` |
@@ -50,10 +50,12 @@ Every class, property, database table, API contract, and conversation MUST use t
 
 <aggregate_catalog_and_er_topology>
 
-### 2.1 The 9 Aggregate Roots Across 5 Symmetric Modules
-| Module | Aggregate Root | Child Entities (Mutated Strictly via Root) | Key Value Objects, JSONB Owned Types & Enums | Natural Unique Business Key |
+### 2.1 The 9 Mutable Aggregate Roots (+ 1 Append-Only Audit Entity) Across 5 Symmetric Modules
+> **Important Scope Footnote (`StagedTemplate` is Ephemeral Redis-Only):** `StagedTemplate` (`smk:staged:{tenantId}:{stagedId}`) is an ephemeral 30-minute Redis cache model used during two-step template upload/scanning. It is **NOT** a persistent Domain Aggregate Root and MUST NEVER have a `staged_templates` table or EF Core `DbSet<StagedTemplate>` in PostgreSQL.
+
+| Module | Aggregate Root / Root Entity | Child Entities (Mutated Strictly via Root) | Key Value Objects, JSONB Owned Types & Enums | Natural Unique Business Key |
 |---|---|---|---|---|
-| **`Tenancy`** | **`Tenant`** (`TenantId`) | None (`AllowedEgressCidrs` owned collection) | `TenantSlug`, `TenantQuota`, `TenantStatus` (`Active`, `Suspended`) | `uq_tenants_slug` (`slug`) |
+| **`Tenancy`** | **`Tenant`** (`TenantId`) | None (`AllowedEgressCidrs` owned collection) | `TenantSlug`, `TenantQuota` (JSONB), `WebhookConfig` (JSONB), `TenantStatus` (`Active`, `Suspended`) | `uq_tenants_slug` (`slug`) |
 | **`Identity`** | **`User`** (`UserId`) | `TenantMember` (`TenantId`, `TenantRole`) | `EmailAddress`, `SystemRole` (`SuperAdmin`, `User`), `TenantRole` (`Admin`, `Author`, `Viewer`) | `uq_users_email` (`email`) |
 | **`Identity`** | **`ApiKey`** (`ApiKeyId`) | None | `ApiKeyPrefix`, `ApiKeyScope` (`ReadOnly`, `ReadWrite`) | `uq_api_keys_key_prefix` (`key_prefix`) |
 | **`Authoring`** | **`Template`** (`TemplateId`) | `TemplateVersion` (`VersionNumber`) | `TemplateSlug`, `TemplateFormat` (`Html`, `Docx`, `Xlsx`), `RenderProfile` (JSONB), `DatasetBindings` (JSONB), `TemplateVersionStatus` | `uq_templates_tenant_id_slug` (`tenant_id, slug`) |
@@ -88,12 +90,12 @@ ZeroCircularForeignKeyAndSafeVersionSwitchLaw:
   Invariant: "`templates` MUST NEVER hold a `published_version_id` foreign key pointing to `template_versions.id` (which creates a circular FK), nor rely on a non-deferrable partial unique index on `template_versions.status` (which fails with `23505` when EF Core orders `UPDATE` statements by PK during version switches/rollbacks)."
   CanonicalDesign: "`templates` stores a scalar `published_version_number (int NULL)` (NOT a foreign key) alongside its optimistic concurrency token `version (bigint)`. `template_versions` holds `template_id` (`fk_template_versions_templates_template_id`), `version_number`, and `status` with `uq_template_versions_template_id_version_number`. Switching or rolling back versions updates `TemplateVersion.Status` and `Template.PublishedVersionNumber` atomically inside `Template.PublishVersion(...)` in a single `SaveChangesAsync()` pass."
 
-### 2.3 Canonical PostgreSQL 17 Database Schema Blueprint (14 Business Tables)
-All tables use lowercase plural `snake_case`, UUIDv7 (`uuid`) primary keys, `timestamptz` timestamps, and `bigint` optimistic concurrency `version` tokens (plus 2 infrastructure tables `outbox_messages` and `idempotency_records`):
+### 2.3 Canonical PostgreSQL 17 Database Schema Blueprint (16 Tables: 14 Business + 2 Infrastructure)
+All persistent tables use lowercase plural `snake_case`, UUIDv7 (`uuid`) primary keys, `timestamptz` timestamps, and `bigint` optimistic concurrency `version` tokens (ephemeral `StagedTemplate` lives strictly in Redis):
 
 | Table Name (`snake_case`) | Module | RLS Policy (`tenant_id`) | Key Columns & Types | Unique Constraints & Key Indexes |
 |---|---|---|---|---|
-| **`tenants`** | `Tenancy` | No (Root table) | `id (uuid)`, `slug (varchar(100))`, `name (varchar(200))`, `status (varchar(30))`, `quota (jsonb)`, `allowed_egress_cidrs (jsonb)`, `version (bigint)`, `created_at`, `updated_at` | `pk_tenants`, `uq_tenants_slug` |
+| **`tenants`** | `Tenancy` | No (Root table) | `id (uuid)`, `slug (varchar(100))`, `name (varchar(200))`, `status (varchar(30))`, `quota (jsonb)`, `webhook_config (jsonb)`, `allowed_egress_cidrs (jsonb)`, `version (bigint)`, `created_at`, `updated_at` | `pk_tenants`, `uq_tenants_slug` |
 | **`users`** | `Identity` | No (Global user) | `id (uuid)`, `email (varchar(256))`, `password_hash (varchar(200))`, `display_name (varchar(200))`, `system_role (varchar(30))`, `is_active (bool)`, `version (bigint)`, `created_at`, `updated_at` | `pk_users`, `uq_users_email` |
 | **`tenant_members`** | `Identity` | **Yes (`FORCE RLS`)** | `tenant_id (uuid FK)`, `user_id (uuid FK)`, `tenant_role (varchar(30))`, `joined_at (timestamptz)` | `pk_tenant_members (tenant_id, user_id)`, `ix_tenant_members_user_id` |
 | **`api_keys`** | `Identity` | **Yes (`FORCE RLS`)** | `id (uuid)`, `tenant_id (uuid FK)`, `name (varchar(200))`, `key_prefix (varchar(24))`, `secret_hmac_hash (varchar(128))`, `scope (varchar(30))`, `expires_at`, `revoked_at`, `version (bigint)`, `created_at` | `pk_api_keys`, `uq_api_keys_key_prefix`, `ix_api_keys_tenant_id` |
@@ -107,6 +109,8 @@ All tables use lowercase plural `snake_case`, UUIDv7 (`uuid`) primary keys, `tim
 | **`document_jobs`** | `Rendering` | **Yes (`FORCE RLS`)** | `id (uuid)`, `tenant_id (uuid FK)`, `template_id (uuid FK)`, `template_version_number (int)`, `output_format (varchar(20))`, `status (varchar(30))`, `total_count (int)`, `succeeded_count (int)`, `failed_count (int)`, `bundle_as_zip (bool)`, `archive_storage_key (varchar(500) NULL)`, `manifest_storage_key (varchar(500) NULL)`, `cancel_requested (bool)`, `attempt_count (int)`, `next_available_at`, `lease_owner`, `lease_expires_at`, `version (bigint)`, `created_at`, `completed_at` | `pk_document_jobs`, `ix_document_jobs_status_next_available_at_lease_expires_at` |
 | **`document_job_items`** | `Rendering` | **Yes (`FORCE RLS`)** | `id (uuid)`, `tenant_id (uuid FK)`, `document_job_id (uuid FK)`, `item_index (int)`, `document_ref (varchar(150))`, `variables_json (jsonb)`, `status (varchar(30))`, `document_id (uuid NULL)`, `error_code (varchar(80) NULL)`, `error_detail (text NULL)`, `render_duration_ms (int NULL)`, `updated_at` | `pk_document_job_items`, `uq_document_job_items_job_id_item_index` |
 | **`generation_logs`** | `Rendering` | **Yes (`FORCE RLS`)** | `id (uuid)`, `tenant_id (uuid FK)`, `document_id (uuid NULL)`, `document_job_id (uuid NULL)`, `template_slug (varchar(100))`, `template_version_number (int)`, `pipeline (varchar(30))`, `output_format (varchar(20))`, `status (varchar(30))`, `caller_identity (varchar(150))`, `payload_sha256_hex (char(64))`, `render_duration_ms (int)`, `error_code (varchar(80) NULL)`, `created_at` | `pk_generation_logs`, `ix_generation_logs_tenant_id_created_at` |
+| **`idempotency_records`** | `Infrastructure` | **Yes (`FORCE RLS`)** | `id (uuid)`, `tenant_id (uuid FK)`, `credential_id (varchar(100))`, `idempotency_key (varchar(128))`, `payload_fingerprint (char(64))`, `status (varchar(30))`, `response_json (jsonb NULL)`, `created_at`, `expires_at` | `pk_idempotency_records`, `uq_idempotency_records_tenant_id_credential_id_key`, `ix_idempotency_records_expires_at` |
+| **`outbox_messages`** | `Infrastructure` | No (Worker relay) | `id (uuid)`, `tenant_id (uuid NULL)`, `event_type (varchar(250))`, `payload_json (jsonb)`, `trace_id (varchar(100) NULL)`, `attempt_count (int)`, `next_available_at`, `occurred_at`, `processed_at (timestamptz NULL)`, `error (text NULL)` | `pk_outbox_messages`, `ix_outbox_messages_unprocessed (next_available_at) WHERE processed_at IS NULL` |
 
 ### 2.4 Universal Input-to-Output Format Conversion & Hybrid Data-Binding Matrix
 To match and exceed Carbone.io, `IDocumentSynthesizer` supports cross-format conversion and 3 data-binding modes:
@@ -131,6 +135,9 @@ HybridDataBindingModes:
 
 ### 3.1 `TemplateVersion` Lifecycle State Machine
 - **States:** `Draft` $\rightarrow$ `Published` $\rightarrow$ `Archived`.
+- **Two Creation Channels (`Direct Upload` vs. `StagedTemplate Commit`):**
+  1. **Direct Upload (`POST /api/v1/templates` / `POST /api/v1/templates/{id}/versions`):** Accepts a multipart file stream directly (ideal for M2M / CI GitOps automation per `02-design-patterns.md` Pattern A1).
+  2. **Two-Step Staged Authoring (`POST /api/v1/staged-templates` $\rightarrow$ Commit):** Portal authors upload a file to an ephemeral Redis `StagedTemplate` session (`30m` TTL) to inspect auto-extracted AST `{{ ... }}` tags and edit the inferred `VariableSchema` before committing it as a persistent `Draft` `TemplateVersion`.
 - **Invariants:**
   1. **Immutable Published Content:** Once a `TemplateVersion` enters `Published` or `Archived`, its `StorageKey`, `TemplateFormat`, `VariableSchema`, `RenderProfile`, and `DatasetBindings` are **100% immutable**. Editing a published template requires creating a new `Draft` version (`VersionNumber = max + 1`).
   2. **Single Active Published Version (`PublishedVersionNumber` Synchronization):** Publishing version $N$ transitions any previously `Published` version $M$ on the same `Template` to `Archived`, sets `template.PublishedVersionNumber = N`, increments `template.Version++`, and emits `TemplatePublishedDomainEvent` (evicting `HybridCache` key `smk:tpl:pub:{tenantId}:{slug}`).

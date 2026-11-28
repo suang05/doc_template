@@ -9,12 +9,12 @@ High-throughput M2M document generation requires sub-millisecond validation of A
 ## Decision
 1. **Standardize on .NET 10 `HybridCache` (L1 In-Memory + L2 Redis 7):**
    - Use `Microsoft.Extensions.Caching.Hybrid` (`HybridCache`) backed by Redis 7 as the single caching abstraction for:
-     1. Tenant & API Key authentication metadata (`smk:auth:key:{keyPrefix}`, `smk:tenant:ctx:{tenantId}`)
+     1. Tenant & API Key authentication metadata (`smk:auth:key:{keyPrefix}`, `smk:tenant:status:{tenantId}`)
      2. Immutable published template manifests & font catalogs (`smk:tpl:pub:{tenantId}:{slug}`, `smk:font:cat:{tenantId}`)
-     3. External dataset query results (`smk:ds:{tenantId}:{datasetId}:{paramHash}`)
+     3. External dataset query results (`smk:ds:{tenantId}:{datasetId}:{sha256Params}`)
    - Leverage `HybridCache` built-in stampede protection so concurrent cache misses coalesce into a single upstream DB/storage fetch.
 2. **Ephemeral State & Distributed Rate Limiting in Redis:**
-   - Store temporary portal template upload sessions (`StagedTemplate`: `smk:staged:{tenantId}:{stagedId}`, TTL 30m), distributed rate-limit counters (`smk:rl:{policy}:{tenantId}`), and fast-path in-flight idempotency locks (`smk:idemp:lock:{tenantId}:{keyHash}`) in Redis.
+   - Store temporary portal template upload sessions (`StagedTemplate`: `smk:staged:{tenantId}:{stagedId}`, TTL 30m) and distributed rate-limit counters (`smk:rl:{policy}:{partitionKey}`) in Redis.
 3. **Zero System-of-Record in Redis & Fail-Open Resilience:**
    - Redis must **never** be the sole system of record for durable business state or completed idempotency records (which live in PostgreSQL).
    - If Redis becomes temporarily unreachable, read caches (Auth, Template, Dataset) and rate limiters must **Fail-Open** (fallback to PostgreSQL with circuit-breaker protection) so M2M document generation remains available.

@@ -18,7 +18,7 @@ The SMK Document Platform (`smk-doc-server`) is a multi-tenant M2M enterprise do
    - **Layer 1 (Perimeter):** `TenantResolutionMiddleware` verifies credential-to-tenant binding and active tenant status. Regular portal users without membership in the requested `Tenant-Id` receive `404 Not Found` (anti-enumeration). `SuperAdmin` accounts may switch into any active `Tenant-Id` for operational support, with every mutation audited under their `CallerIdentity`.
    - **Layer 2 (ORM Read):** EF Core Global Query Filter on all `IMustHaveTenant` entities (fail-closed: unresolved tenant returns 0 rows).
    - **Layer 3 (ORM Write):** `TenantWriteEnforcementInterceptor` validates `TenantId` ownership on every inserted/modified entity.
-   - **Layer 4 (Database RLS):** PostgreSQL 17 `FORCE ROW LEVEL SECURITY` using `set_config('app.current_tenant_id', @id, true)` per connection/transaction under non-superuser runtime role `smk_app`.
+   - **Layer 4 (Database RLS):** PostgreSQL 17 `FORCE ROW LEVEL SECURITY` using `TenantRlsConnectionInterceptor` (`set_config('app.current_tenant_id', @tenantId, false)` on connection open and resetting to `''` on connection close/pool return per `03-system-design.md §3.2`) under non-superuser runtime role `smk_app` (`NOSUPERUSER NOBYPASSRLS`).
 
 ## Consequences
 - **Positive:** Eliminates `Project` vs. `Tenant` confusion across the entire codebase; removes `BreakGlassGrant` bloat while retaining full auditability; guarantees fail-closed multi-tenant isolation down to the PostgreSQL storage engine.

@@ -115,7 +115,7 @@ KeyVersionedEnvelopeEncryption:
 ### 3.1 Role-Based Access Control (RBAC) & Authorization Policies Matrix
 | Policy Constant (`AuthorizationPolicies`) | Plane | Permitted Portal Roles (`SystemRole` / `TenantRole`) | Permitted M2M `ApiKeyScope` | Governed Endpoints & Capabilities |
 |---|---|---|---|---|
-| **`RequireSuperAdmin`** | Control Plane | `SystemRole.SuperAdmin` only | **None** (M2M keys forbidden) | `/api/v1/management/**` (Tenants lifecycle, quotas, egress CIDRs, platform fonts) |
+| **`RequireSuperAdmin`** | Control Plane | `SystemRole.SuperAdmin` only | **None** (M2M keys forbidden) | `/api/v1/management/**` (Tenants lifecycle, quotas, egress CIDRs, system administration) |
 | **`RequireTenantAdmin`** | Data Plane | `TenantRole.Admin`, `SystemRole.SuperAdmin` | **None** (Portal Admin only) | `/api/v1/data-connections/**`, `/api/v1/api-keys/**`, `/api/v1/users/**`, `/api/v1/logs/{id}/payload` |
 | **`CanManageTemplates`** | Data Plane | `TenantRole.Admin`, `TenantRole.Author`, `SystemRole.SuperAdmin` | `ApiKeyScope.ReadWrite` | `POST/PUT/DELETE /api/v1/templates/**`, `/api/v1/staged-templates/**`, `/api/v1/fonts/**` |
 | **`CanManageDatasets`** | Data Plane | `TenantRole.Admin`, `TenantRole.Author`, `SystemRole.SuperAdmin` | `ApiKeyScope.ReadWrite` | `POST/PUT/DELETE /api/v1/datasets/**` |
