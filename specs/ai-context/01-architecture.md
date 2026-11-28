@@ -224,7 +224,7 @@ public sealed class ArchitectureDependencyTests
                 "MediatR")
             .GetResult();
 
-        result.IsSuccessful.Should().BeTrue();
+        Assert.True(result.IsSuccessful);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class ArchitectureDependencyTests
                 "Microsoft.AspNetCore")
             .GetResult();
 
-        result.IsSuccessful.Should().BeTrue();
+        Assert.True(result.IsSuccessful);
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class ArchitectureDependencyTests
             .HaveDependencyOnAny("SmkDoc.Api", "SmkDoc.Worker")
             .GetResult();
 
-        result.IsSuccessful.Should().BeTrue();
+        Assert.True(result.IsSuccessful);
     }
 
     [Fact]
@@ -267,7 +267,7 @@ public sealed class ArchitectureDependencyTests
             .HaveDependencyOnAny("SmkDoc.Infrastructure", "SmkDoc.Domain")
             .GetResult();
 
-        result.IsSuccessful.Should().BeTrue();
+        Assert.True(result.IsSuccessful);
     }
 
     [Fact]
@@ -279,11 +279,10 @@ public sealed class ArchitectureDependencyTests
 
         foreach (var controller in controllers)
         {
-            controller.IsSealed.Should().BeTrue($"{controller.Name} must be sealed");
+            Assert.True(controller.IsSealed, $"{controller.Name} must be sealed");
             var ctorParams = controller.GetConstructors().SelectMany(c => c.GetParameters()).ToList();
-            ctorParams.Should().ContainSingle(
-                p => p.ParameterType == typeof(ISender),
-                $"{controller.Name} must inject only MediatR ISender");
+            var param = Assert.Single(ctorParams);
+            Assert.Equal(typeof(ISender), param.ParameterType);
         }
     }
 
@@ -296,13 +295,13 @@ public sealed class ArchitectureDependencyTests
 
         foreach (var handler in handlers)
         {
-            handler.IsSealed.Should().BeTrue($"{handler.Name} must be sealed");
+            Assert.True(handler.IsSealed, $"{handler.Name} must be sealed");
             foreach (var ctor in handler.GetConstructors())
             {
-                ctor.GetParameters().Length.Should().BeLessOrEqualTo(5,
+                var parameters = ctor.GetParameters();
+                Assert.True(parameters.Length <= 5,
                     $"{handler.Name} exceeds 5 constructor dependencies; extract a cohesive Engine or Domain method");
-                ctor.GetParameters().Should().NotContain(p => p.ParameterType == typeof(ISender),
-                    $"{handler.Name} must not inject ISender to call other handlers");
+                Assert.DoesNotContain(parameters, p => p.ParameterType == typeof(ISender));
             }
         }
     }

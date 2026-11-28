@@ -285,16 +285,24 @@ public sealed class CreateTemplateCommandHandler(
         await storagePort.UploadAsync(StorageBuckets.Templates, storageKey, command.ContentStream, ct);
         template.AddInitialDraftVersion(storageKey, TemplateFormat.FromFileName(command.FileName), now);
 
-        // STEP 4: Atomic Commit & DTO Projection (< 5ms DB transaction)
+        // STEP 4: Atomic Commit & Compensating MinIO Cleanup (< 5ms DB transaction)
         templateRepository.Add(template);
-        await unitOfWork.CommitAsync(ct);
+        try
+        {
+            await unitOfWork.CommitAsync(ct);
+        }
+        catch
+        {
+            await storagePort.DeleteAsync(StorageBuckets.Templates, storageKey, CancellationToken.None); // <Why: prevent orphan MinIO object if DB commit fails>
+            throw;
+        }
         return template.ToDto();
     }
 }
 
-// ARCHETYPE 2: Mutate/Delete Command Handler (Loads Aggregate by ID, verifies ExpectedVersion via Domain Verb)
+// ARCHETYPE 2: Mutate/Delete Command Handler (Boundary accepts raw Guid so SmkDoc.Api never references SmkDoc.Domain)
 public sealed record PublishTemplateVersionCommand(
-    TemplateId TemplateId,
+    Guid TemplateId,
     int VersionNumber,
     long ExpectedVersion) : IRequest<TemplateDto>;
 
@@ -308,8 +316,8 @@ public interface IIdempotentCommand
 public sealed record GenerateDocumentCommand(
     string TemplateSlug,
     string DocumentRef,
-    OutputFormat OutputFormat,
-    JsonDocument Variables,
+    string OutputFormat,
+    ReadOnlyMemory<byte> VariablesUtf8Json,
     string IdempotencyKey,
     string PayloadFingerprint) : IRequest<GenerateDocumentDto>, IIdempotentCommand;
 
@@ -320,9 +328,10 @@ public sealed class PublishTemplateVersionCommandHandler(
 {
     public async Task<TemplateDto> Handle(PublishTemplateVersionCommand command, CancellationToken ct)
     {
-        // STEP 1: Load Aggregate Root (EF Global Query Filter + RLS enforce tenant isolation automatically)
-        var template = await templateRepository.FindByIdWithVersionsAsync(command.TemplateId, ct)
-            ?? throw NotFoundException.For<Template>(command.TemplateId.Value); // <Why: 404 for missing or cross-tenant ID (Anti-Enumeration)>
+        // STEP 1: Wrap Strongly-Typed ID & Load Aggregate Root (EF Query Filter + RLS enforce tenant isolation)
+        var templateId = new TemplateId(command.TemplateId);
+        var template = await templateRepository.FindByIdWithVersionsAsync(templateId, ct)
+            ?? throw NotFoundException.For<Template>(command.TemplateId); // <Why: 404 for missing or cross-tenant ID (Anti-Enumeration)>
 
         // STEP 2: Execute Domain Verb (checks ExpectedVersion, mutates state, increments Version, emits DomainEvent)
         template.PublishVersion(command.VersionNumber, command.ExpectedVersion, timeProvider.GetUtcNow());
@@ -340,18 +349,18 @@ public sealed class PublishTemplateVersionCommandHandler(
 - **Use When:** Any read-only operation (get by ID, offset paginated catalog, or cursor paginated stream).
 - **Do Not Use When:** Never inject `I{Aggregate}Repository` or `IUnitOfWork` into a Query Handler.
 - **Required Types & Methods:**
-  - `Get{Entity}ByIdQuery` / `List{Entities}Query` (`sealed record : IRequest<TDto>`)
+  - `Get{Entity}ByIdQuery` / `List{Entities}Query` (`sealed record : IRequest<TDto>` accepting raw `Guid` at the boundary)
   - `Get{Entity}ByIdQueryHandler` injecting `I{Module}ReadModel`
 
 ```csharp
-public sealed record GetTemplateByIdQuery(TemplateId TemplateId) : IRequest<TemplateDto>;
+public sealed record GetTemplateByIdQuery(Guid TemplateId) : IRequest<TemplateDto>;
 
 public sealed class GetTemplateByIdQueryHandler(
     ITemplateReadModel templateReadModel) : IRequestHandler<GetTemplateByIdQuery, TemplateDto>
 {
     public async Task<TemplateDto> Handle(GetTemplateByIdQuery query, CancellationToken ct) =>
-        await templateReadModel.FindByIdAsync(query.TemplateId, ct)
-            ?? throw NotFoundException.For<Template>(query.TemplateId.Value); // <Why: zero entity materialization; direct DTO projection>
+        await templateReadModel.FindByIdAsync(new TemplateId(query.TemplateId), ct)
+            ?? throw NotFoundException.For<Template>(query.TemplateId); // <Why: zero entity materialization; direct DTO projection>
 }
 ```
 
@@ -383,10 +392,15 @@ public sealed class ValidationBehavior<TRequest, TResponse>(
         if (!validators.Any())
             return await next();
 
-        // STEP 2: Execute all validators and aggregate field-level failures
+        // STEP 2: Execute pure in-memory validators sequentially without Task.WhenAll allocation
         var context = new ValidationContext<TRequest>(request);
-        var results = await Task.WhenAll(validators.Select(v => v.ValidateAsync(context, ct)));
-        var failures = results.SelectMany(r => r.Errors).Where(f => f is not null).ToList();
+        var failures = new List<ValidationFailure>();
+        foreach (var validator in validators)
+        {
+            var result = await validator.ValidateAsync(context, ct);
+            if (!result.IsValid)
+                failures.AddRange(result.Errors);
+        }
 
         // STEP 3: Fail-fast with 422 before hitting Idempotency or Database
         if (failures.Count > 0)
@@ -609,7 +623,8 @@ public sealed class OutboxSaveChangesInterceptor : SaveChangesInterceptor
     3. **Envelope & Header Return** (`200 OK`, `201 CreatedAtAction`, `202 AcceptedAtAction`, `200 FileStreamResult`, or `204 NoContent` per `06-conventions.md` Section 5.1).
 
 ```csharp
-// 1. Canonical Wire Envelope Records (SmkDoc.Api/Contracts/Common/ApiEnvelopes.cs)
+// 1. Canonical Wire Envelope Records & Automatic ETag Contract (SmkDoc.Api/Contracts/Common/ApiEnvelopes.cs)
+public interface IVersionedDto { long Version { get; } } // <Why: ETagResponseFilter automatically emits ETag: "v{Version}" for any ApiResponse<IVersionedDto>>
 public sealed record ApiResponse<T>(T Data);
 
 public sealed record PaginationMeta(
@@ -630,7 +645,7 @@ public sealed record PagedApiResponse<T>(IReadOnlyList<T> Data, PaginationMeta M
 [Produces(MediaTypeNames.Application.Json)]
 public sealed class TemplatesController(ISender sender) : ControllerBase
 {
-    // ARCHETYPE A: 201 Created + Location + ETag "v1"
+    // ARCHETYPE A: 201 Created + Location (ETag "v1" emitted automatically by ETagResponseFilter)
     [HttpPost]
     [ProducesResponseType<ApiResponse<TemplateDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromForm] CreateTemplateRequest request, CancellationToken ct)
@@ -638,11 +653,10 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
         await using var stream = request.File.OpenReadStream();
         var command = new CreateTemplateCommand(request.Name, request.Slug, stream, request.File.FileName);
         var result = await sender.Send(command, ct);
-        Response.Headers.ETag = $"\"v{result.Version}\""; // <Why: RFC 9110 quoted ETag for optimistic concurrency>
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse<TemplateDto>(result));
     }
 
-    // ARCHETYPE B: 200 OK Single / Mutate + Updated ETag "v{version}"
+    // ARCHETYPE B: 200 OK Single / Mutate (Pass raw Guid so SmkDoc.Api never references SmkDoc.Domain)
     [HttpPost("{id:guid}:publish")]
     [ProducesResponseType<ApiResponse<TemplateDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Publish(
@@ -651,9 +665,8 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
         [FromBody] PublishTemplateRequest request,
         CancellationToken ct)
     {
-        var command = new PublishTemplateVersionCommand(new TemplateId(id), request.VersionNumber, expectedVersion);
+        var command = new PublishTemplateVersionCommand(id, request.VersionNumber, expectedVersion);
         var result = await sender.Send(command, ct);
-        Response.Headers.ETag = $"\"v{result.Version}\"";
         return Ok(new ApiResponse<TemplateDto>(result));
     }
 
@@ -675,7 +688,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete([FromRoute] Guid id, CancellationToken ct)
     {
-        await sender.Send(new DeleteTemplateCommand(new TemplateId(id)), ct);
+        await sender.Send(new DeleteTemplateCommand(id), ct);
         return NoContent();
     }
 }
@@ -685,10 +698,10 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
 
 #### Pattern P2: Scoped BackgroundService Worker Loop (`IServiceScopeFactory` + `ITenantScope`)
 - **Use When:** Implementing long-running background workers in `SmkDoc.Worker/Workers/` (`DocumentJobWorker`, `OutboxRelayWorker`, `RetentionCleanupWorker`).
-- **Required Structure:** `BackgroundService` (`Singleton`) injecting `IServiceScopeFactory`; creates a fresh `AsyncServiceScope` per claimed job and explicitly sets `ITenantScope.BeginTenant(tenantId, ...)` before resolving repositories or `ISender`.
+- **Required Structure:** `BackgroundService` (`Singleton`) injecting `IServiceScopeFactory`; creates a fresh `AsyncServiceScope` per claimed job, initializes `ITenantScope.BeginTenant(tenantId, ...)`, and wraps execution in a boundary `try/catch` so a failed job never crashes the worker process.
 
 ```csharp
-public sealed class DocumentJobWorker(
+public sealed partial class DocumentJobWorker(
     IServiceScopeFactory scopeFactory,
     IDocumentJobQueue jobQueue,
     TimeProvider timeProvider,
@@ -698,7 +711,7 @@ public sealed class DocumentJobWorker(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            // STEP 1: Claim next due job atomically via IDocumentJobQueue (PostgreSQL SKIP LOCKED default)
+            // STEP 1: Claim next due job atomically via IDocumentJobQueue (SECURITY DEFINER fn_claim_next_document_job)
             var claimed = await jobQueue.TryClaimNextJobAsync(stoppingToken);
             if (claimed is null)
             {
@@ -706,18 +719,30 @@ public sealed class DocumentJobWorker(
                 continue;
             }
 
-            // STEP 2: Create an isolated DI scope per claimed job (prevents Captive Dependencies)
-            await using var scope = scopeFactory.CreateAsyncScope();
+            try
+            {
+                // STEP 2: Create an isolated DI scope per claimed job (prevents Captive Dependencies)
+                await using var scope = scopeFactory.CreateAsyncScope();
 
-            // STEP 3: Explicitly initialize ambient TenantId for EF Global Query Filters & PostgreSQL RLS
-            var tenantScope = scope.ServiceProvider.GetRequiredService<ITenantScope>();
-            using var _ = tenantScope.BeginTenant(claimed.Value.TenantId, $"worker:{Environment.MachineName}");
+                // STEP 3: Explicitly initialize ambient TenantId for EF Global Query Filters & PostgreSQL RLS
+                var tenantScope = scope.ServiceProvider.GetRequiredService<ITenantScope>();
+                using var _ = tenantScope.BeginTenant(claimed.Value.TenantId, $"worker:{Environment.MachineName}");
 
-            // STEP 4: Dispatch job execution within the tenant-isolated scope
-            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-            await sender.Send(new ProcessClaimedDocumentJobCommand(claimed.Value.JobId), stoppingToken);
+                // STEP 4: Dispatch job execution within the tenant-isolated scope
+                var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+                await sender.Send(new ProcessClaimedDocumentJobCommand(claimed.Value.JobId), stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                // STEP 5: Log once at worker boundary and classify Terminal vs. Transient retry without killing the host loop
+                LogJobExecutionFailed(logger, ex, claimed.Value.JobId);
+                await jobQueue.FailOrRescheduleAsync(claimed.Value.JobId, ex, CancellationToken.None);
+            }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Background job {JobId} failed during worker execution")]
+    private static partial void LogJobExecutionFailed(ILogger logger, Exception ex, Guid jobId);
 }
 ```
 

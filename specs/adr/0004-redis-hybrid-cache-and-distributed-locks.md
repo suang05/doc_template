@@ -9,8 +9,8 @@ High-throughput M2M document generation requires sub-millisecond validation of A
 ## Decision
 1. **Standardize on .NET 10 `HybridCache` (L1 In-Memory + L2 Redis 7):**
    - Use `Microsoft.Extensions.Caching.Hybrid` (`HybridCache`) backed by Redis 7 as the single caching abstraction for:
-     1. Tenant & API Key authentication metadata (`smk:auth:key:{keyPrefix}`, `smk:tenant:status:{tenantId}`)
-     2. Immutable published template manifests & font catalogs (`smk:tpl:pub:{tenantId}:{slug}`, `smk:font:cat:{tenantId}`)
+     1. Tenant & API Key authentication metadata (`smk:auth:key:{keyPrefix}`, `smk:tenant:status:{tenantId}`) — configured with **`HybridCacheEntryFlags.DisableLocalCache`** (L2 Redis only, `< 0.5ms`) so key revocations and tenant suspensions take effect across all pods in `0ms` with zero stale L1 RAM window.
+     2. Immutable published template manifests & font catalogs (`smk:tpl:pub:{tenantId}:{slug}`, `smk:font:cat:{tenantId}`) — L1 + L2 cached with cross-pod L1 eviction via Redis Pub/Sub channel `smk:cache:evict`.
      3. External dataset query results (`smk:ds:{tenantId}:{datasetId}:{sha256Params}`)
    - Leverage `HybridCache` built-in stampede protection so concurrent cache misses coalesce into a single upstream DB/storage fetch.
 2. **Ephemeral State & Distributed Rate Limiting in Redis:**

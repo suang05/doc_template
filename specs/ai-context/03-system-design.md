@@ -103,7 +103,10 @@ IngressAuthenticationChannels:
       - "`ReadOnly`: Permitted ONLY on `GET`, `HEAD`, and stateless preview/validation `POST` endpoints (`/preview`, `/validate`, `/validate-payload`). State-mutating requests return `403 INSUFFICIENT_KEY_SCOPE`."
       - "`ReadWrite`: Permitted on Data-Plane generation, job, template, and dataset endpoints for the bound `TenantId`."
   ChannelB_PortalBearerJwt:
-    HeaderFormat: "`Authorization: Bearer <JWT>` (injected by Next.js BFF `/api/proxy/*` from `HttpOnly` cookie) + `Tenant-Id: {uuid}` (on Data Plane)"
+    HeaderFormat: "`Authorization: Bearer <JWT>` (injected by Next.js BFF `/api/proxy/*` from `HttpOnly; Secure; SameSite=Strict` cookie) + `Tenant-Id: {uuid}` (on Data Plane)"
+    PasswordAndTokenLifecycle:
+      PasswordHashing: "Hash user passwords using **BCrypt (`workFactor = 12`)** (or Argon2id). Plaintext or unsalted SHA hashes are forbidden."
+      TokenRotationAndReuseDetection: "Access JWT TTL is `15 minutes`. Refresh Tokens (`refresh_tokens` table, `7 days` TTL) are stored strictly as SHA-256 hashes (`token_hash`) grouped by `family_id`. Every `/api/v1/auth/refresh` call rotates the token inside the same `family_id` and sets `replaced_by_token_id`. If an already-rotated token is presented again (**Token Reuse Detection**), immediately revoke all tokens in that `family_id` and force re-authentication (`401`)."
     SystemRoles:
       - "`SuperAdmin`: Full access to Control Plane (`/api/v1/management/**`). May also switch into any active `Tenant-Id` workspace on the Data Plane for operational support; all mutations performed by `SuperAdmin` are audited under their `CallerIdentity`."
       - "`User`: Standard portal account. Blocked from Control Plane (`403`). On Data Plane, requires an active `TenantMember` mapping for the requested `Tenant-Id` (non-member or unknown `Tenant-Id` returns `404 NOT_FOUND` for anti-enumeration)."
@@ -127,10 +130,14 @@ To enforce defense-in-depth multi-tenant isolation across both EF Core LINQ quer
 2. **Layer 2 — PostgreSQL 17 RLS Connection Interceptor (`TenantRlsConnectionInterceptor : DbConnectionInterceptor`):**
    - **On `ConnectionOpenedAsync`:** Reads `ITenantContext` from the current request/worker scope and executes parameterized `SELECT set_config('app.current_tenant_id', @tenantId, false);` (setting `""` when on Control Plane without ambient tenant).
    - **On `ConnectionClosingAsync` (and Npgsql Pool Return):** Resets `SELECT set_config('app.current_tenant_id', '', false);` so a pooled physical connection NEVER retains a previous request's tenant context.
-3. **Layer 3 — PostgreSQL Table RLS Policy (`FORCE ROW LEVEL SECURITY`):**
+3. **Layer 3 — PostgreSQL Table RLS Policy (`FORCE ROW LEVEL SECURITY`) & `SECURITY DEFINER` Bootstrap Functions:**
    - All tenant-owned tables enable `ALTER TABLE {table} ENABLE ROW LEVEL SECURITY; ALTER TABLE {table} FORCE ROW LEVEL SECURITY;` with policy:
      `USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)`
-   - The application connects strictly as non-superuser role `smk_app` (`NOSUPERUSER NOBYPASSRLS`), guaranteeing that any query executed on the Data Plane without a valid `app.current_tenant_id` returns `0` rows (fail-closed).
+   - The application connects strictly as non-superuser role `smk_app` (`NOSUPERUSER NOBYPASSRLS`), guaranteeing that any direct query executed on the Data Plane without a valid `app.current_tenant_id` returns `0` rows (fail-closed).
+   - **Pre-Tenant Bootstrap & Cross-Tenant Queue Claiming (`SECURITY DEFINER` Functions):** Because `api_keys` lookup (before knowing if `Tenant-Id` matches), `tenant_members` workspace listing (at login before selecting a tenant), and `document_jobs` worker claiming (across all tenants before knowing the job's `TenantId`) execute **before** `app.current_tenant_id` can be bound, PostgreSQL migrations define 3 narrow `SECURITY DEFINER` functions owned by migration role `smk_owner` (with `SET search_path = public, pg_temp` and `REVOKE ALL FROM PUBLIC; GRANT EXECUTE TO smk_app;`):
+     1. `fn_resolve_api_key_by_prefix(p_key_prefix varchar)` $\rightarrow$ returns the key record for `p_key_prefix` so middleware can verify HMAC and distinguish `401 UNAUTHORIZED` from `400 TENANT_CONTEXT_MISMATCH`.
+     2. `fn_list_user_tenants(p_user_id uuid)` $\rightarrow$ returns the user's active `(tenant_id, tenant_role, tenant_status)` memberships.
+     3. `fn_claim_next_document_job(p_worker_id text, p_lease_seconds int)` $\rightarrow$ atomically claims the next due `document_jobs` row via `FOR UPDATE SKIP LOCKED` and returns `(job_id, tenant_id)` so `DocumentJobWorker` can immediately open `ITenantScope.BeginTenant(tenantId, ...)`.
 </security_and_rbac_architecture>
 
 ---
@@ -170,14 +177,16 @@ ArchitecturalRules:
   ZeroSystemOfRecordInRedis: "Redis 7 is strictly an ephemeral performance and coordination layer. No durable business state or completed idempotency record may exist solely in Redis."
   InfrastructureEncapsulation: "`HybridCache` is consumed inside `SmkDoc.Infrastructure` adapters implementing `SmkDoc.Application` read ports (`IPublishedTemplateReader`, `ITenantStatusReader`, `IDatasetExecutionPort`). `SmkDoc.Application` never references Redis or caching SDKs directly."
   StampedeProtectionStandard: "All read-through caches must use .NET 10 `HybridCache` (L1 in-process memory + L2 Redis) so concurrent cache misses for the same key coalesce into a single database fetch."
-  CrossPodInvalidation: "When an Aggregate Root mutation invalidates cached state (e.g., `TemplatePublishedDomainEvent`, `ApiKeyRevokedDomainEvent`, `TenantSuspendedDomainEvent`), the Outbox event handler calls `hybridCache.RemoveAsync(key, ct)`."
+  CrossPodInvalidationAndZeroStaleAuth:
+    SecurityKeysDisableLocalCache: "Because .NET 10 `HybridCache` does not have a built-in L1 backplane, authentication and tenant status lookups (`smk:auth:key:{keyPrefix}` and `smk:tenant:status:{tenantId}`) MUST pass `HybridCacheEntryFlags.DisableLocalCache` (L2 Redis only, `< 0.5ms` latency) so API key revocations and tenant suspensions take effect across all API pods in `0ms` with zero stale L1 RAM window."
+    PubSubL1EvictionForTemplatesAndFonts: "For L1-cached rendering manifests (`smk:tpl:pub:{tenantId}:{slug}` and `smk:font:cat:{tenantId}`), the Outbox invalidation handler calls `hybridCache.RemoveAsync(key, ct)` AND publishes the key to Redis Pub/Sub channel `smk:cache:evict` so all API and Worker pods immediately evict their local L1 entry."
 
 ### 5.1 Standardized Redis Key Namespace, TTL & Failure Mode Matrix
 | Cache Domain | Canonical Key Pattern | Backing Mechanism | L1 TTL (RAM) | L2 TTL (Redis) | Eviction Trigger | Redis Outage Failure Mode |
 |---|---|---|---|---|---|---|
-| **1. API Key & Tenant Auth** | `smk:auth:key:{keyPrefix}`<br>`smk:tenant:status:{tenantId}` | `HybridCache` | `1 min` | `10 min` | Outbox: `ApiKeyRevoked` / `TenantSuspended` | **Fail-Open to DB:** Query PostgreSQL directly |
-| **2. Published Template Manifest** | `smk:tpl:pub:{tenantId}:{slug}` | `HybridCache` | `5 min` | `24 hours` | Outbox: `TemplatePublished` / `Deactivated` | **Fail-Open to DB:** Load from PostgreSQL |
-| **3. Font Catalog Metadata** | `smk:font:cat:{tenantId}` | `HybridCache` | `10 min` | `24 hours` | Outbox: `FontRegistered` | **Fail-Open to DB:** Load from PostgreSQL |
+| **1. API Key & Tenant Auth** | `smk:auth:key:{keyPrefix}`<br>`smk:tenant:status:{tenantId}` | `HybridCache` (`DisableLocalCache`) | **Disabled (`0s`)** | `10 min` | Outbox: `ApiKeyRevoked` / `TenantSuspended` | **Fail-Open to DB:** Query PostgreSQL directly |
+| **2. Published Template Manifest** | `smk:tpl:pub:{tenantId}:{slug}` | `HybridCache` + Pub/Sub `smk:cache:evict` | `5 min` | `24 hours` | Outbox + Pub/Sub: `TemplatePublished` / `Deactivated` | **Fail-Open to DB:** Load from PostgreSQL |
+| **3. Font Catalog Metadata** | `smk:font:cat:{tenantId}` | `HybridCache` + Pub/Sub `smk:cache:evict` | `10 min` | `24 hours` | Outbox + Pub/Sub: `FontRegistered` | **Fail-Open to DB:** Load from PostgreSQL |
 | **4. External Dataset Results** | `smk:ds:{tenantId}:{datasetId}:{sha256Params}` | `HybridCache` | `30 sec` | `Dataset.CacheTtlSeconds` (`60s–3600s`) | Manual dataset update / TTL expiry | **Fail-Open to Source:** Execute SQL on tenant DB |
 | **5. `StagedTemplate` Upload** | `smk:staged:{tenantId}:{stagedId}` | `IDistributedCache` (Redis only) | None | `30 min` (Sliding) | Consumed on `CommitStagedTemplate` or TTL | **Fail-Fast (`503`):** Portal upload requires Redis |
 | **6. Distributed Rate Limit** | `smk:rl:{policy}:{partitionKey}` | Redis Lua Fixed/Sliding Window | None | Window (`10s–60s`) | Window expiration | **Fail-Open (Log Warning):** Allow traffic |
@@ -189,29 +198,30 @@ ArchitecturalRules:
 
 <idempotency_and_concurrency_mechanics>
 
-### 6.1 Atomic Idempotency Protocol (`IdempotencyBehavior` + PostgreSQL `idempotency_records`)
+### 6.1 Atomic 2-Phase Idempotency Protocol (`IdempotencyBehavior` + `locked_until` Lease)
 - **Scope:** Mandatory on state-creating M2M POST operations (`POST /api/v1/documents` -> `GenerateDocumentCommand`, and `POST /api/v1/document-jobs` -> `CreateDocumentJobCommand`) via the `Idempotency-Key` header.
-- **Composite Uniqueness Key:** `(tenant_id, credential_id, idempotency_key)` in PostgreSQL `idempotency_records` with a 24-hour retention TTL purged by `RetentionCleanupWorker`.
-- **State Machine & Conflict Resolution:**
+- **Composite Uniqueness Key & Crash-Recovery Lease:** `(tenant_id, credential_id, idempotency_key)` in PostgreSQL `idempotency_records` with a `locked_until` (`NOW() + 60s`) in-flight lease and 24-hour retention TTL:
+  - **Phase 1 (Acquire Lease or Reclaim Expired Lease — Tx 1):** Executes `INSERT ... VALUES (..., status = 'InProgress', locked_until = NOW() + INTERVAL '60 seconds') ON CONFLICT (tenant_id, credential_id, idempotency_key) DO UPDATE SET locked_until = NOW() + INTERVAL '60 seconds' WHERE idempotency_records.status = 'InProgress' AND idempotency_records.locked_until < NOW()`. If a pod crashes mid-render, retries after 60s automatically reclaim the expired lease instead of being locked out for 24 hours.
+  - **Phase 2 (Atomic Completion in `IUnitOfWork.CommitAsync` — Tx 2):** The `IdempotencyRecord` transition to `Status = Completed` (with serialized `response_json`) is enlisted in the **exact same `AppDbContext` (`IUnitOfWork.CommitAsync`) transaction** that commits `Document`, `GenerationLog`, and `OutboxMessage`—eliminating 3-transaction split-brain.
 
 ```mermaid
 sequenceDiagram
     participant Caller as M2M Caller
     participant Behavior as IdempotencyBehavior
     participant Store as PostgreSQL (idempotency_records)
-    participant Handler as CommandHandler
+    participant Handler as CommandHandler + IUnitOfWork
 
     Caller->>Behavior: POST + Idempotency-Key + Payload (SHA-256 Fingerprint)
-    Behavior->>Store: 1. TryAcquireOrGetExistingAsync (INSERT ON CONFLICT DO NOTHING)
-    alt New Key Acquired (Status = InProgress)
-        Behavior->>Handler: 2. Execute Handler (Spool + Save + Commit)
-        Handler-->>Behavior: 3. ResultDto
-        Behavior->>Store: 4. CompleteAsync (Store serialized ResultDto JSON)
+    Behavior->>Store: 1. Tx 1: TryAcquireOrReclaimLeaseAsync (locked_until = NOW() + 60s)
+    alt Lease Acquired (New Key or Expired InProgress Lease)
+        Behavior->>Handler: 2. Execute Handler (Spool -> MinIO -> Enlist Document + Idempotency Completed)
+        Handler->>Store: 3. Tx 2 (< 5ms Atomic Commit): Document + GenerationLog + Outbox + Idempotency(Completed)
+        Handler-->>Behavior: 4. ResultDto
         Behavior-->>Caller: 201 Created / 202 Accepted
-    else Existing Key Found
+    else Existing Active Record Found
         alt Fingerprint Mismatch
             Behavior-->>Caller: 422 Unprocessable Entity (IDEMPOTENCY_KEY_REUSED)
-        else Status == InProgress (Concurrent Duplicate)
+        else Status == InProgress AND locked_until >= NOW()
             Behavior-->>Caller: 409 Conflict (IDEMPOTENCY_IN_PROGRESS + Retry-After: 2)
         else Status == Completed (Identical Retry)
             Behavior-->>Caller: Replay Stored ResultDto (Zero re-execution)

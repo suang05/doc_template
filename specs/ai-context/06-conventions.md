@@ -78,6 +78,7 @@ All persistent objects stored in MinIO (via `IStoragePort`) MUST use determinist
 | **Template Source Files** | `StorageBuckets.Templates` (`smk-artifacts`) | `tenants/{tenantId}/templates/{templateId}/v{versionNumber}/template.{ext}` (`html`, `docx`, `xlsx`) | Retained permanently across published/archived versions for audit reproducibility. |
 | **Rendered Single / Item Documents** | `StorageBuckets.Documents` (`smk-artifacts`) | `tenants/{tenantId}/documents/{yyyy}/{MM}/{documentId}.{ext}` (`pdf`, `docx`, `xlsx`) | Partitioned by UTC year/month (`{yyyy}/{MM}`); purged by `RetentionCleanupWorker` after tenant retention window expires. |
 | **Batch Job ZIP Archives & Manifest** | `StorageBuckets.Jobs` (`smk-artifacts`) | `tenants/{tenantId}/jobs/{jobId}/archive.zip`<br>`tenants/{tenantId}/jobs/{jobId}/manifest.json` | Packaged on `DocumentJob` completion (`Succeeded` or `PartiallySucceeded`); purged per job retention policy. |
+| **Offloaded Audit Payloads (`> 16 KB`)** | `StorageBuckets.Logs` (`smk-artifacts`) | `tenants/{tenantId}/logs/{yyyy}/{MM}/{generationLogId}.json.gz` | Stores compressed render input `variables` payloads exceeding `16 KB` (smaller payloads live inline in `generation_logs.inline_payload_json`); served via `GET /api/v1/logs/{id}/payload`. |
 | **Tenant Custom Fonts** | `StorageBuckets.Fonts` (`smk-artifacts`) | `tenants/{tenantId}/fonts/{fontId}/{slug}.{ext}` (`ttf`, `otf`, `woff2`) | Cached locally on worker/render nodes via `Sha256Hex` fingerprint. |
 </database_and_storage_naming_conventions>
 

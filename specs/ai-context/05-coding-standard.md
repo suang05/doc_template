@@ -41,7 +41,7 @@ To prevent Linux container crashes (`PlatformNotSupportedException` from `System
 | **Word `.docx` Processing** | **`DocumentFormat.OpenXml`** (MIT) | ❌ `Spire.Doc`, `Aspose.Words`, `GemBox` (Commercial licenses) |
 | **Excel `.xlsx` Processing** | **`ClosedXML`** (MIT) | ❌ `EPPlus` v5+ (Polyform Noncommercial license trap) |
 | **HTML Templating & JSON Schema** | **`Scriban`** (BSD-2-Clause) & **`JsonSchema.Net`** (MIT, Draft 2020-12) | ❌ `RazorEngine` (Unmaintained/memory leaks), `Newtonsoft.Json.Schema` (Commercial quota limit) |
-| **PDF Inspection (Tests)** | **`PdfPig`** (`UglyToad.PdfPig`, Apache-2.0, pure managed C#) | ❌ `iText7` / `iTextSharp` (AGPL viral license), `PdfSharp` GDI+ builds |
+| **PDF Inspection & Unit Testing** | **`PdfPig`** (`UglyToad.PdfPig`, Apache-2.0) & built-in **`xUnit Assert.*`** (Apache-2.0) | ❌ `iText7` / `iTextSharp` (AGPL viral license), `FluentAssertions` v8+ (Xceed commercial license trap) |
 </automated_compiler_governance>
 
 ---
@@ -200,7 +200,7 @@ DocumentEngineSecurityControls:
   2_ScribanTemplateSandboxLimits:
     Rule: "Every `Scriban.TemplateContext` evaluation MUST set `LoopLimit = 10_000`, `RecursiveLimit = 64`, `StrictVariables = true`, and expose only pure data DTOs via `ScriptObject` (never expose CLR `System.*` types, `Type`, or file/network delegates)."
   3_SqlParameterizationAndReadOnlyExternalQueries:
-    Rule: "Never concatenate user or template strings into SQL (`FromSqlRaw($\"...\")` is banned; use `FromSqlInterpolated` or Dapper `CommandDefinition` with `@parameters`). External tenant dataset queries must execute inside a `SET TRANSACTION READ ONLY` session with `CommandTimeout = 15s` and a `10,000` row ceiling."
+    Rule: "Never concatenate user or template strings into SQL (`FromSqlRaw($\"...\")` is banned; use `FromSqlInterpolated` or Dapper `CommandDefinition` with `@parameters`). External tenant dataset queries must enforce provider-specific read-only guards (`SET TRANSACTION READ ONLY` on PostgreSQL/MySQL; `ApplicationIntent=ReadOnly` + `SELECT`/`WITH`-only SQL keyword guard + mandatory `transaction.RollbackAsync` in `finally` on SQL Server per `10-integrations.md §2.4`) with `CommandTimeout = 15s` and a `10,000` row ceiling."
   4_ExplicitEndpointAuthorization:
     Rule: "Every Controller class MUST declare `[Authorize(Policy = ...)]` (using the canonical `AuthorizationPolicies` constants from `03-system-design.md` Section 3.1). Anonymous access requires an explicit `[AllowAnonymous]` attribute restricted strictly to `/health/*` and `/api/v1/auth/login`."
 </memory_and_security_standards>
