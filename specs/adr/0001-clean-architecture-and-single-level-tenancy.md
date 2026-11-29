@@ -1,30 +1,29 @@
-# ADR-0001: Clean Architecture with 5 Symmetric Modules and Single-Level Tenancy
+# ADR-0001: Clean Architecture, 5 Symmetric Modules & Single-Level Tenant RLS
 
 ## Status
-Accepted
+Accepted (Amended)
 
 ## Context
-The SMK Document Platform (`smk-doc-server`) is a multi-tenant M2M enterprise document generation engine with an auxiliary support portal. Previously, the domain model suffered from terminology drift across `Company`, `Project` (`ProjectId`, `Project-Id`), and `Tenant`, while interfaces and infrastructure concerns were scattered across unaligned folders. Furthermore, the previous `BreakGlassGrant` workflow added nearly 20 files of bureaucratic ceremony for internal application support engineers (`SuperAdmin`) managing tenant workspaces.
+`smk-doc-server` is a multi-tenant M2M document platform with an auxiliary Next.js Support Portal. Legacy code suffered from `Company`/`Project` drift, a 20-file `BreakGlassGrant` ceremony, scattered folders, and session-scoped RLS risks (`is_local = false`) that also deadlocked pre-tenant auth lookups and cross-tenant worker job claiming.
 
 ## Decision
-1. **Inward Clean Architecture & 5 Symmetric Business Modules:**
-   - Enforce strict inward dependencies: `SmkDoc.Api` / `SmkDoc.Worker` (Driving Hosts) $\rightarrow$ `SmkDoc.Infrastructure` (Driven Adapters) $\rightarrow$ `SmkDoc.Application` (UseCases & Ports) $\rightarrow$ `SmkDoc.Domain` (Pure BCL Domain Core).
-   - Partition all business capabilities symmetrically across all layers into 5 Bounded Context modules: **`Tenancy`**, **`Identity`**, **`Authoring`**, **`Integration`**, and **`Rendering`**.
-2. **Single-Level `Tenant` Isolation Model:**
-   - Unify tenancy under a single foundational Aggregate Root: **`Tenant`** (identified by `TenantId`). Retire the dual `Company`/`Project` hierarchy and retire the over-engineered `BreakGlassGrant` aggregate.
-   - Data-Plane requests (`/api/v1/**` excluding `/management`, `/auth`, `/health`) must supply the `Tenant-Id` HTTP header verified at ingress middleware against the authenticated credential (`ApiKey` or `Bearer JWT`) and exposed via `ITenantContext`.
-   - Data-Plane commands and request bodies must **never** accept `TenantId` from caller payloads.
-3. **4-Layer Defense-in-Depth & Audited SuperAdmin Support:**
-   - **Layer 1 (Perimeter):** `TenantResolutionMiddleware` verifies credential-to-tenant binding and active tenant status. Regular portal users without membership in the requested `Tenant-Id` receive `404 Not Found` (anti-enumeration). `SuperAdmin` accounts may switch into any active `Tenant-Id` for operational support, with every mutation audited under their `CallerIdentity`.
-   - **Layer 2 (ORM Read):** EF Core Global Query Filter on all `IMustHaveTenant` entities (fail-closed: unresolved tenant returns 0 rows).
-   - **Layer 3 (ORM Write):** `TenantWriteEnforcementInterceptor` validates `TenantId` ownership on every inserted/modified entity.
-   - **Layer 4 (Database RLS & Bootstrap Functions):** PostgreSQL 17 `FORCE ROW LEVEL SECURITY` using `TenantRlsConnectionInterceptor` (`set_config('app.current_tenant_id', @tenantId, false)` on connection open and resetting to `''` on connection close/pool return per `03-system-design.md §3.2`) under non-superuser runtime role `smk_app` (`NOSUPERUSER NOBYPASSRLS`). Pre-tenant auth bootstrap (`api_keys` prefix lookup, `tenant_members` user workspace listing) and cross-tenant `document_jobs` queue claiming execute strictly through narrow `SECURITY DEFINER` PostgreSQL functions (`fn_resolve_api_key_by_prefix`, `fn_list_user_tenants`, `fn_claim_next_document_job` with `SET search_path = public, pg_temp`) granted `EXECUTE` only to `smk_app`.
+1. **Inward Clean Architecture & 5 Symmetric Modules:**
+   - Strict inward dependencies: `SmkDoc.Api` / `SmkDoc.Worker` -> `SmkDoc.Infrastructure` -> `SmkDoc.Application` -> `SmkDoc.Domain` (pure BCL only).
+   - `SmkDoc.Api` passes primitive `Guid` values into Application Commands/Queries so `SmkDoc.Api` has zero dependency on `SmkDoc.Domain` outside the Composition Root.
+   - Partition all layers symmetrically into 5 Bounded Contexts: `Tenancy`, `Identity`, `Authoring`, `Integration`, `Rendering`.
+2. **Single-Level `Tenant` Model & Audited SuperAdmin:**
+   - Unify tenancy under Aggregate Root `Tenant` (`TenantId`). Retire `Company`, `Project`, `ProjectId`, `BreakGlassGrant`, and `TemplateDraft`.
+   - Data-Plane requests (`/api/v1/**` excl. `/management`, `/auth`, `/health`) require the `Tenant-Id` header verified against the credential (`ApiKey` or `Bearer JWT`) and exposed via `ITenantContext`. Never accept `TenantId` in Data-Plane request bodies or routes.
+   - Non-member or unknown `Tenant-Id` lookups return `404 Not Found` (anti-enumeration). `SuperAdmin` may switch into any active `Tenant-Id` with every mutation audited under `CallerIdentity`.
+3. **4-Layer Defense-in-Depth & Transaction-Local PG 17 RLS:**
+   - **Layer 1 (Perimeter):** `TenantResolutionMiddleware` verifies credential-to-tenant binding and active status.
+   - **Layer 2 (ORM Read):** EF Core Global Query Filter on all `IMustHaveTenant` entities (fail-closed).
+   - **Layer 3 (ORM Write):** `TenantWriteEnforcementInterceptor` enforces `TenantId` ownership on inserts/updates.
+   - **Layer 4 (PG 17 Transaction-Local RLS):** Split roles `smk_migrator` (DDL owner) and `smk_app` (`NOSUPERUSER NOBYPASSRLS`). Enable `FORCE ROW LEVEL SECURITY` on tenant tables using transaction-local `SELECT set_config('app.current_tenant_id', @tid, true);` (`TenantRlsTransactionInterceptor`, PgBouncer-safe). Pre-tenant/cross-tenant bootstrap operations (`api_keys`, `tenant_members`, `document_jobs` claim) execute strictly through 3 narrow `SECURITY DEFINER` functions (`SET search_path = public, pg_temp`) granted to `smk_app`.
 
 ## Consequences
-- **Positive:** Eliminates `Project` vs. `Tenant` confusion across the entire codebase; removes `BreakGlassGrant` bloat while retaining full auditability; guarantees fail-closed multi-tenant isolation down to the PostgreSQL storage engine.
-- **Negative / Trade-offs:** Background workers (`SmkDoc.Worker`) cannot rely on HTTP middleware and must explicitly open an `ITenantScope` (`tenantScope.BeginTenant(tenantId, ...)`) before querying tenant-scoped tables.
+- **Positive:** Zero `Project`/`Tenant` confusion; zero `Api -> Domain` coupling; fail-closed RLS safe under connection pooling without breaking worker job claiming or auth lookup.
+- **Negative / Trade-offs:** Workers must open an `AsyncServiceScope` and call `ITenantScope.BeginTenant(...)` after claiming a job; 3 SQL `SECURITY DEFINER` functions must be maintained in migrations.
 
 ## Enforcement
-- `NetArchTest` suite in `SmkDoc.Tests/Architecture/`
-- Roslyn `BannedApiAnalyzers` (`BannedSymbols.txt` banning `.IgnoreQueryFilters()`)
-- Testcontainers PostgreSQL RLS integration tests (`SmkDoc.IntegrationTests`)
+- 12-Rule `ArchitectureFirewallTests` (`SmkDoc.Tests/Architecture/`), `BannedSymbols.txt` (banning `.IgnoreQueryFilters()`), and Testcontainers PG 17 RLS tests running as `smk_app`.

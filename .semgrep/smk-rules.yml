@@ -1,11 +1,11 @@
 rules:
-  # TRAP-EF-002: Parallel DbContext / Repository queries inside Task.WhenAll
+  # Playbook 04 §1: Never run concurrent queries against the same scoped DbContext / Repository
   - id: smk.ef-no-parallel-dbcontext
     languages: [csharp]
     severity: ERROR
     message: >
-      TRAP-EF-002: Never run concurrent queries against the same DbContext/repository via Task.WhenAll.
-      Await repository calls sequentially or project into a single query.
+      Playbook 04 §1: Never run concurrent queries against the same scoped DbContext/Repository via Task.WhenAll.
+      Await repository calls sequentially or project into a single ReadModel query.
     pattern-either:
       - pattern: |
           Task.WhenAll(..., $REPO.$METHOD(...), ...)
@@ -15,33 +15,33 @@ rules:
       metavariable: $REPO
       regex: (?i).*Repository.*|.*ReadModel.*|.*DbContext.*
 
-  # TRAP-SQL-013: Unbounded fan-out Task.WhenAll over collections
+  # Playbook 01 §4 & Playbook 04 §5: Avoid unbounded Task.WhenAll fan-out over collections
   - id: smk.unbounded-task-whenall
     languages: [csharp]
     severity: ERROR
     message: >
-      TRAP-SQL-013: Avoid unbounded Task.WhenAll($COLLECTION.Select(...)) fan-out.
-      Use Parallel.ForEachAsync with MaxDegreeOfParallelism = 4 and shared bulkheads.
+      Playbook 01 §4 / Playbook 04 §5: Avoid unbounded Task.WhenAll($COLLECTION.Select(...)) fan-out.
+      Use sequential foreach for I/O-free validators or Parallel.ForEachAsync with bounded MaxDegreeOfParallelism.
     pattern: |
       Task.WhenAll($COLLECTION.Select(...))
 
-  # TRAP-VOID-008: Empty catch blocks swallow faults silently
+  # ADR-0007 / Contracts api-wire-and-errors §5: Empty catch blocks swallow failures silently
   - id: smk.no-empty-catch
     languages: [csharp]
     severity: ERROR
     message: >
-      TRAP-VOID-008: Empty catch blocks swallow failures silently.
-      Filter non-cancellation faults cleanly and handle or propagate to GlobalExceptionHandler.
+      ADR-0007: Empty catch blocks swallow failures silently.
+      Handle anticipated recovery actions explicitly (never swallowing OperationCanceledException) or let faults bubble.
     pattern: |
       catch ($EX) { }
 
-  # TRAP-VOID-008: Log-and-rethrow duplicates error telemetry at GlobalExceptionHandler
+  # ADR-0007 / Contracts api-wire-and-errors §5: Log-and-rethrow duplicates telemetry at GlobalExceptionHandler
   - id: smk.no-log-and-rethrow
     languages: [csharp]
     severity: WARNING
     message: >
-      TRAP-VOID-008: Avoid logging inside a catch block and immediately rethrowing.
-      Let Domain/Application exceptions bubble to GlobalExceptionHandler to log once with traceId.
+      ADR-0007 (Log Once at Boundary): Avoid logging inside a catch block and immediately rethrowing.
+      Let Domain/Application exceptions bubble to GlobalExceptionHandler or DocumentJobWorker.
     patterns:
       - pattern: |
           catch (...) {
@@ -51,35 +51,48 @@ rules:
             throw;
           }
 
-  # XXE Guard (03_security_and_performance.md §1.2): OOXML / XML readers must disable DTD processing
+  # ADR-0007: Never rethrow caught exception variable (resets CLR stack trace)
+  - id: smk.no-throw-ex
+    languages: [csharp]
+    severity: ERROR
+    message: >
+      ADR-0007: Never use `throw ex;` inside a catch block — it resets the CLR stack trace.
+      Use bare `throw;` or wrap `ex` as an innerException.
+    pattern: |
+      catch ($TYPE $EX) {
+        ...
+        throw $EX;
+      }
+
+  # Playbook 03 §6: XXE Guard — XmlReaderSettings must disable DTD processing
   - id: smk.xml-reader-dtd-prohibit
     languages: [csharp]
     severity: ERROR
     message: >
-      Security Guard (§1.2): XmlReaderSettings must explicitly set DtdProcessing = DtdProcessing.Prohibit
-      and XmlResolver = null to prevent XXE attacks.
+      Playbook 03 §6 (XXE Guard): XmlReaderSettings must explicitly set DtdProcessing = DtdProcessing.Prohibit
+      and XmlResolver = null.
     patterns:
       - pattern: new XmlReaderSettings { ... }
       - pattern-not: new XmlReaderSettings { ..., DtdProcessing = DtdProcessing.Prohibit, ... }
 
-  # TRAP-DATA-004: Raw HTML string interpolation in rendering
+  # Playbook 03 §5: Raw HTML string interpolation in rendering code
   - id: smk.no-raw-html-interpolation
     languages: [csharp]
     severity: ERROR
     message: >
-      TRAP-DATA-004: Never build HTML markup via unencoded string interpolation in rendering code.
-      Use HtmlEncoder.Default.Encode via DataBindingEngine.
+      Playbook 03 §5: Never build HTML markup via unencoded string interpolation in rendering code.
+      Use Scriban / HtmlEncoder via IDataBindingEngine.
     paths:
       include:
         - backend-v2/src/**
     pattern-regex: '\$@"[^"]*<[a-zA-Z][^"]*\{'
 
-  # Secret Hygiene: Prevent logging credential / API key fields directly
+  # Contracts api-wire-and-errors §5: Prevent logging secret values
   - id: smk.no-secret-logging
     languages: [csharp]
     severity: ERROR
     message: >
-      Security Guard: Never log secret values (ApiKey, Password, Token, ConnectionString, Secret) cleanly.
+      Contracts api-wire-and-errors §5: Never log raw secrets (ApiKey, Password, Token, ConnectionString, Secret).
     pattern-either:
       - pattern: $LOGGER.LogInformation(..., $ARG, ...)
       - pattern: $LOGGER.LogWarning(..., $ARG, ...)
@@ -88,13 +101,13 @@ rules:
       metavariable: $ARG
       regex: (?i)^.*(password|apikey|secret|token|connectionstring).*$
 
-  # Frontend Secret Storage Guard (03 §1.1 & 02_frontend_patterns)
+  # Playbook 06 §2: Frontend Secret Storage Guard
   - id: smk.frontend-no-localstorage-secrets
     languages: [typescript, tsx]
     severity: ERROR
     message: >
-      Security Guard: Never store API keys, bearer tokens, or credentials in browser localStorage.
-      Route authenticated browser traffic through the Next.js server-side BFF proxy (/api/proxy/**).
+      Playbook 06 §2: Never store API keys, JWTs, or refresh tokens in browser localStorage.
+      Route authenticated traffic through the Next.js server-side BFF proxy (/api/proxy/**).
     pattern-either:
       - pattern: localStorage.setItem($KEY, ...)
       - pattern: localStorage.getItem($KEY)

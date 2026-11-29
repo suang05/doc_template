@@ -29,8 +29,8 @@ dotnet_diagnostic.IDE0051.severity = error
 dotnet_diagnostic.IDE0052.severity = error
 dotnet_diagnostic.IDE0060.severity = warning
 
-# Spec Exemptions (02_coding_conventions.md §1 & §3):
-# - CA2007: ASP.NET Core has no SynchronizationContext
+# Spec Exemptions (specs/playbooks/01-backend-feature-slice.md & specs/contracts/forbidden-shortcuts.md):
+# - CA2007: ASP.NET Core / Background Workers have no SynchronizationContext
 # - CA1515: Clean Architecture public Application/Domain types tested by external SmkDoc.Tests
 # - CA1032: Domain exceptions deliberately require domain factory methods / ErrorCode constructors
 # - CA1062: <Nullable>enable</Nullable> enforces non-null value objects at compile time
@@ -41,7 +41,7 @@ dotnet_diagnostic.CA1032.severity = none
 dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.CA2225.severity = none
 
-# Naming Rules (04_naming_standards.md -> IDE1006)
+# Naming Rules (specs/playbooks/01-backend-feature-slice.md -> IDE1006)
 dotnet_naming_symbols.interfaces.applicable_kinds = interface
 dotnet_naming_symbols.interfaces.applicable_accessibilities = public, internal, private, protected, protected_internal, private_protected
 dotnet_naming_style.interface_pascal.required_prefix = I
@@ -80,19 +80,21 @@ dotnet_naming_rule.const_fields_pascal.symbols = const_fields
 dotnet_naming_rule.const_fields_pascal.style = pascal_case
 dotnet_naming_rule.const_fields_pascal.severity = error
 
-# Safety, Async & Threading Rules (02_coding_conventions.md & 05_anti_pattern_firewall.md)
+# Safety, Async & Threading Rules (specs/playbooks/01 & specs/contracts/forbidden-shortcuts.md)
 dotnet_diagnostic.CA2016.severity = error
 dotnet_diagnostic.CA1031.severity = warning
 dotnet_diagnostic.VSTHRD002.severity = error
 dotnet_diagnostic.VSTHRD100.severity = error
+dotnet_diagnostic.VSTHRD103.severity = error
 dotnet_diagnostic.VSTHRD110.severity = error
 
-# Cognitive complexity & technical debt tracking
+# Cognitive complexity, empty catch & technical debt tracking
 dotnet_diagnostic.S3776.severity = error
+dotnet_diagnostic.S2486.severity = error
 dotnet_diagnostic.CA1502.severity = error
 dotnet_diagnostic.S1135.severity = suggestion
 
-# Modern C# 14 Collection expressions & Logging templates (02_coding_conventions.md)
+# Modern C# 14 Collection expressions, Logging templates & Resource Disposal
 dotnet_diagnostic.IDE0300.severity = error
 dotnet_diagnostic.IDE0301.severity = error
 dotnet_diagnostic.IDE0305.severity = error
