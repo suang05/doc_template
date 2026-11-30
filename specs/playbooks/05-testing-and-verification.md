@@ -65,9 +65,9 @@ public void PublishVersion_WhenPreviousVersionIsPublished_ArchivesPreviousAndUpd
 ## 4. Testcontainers PG 17 Mandatory Integration Suites (`smk_app` Role)
 
 Run migrations once per `[CollectionDefinition("PostgresIntegration")]` as `smk_migrator`; execute ALL test queries as **`smk_app` (`NOSUPERUSER NOBYPASSRLS`)** resetting tables between tests with `Respawn` (`RespawnerOptions { DbAdapter = DbAdapter.Postgres, SchemasToInclude = ["public"] }`):
-1. **`RlsTenantIsolationTests`:** TenantB sees `0` rows on EF ReadModel and raw Dapper (`FindByIdAsync` -> `null` -> `404`); `fn_claim_next_document_job` & `fn_resolve_api_key_by_prefix` succeed via `SECURITY DEFINER` while direct cross-tenant `SELECT` returns `0`; `SET LOCAL` wipes cleanly after Tx.
+1. **`RlsTenantIsolationTests`:** TenantB sees `0` rows on EF ReadModel and raw Dapper (`FindByIdAsync` -> `null` -> `404`); `fn_claim_next_document_job` & `fn_resolve_api_key_by_prefix` succeed via `SECURITY DEFINER` while direct cross-tenant `SELECT` returns `0`; `SET LOCAL` wipes cleanly after Tx; `audit_logs` permits `tenant_id IS NULL` insert strictly when `app.is_control_plane = 'true'` (rejects with `42501` otherwise), blocks `UPDATE`/`DELETE` for `smk_app`, and records `SuperAdmin` `CallerIdentity`.
 2. **`OptimisticConcurrencyTests`:** Stale `ExpectedVersion` -> `412`; publishing v2 then rolling back to v1 commits cleanly without `23505`.
-3. **`IdempotencyBehaviorTests`:** Identical retry replays DTO; modified payload -> `422`; active lock -> `409`; expired `locked_until` reclaims cleanly; pre-commit exception releases lock immediately.
+3. **`IdempotencyBehaviorTests`:** Identical retry replays DTO; modified payload -> `422`; active lock -> `409`; expired `locked_until` + **same** fingerprint reclaims cleanly; expired `locked_until` + **different** fingerprint throws `422 IDEMPOTENCY_KEY_REUSED`; pre-commit exception releases lock immediately.
 4. **`DocumentJobQueueAndPartialFailureTests`:** Concurrent workers never claim the same job (`SKIP LOCKED`); expired lease reclaims; 2 valid + 1 invalid item -> `PartiallySucceeded` + `manifest.json` in `archive.zip`; `:retry` re-queues only the 1 failed item.
 5. **`RefreshTokenRotationTests`:** Refresh rotates token within `family_id`; replaying a revoked token revokes the entire family and returns `401`.
 
@@ -77,12 +77,12 @@ Run migrations once per `[CollectionDefinition("PostgresIntegration")]` as `smk_
 
 - **Coverage Floors:** `Domain >= 90%` line/branch, `Application >= 85%`, `Infrastructure`/`Api >= 75%`. Apply `[ExcludeFromCodeCoverage]` to pure DTO/Request records, EF `Migrations/`, `Program.cs`/DI extensions, and `[LoggerMessage]`/`[GeneratedRegex]` generated code.
 - **12-Rule `ArchitectureFirewallTests` (`SmkDoc.Tests/Architecture/`, zero allow-lists):**
-  1-4: Strict inward layer deps & zero ORM/SDK leaks in `Domain`/`Application`.
+  1-4: Strict inward layer deps (`Api`/`Worker`/`Migrator` -> `Infra` -> `App` -> `Domain`) & zero ORM/SDK leaks in `Domain`/`Application`.
   5: `SmkDoc.Api` (outside `Program`/`Extensions`) has **zero** dependency on `SmkDoc.Infrastructure` or `SmkDoc.Domain`.
   6: Cross-module isolation (Module A never depends on Module B's `Domain` repository or internal slice types).
-  7: Controllers are `sealed`, declare `[Authorize(Policy = ...)]` (unless `[AllowAnonymous]` health/auth), inject `ISender` ONLY, never return `ProblemDetails`.
+  7: Controllers are `sealed`, declare `[Authorize(Policy = ...)]` (unless `[AllowAnonymous]` health/auth), inject `ISender` ONLY, bind only `*Request` contracts (never Application Commands/Queries), and never return `ProblemDetails`.
   8: Handlers are `sealed`, `<= 5` deps, never inject `ISender`; Query Handlers never inject `I*Repository`.
-  9: 100% of `BaseEntity<>` / `AggregateRoot<>` properties have non-public setters.
+  9: 100% of `Entity<>` / `AggregateRoot<>` properties have non-public setters.
   10: Zero banned suffixes (`*Service`, `*Manager`, `*Helper`, `*Util*`, `*Queries`, `*Wrapper`) in `Domain`/`Application`.
   11: Zero retired legacy identifiers (`Company`, `ProjectId`, `IMustHaveProject`, `BreakGlass`, `TemplateDraft`).
   12: Zero `byte[]` parameters or return types on `IRenderEngine`, `IPdfRenderer`, `IStoragePort`, `IDocumentSynthesizer`.

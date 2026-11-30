@@ -2,7 +2,7 @@
 
 <scope>
 DocumentId: playbook-06-portal-nextjs15
-Role: Authoritative execution guide for `frontend-v2/` (Next.js 15.2 App Router, React 19, TypeScript 5, Tailwind CSS 3.4, TanStack Query 5, NextAuth v5 BFF Proxy, and Monaco Template Studio).
+Role: Authoritative execution guide for `frontend-v2/` (Next.js 15.2 App Router, React 19, TypeScript 5, Tailwind CSS 3.4, TanStack Query 5, NextAuth v5 BFF Proxy, Single-Flight Refresh, Core Portal Workspaces, and Monaco Template Studio).
 CompanionContracts: `../contracts/api-wire-and-errors.md`, `../contracts/config-and-env.md`
 </scope>
 
@@ -14,7 +14,10 @@ CompanionContracts: `../contracts/api-wire-and-errors.md`, `../contracts/config-
 - **Feature-Sliced Layout (`frontend-v2/src/`):**
   ```text
   frontend-v2/src/
-  ├── app/                     # Next.js 15 App Router routes + /api/proxy/[...path]/route.ts
+  ├── app/
+  │   ├── (management)/        # Control Plane UI (SuperAdmin only; zero Tenant-Id header)
+  │   ├── (workspace)/         # Data Plane UI (Templates, Studio, Datasets, Jobs, Logs, API Keys)
+  │   └── api/proxy/[...path]/ # Server-side BFF proxy (/api/proxy/v1/* -> ${API_INTERNAL_URL}/api/v1/*)
   ├── features/{slice}/        # Self-contained: components/, hooks/, api.ts, schemas.ts, index.ts
   ├── components/ui/           # Shared design-system primitives (Tailwind 3 + CVA + lucide-react)
   └── lib/api/                 # Generated OpenAPI types (schema.d.ts) + typed proxy fetch client
@@ -30,73 +33,89 @@ CompanionContracts: `../contracts/api-wire-and-errors.md`, `../contracts/config-
 
 ---
 
-## 2. BFF Proxy Security & Silent Refresh (`/api/proxy/[...path]`)
+## 2. BFF Proxy Routing, Cookie Policy & Single-Flight Refresh (`/api/proxy/[...path]`)
 
-- **Zero Direct Browser-to-Backend Calls:** 100% of browser API traffic routes through `/api/proxy/[...path]` -> `API_INTERNAL_URL` (`http://doc-server-v2:8080`).
-- **Zero Client Secret Storage:** Never store JWTs, refresh tokens, or API keys in `localStorage`, `sessionStorage`, or `NEXT_PUBLIC_*` env vars. Keep tokens exclusively in server-side `HttpOnly; Secure; SameSite=Lax` cookies (`AUTH_SECRET`).
-- **Header Injection, Streaming & Transparent `401` Silent Refresh:**
-  ```ts
-  // Canonical BFF Proxy Flow (src/app/api/proxy/[...path]/route.ts)
-  // 1. Read HttpOnly session (accessToken, refreshToken) + active Tenant-Id for Data-Plane paths.
-  // 2. Strip hop-by-hop headers (host, connection, transfer-encoding); forward If-Match & Idempotency-Key.
-  // 3. Dispatch upstream fetch(url, { method, headers, body, duplex: 'half' }).
-  // 4. If res.status === 401 -> POST /api/v1/auth/refresh -> update HttpOnly cookies -> retry original request once.
-  //    If refresh fails (401/family revoked) -> clear cookies and return 401 to redirect to login.
-  // 5. Return new Response(res.body, { status: res.status, headers: safeResHeaders }) (zero binary RAM buffering).
-  ```
+- **Canonical Proxy URL Rewrite Rule:** Browser code ALWAYS calls **`/api/proxy/v1/{...}`**. The route handler strips `/api/proxy` and prepends `/api` before forwarding to `API_INTERNAL_URL`:
+  - Example: `/api/proxy/v1/templates` -> `${API_INTERNAL_URL}/api/v1/templates`.
+  - Browser code NEVER calls internal backend hosts directly and NEVER stores JWTs, refresh tokens, or API keys in `localStorage`, `sessionStorage`, or `NEXT_PUBLIC_*`.
+- **Environment-Aware Cookie Policy:** Set `httpOnly: true`, `sameSite: 'lax'`, and **`secure: process.env.AUTH_COOKIE_SECURE !== 'false' && (process.env.NODE_ENV === 'production' || req.nextUrl.protocol === 'https:')`** — strictly HTTPS-only in Staging/Production while allowing local HTTP dev (`http://localhost:3001`).
+- **Single-Flight Refresh Lock (Prevents Concurrent `401` Family Revocation):**
+  - Because `POST /api/v1/auth/refresh` rotates refresh tokens and revokes the entire `family_id` on reuse (`contracts/api-wire-and-errors.md §2`), parallel browser requests hitting `401` simultaneously MUST coalesce onto a single in-flight refresh promise per session (`inFlightRefreshes` `Map` per pod + Redis lock `smk:auth:refresh:{familyId}` with 5s TTL in multi-replica Portal deployments), PLUS proactively refresh when the access JWT has `< 60s` remaining:
+
+```ts
+// Canonical Single-Flight BFF Proxy Flow (src/app/api/proxy/[...path]/route.ts)
+const inFlightRefreshes = new Map<string, Promise<RefreshedSession | null>>();
+
+async function singleFlightRefresh(sessionKey: string, refreshToken: string): Promise<RefreshedSession | null> {
+  const existing = inFlightRefreshes.get(sessionKey);
+  if (existing) return existing;
+  const promise = callBackendRefresh(refreshToken).finally(() => inFlightRefreshes.delete(sessionKey));
+  inFlightRefreshes.set(sessionKey, promise);
+  return promise;
+}
+// 1. Strip /api/proxy -> `${API_INTERNAL_URL}/api/${path.join('/')}`; strip hop-by-hop headers (host, connection).
+// 2. Attach `Authorization: Bearer <jwt>` + `Tenant-Id` (for Data-Plane paths only; omit on /v1/management/* & /v1/auth/*).
+// 3. Forward `If-Match` & `Idempotency-Key`; dispatch fetch(..., { duplex: 'half' }).
+// 4. On 401 -> await singleFlightRefresh(...) -> update HttpOnly cookies -> retry request once; on failure clear cookies -> 401.
+// 5. Return `new Response(res.body, { status: res.status, headers: safeHeaders })` (stream binary without RAM buffering).
+```
 
 ---
 
 ## 3. Server State, OpenAPI Type Safety & Concurrency Parity
 
 - **Generated OpenAPI Types Only:** Consume types generated by `npm run codegen` (`openapi-typescript ../specs/openapi.json -o src/lib/api/schema.d.ts`). Never hand-write duplicate backend DTO interfaces.
-- **TanStack Query 5 (`@tanstack/react-query`):** Govern all client server state via `useQuery` / `useMutation` with structured query key factories and `queryClient.invalidateQueries` on success. Ad-hoc `useEffect` data fetching is banned.
+- **TanStack Query 5 (`@tanstack/react-query`):** Govern all client server state via `useQuery` / `useMutation` with tenant-scoped query keys (`['tenant', tenantId, 'templates', ...]`) and `queryClient.invalidateQueries` on success. Ad-hoc `useEffect` fetching is banned.
 - **Zod + RFC 9457 `422` Field Mapping:** Validate forms on the client with `zod`, and map server RFC 9457 `422` `errors[]` (by JSON Pointer `/slug`, `/name`) inline to form controls.
 - **Optimistic Concurrency (`If-Match` Parity on Collaborative Forms):**
   ```ts
   const mutation = useMutation({
     mutationFn: ({ id, version, body }: PublishInput) =>
-      apiFetch(`/api/proxy/api/v1/templates/${id}:publish`, {
+      apiFetch(`/api/proxy/v1/templates/${id}:publish`, {
         method: 'POST',
         headers: { 'If-Match': `"v${version}"`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }),
     onError: (err: ProblemDetailsError) => {
-      if (err.status === 412 || err.status === 428) {
-        setConflictBanner(err.detail); // Preserve unsaved Monaco buffer; prompt operator to reload
-      }
+      if (err.status === 412 || err.status === 428) setConflictBanner(err.detail); // Preserve Monaco buffer; prompt reload
     },
   });
   ```
 
 ---
 
-## 4. Live Preview Throttling & Browser Memory Hygiene
+## 4. Core Support Portal Workspaces & Dual-Mode Preview Hygiene
 
-- **Debounced Preview + `AbortController`:** In Monaco Template Studio, debounce `POST /api/proxy/api/v1/documents/preview` by **at least `800 ms`** and abort any previous in-flight request via `AbortController` so rapid typing never floods Gotenberg pods.
-- **Deterministic Blob URL Cleanup:** Always revoke the previous `URL.createObjectURL(blob)` before assigning a new preview PDF URL AND inside unmount cleanup:
-  ```ts
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      const blob = await fetchPreviewPdf(payload, controller.signal);
-      const nextUrl = URL.createObjectURL(blob);
-      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = nextUrl;
-      setPreviewUrl(nextUrl);
-    }, 800);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [payload]);
+1. **Control-Plane (`/management/**`) vs. Data-Plane Tenant Switcher:**
+   - `/management/**` routes gate strictly on `SystemRole.SuperAdmin` and send **zero `Tenant-Id` header**.
+   - Data-Plane header switcher loads memberships via `GET /api/proxy/v1/auth/me/tenants` (`SuperAdmin` may select any active tenant, displaying a visible *"Audited SuperAdmin Support Mode"* banner). Switching tenants MUST clear/invalidate all `['tenant', ...]` TanStack Query caches immediately.
+2. **Batch Job / Worker / Retry Console (`/document-jobs`):**
+   - Cursor-paginated list polling every `2s` only while a viewed job is `Queued` or `Running`. Displays per-item outcomes for `PartiallySucceeded` (`manifest.json` errors), triggers `:cancel` / `:retry` (no `If-Match`), and streams `archive.zip` via `/api/proxy/v1/document-jobs/{id}/archive`.
+3. **Dual-Mode Template Studio Preview & Browser Memory Hygiene:**
+   - **Mode 1 (Pre-Commit Staged Inspection):** Upload `.html`/`.docx`/`.xlsx` to `POST /api/proxy/v1/staged-templates`, display auto-extracted AST `{{ ... }}` variable tags and inferred JSON Schema for review before calling `POST /api/proxy/v1/staged-templates/{id}:commit`.
+   - **Mode 2 (Live Preview — Before & After Dataset/Field Binding):** Call `POST /api/proxy/v1/documents/preview` debounced by **`>= 800 ms`** with `AbortController` cancellation, revoking previous Blob URLs deterministically:
+   ```ts
+   useEffect(() => {
+     const controller = new AbortController();
+     const timer = setTimeout(async () => {
+       const blob = await fetchPreviewPdf(payload, controller.signal);
+       const nextUrl = URL.createObjectURL(blob);
+       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+       previewUrlRef.current = nextUrl;
+       setPreviewUrl(nextUrl);
+     }, 800);
+     return () => { clearTimeout(timer); controller.abort(); };
+   }, [payload]);
 
-  useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current); }, []);
-  ```
+   useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current); }, []);
+   ```
 
 ---
 
 ## 5. UI Design Tokens, Security & Portal Quality Gates
 
-- **Design System Discipline:** Use Tailwind CSS 3 semantic design tokens and shared `components/ui/*` primitives (`class-variance-authority` + `clsx` + `tailwind-merge` + `lucide-react`). Avoid raw inline hex styles or duplicate component copies across feature slices.
-- **XSS & Thai Preview Hygiene:** Never use `dangerouslySetInnerHTML` for untrusted template HTML (render previews via Gotenberg PDF iframe or sandboxed `<iframe sandbox="" srcDoc={...}>`). Keep `<html lang="th">` and `letter-spacing: normal` on Thai text surfaces.
+- **Design System Discipline:** Use Tailwind CSS 3 semantic design tokens and shared `components/ui/*` primitives (`class-variance-authority` + `clsx` + `tailwind-merge` + `lucide-react`). Avoid inline hex colors or duplicated primitives across slices.
+- **XSS & Thai Preview Hygiene:** Never use `dangerouslySetInnerHTML` for untrusted template HTML (render via Gotenberg PDF iframe or sandboxed `<iframe sandbox="" srcDoc={...}>`). Keep `<html lang="th">` and `letter-spacing: normal` on Thai text surfaces.
 - **Strict TypeScript:** `strict: true`, zero `any`, zero unused vars, zero `eslint-disable` comments.
 - **Mandatory Portal Verification Gate:**
   `npm run typecheck:frontend && npm run lint && npm run codegen:check && npm run test:frontend`

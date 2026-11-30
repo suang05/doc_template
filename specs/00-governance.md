@@ -14,8 +14,8 @@ Specifications are optimized for **clarity, zero ambiguity, and task-scoped load
 | Tier | Location | Purpose & Loading Rule | Safety Ceiling |
 |---|---|---|---:|
 | **Tier 0: Execution Kernel** | `AGENTS.md` | Always loaded. Identity, task router, iron rules, DoD, commands. | `<= 120 lines` |
-| **Tier 1: Task Playbooks** | `specs/playbooks/01..06` | Task-sharded execution guides with complete Golden Skeletons. Load 1 per task. | `<= 280 lines` |
-| **Tier 2: Lookup Contracts** | `specs/contracts/*` | Exact schemas, wire envelopes, topology, env vars, non-lintable traps. | `<= 240 lines` |
+| **Tier 1: Task Playbooks** | `specs/playbooks/01..06` | Task-sharded execution guides with complete Golden Skeletons. Load 1 per task. | `<= 300 lines` |
+| **Tier 2: Lookup Contracts** | `specs/contracts/*` | Exact schemas, route catalog, topology, env vars, non-lintable traps. | `<= 260 lines` |
 | **Decisions: Atomic ADRs** | `specs/adr/NNNN-*.md` | Immutable architectural trade-offs and enforcement pointers. | `<= 60 lines` |
 | **Meta: Governance / Bridge** | `specs/00-governance.md`, `specs/migration-state.md` | Spec governance, ADR template, Git rules, temporary migration bridge. | `<= 120 lines` |
 
@@ -24,8 +24,8 @@ Specifications are optimized for **clarity, zero ambiguity, and task-scoped load
 ## 2. Authoring Laws (Zero-Duplication, High Fidelity & Shift-to-Machine)
 
 1. **Zero-Duplication Law (1 Rule = 1 Canonical Home):** Never repeat rules across files. Never append `<ai_*_guardrails>` trap sections to Playbooks or Contracts; non-lintable traps live strictly in `specs/contracts/forbidden-shortcuts.md`.
-2. **Clarity Over Artificial Compression:** Always include exact JSON field names, SQL signatures, C# Golden Skeletons, and compact Mermaid diagrams when omitting them would force an LLM to guess. Keep code readable across multiple lines (never minify C# onto 1 line to save lines).
-3. **Shift-to-Machine Law:** Enforce deterministic syntax, API bans, complexity ceilings, and dependency rules in `.editorconfig`, `BannedSymbols.txt`, `SonarAnalyzer`, `VSTHRD`, `.semgrep/smk-rules.yml`, and `ArchitectureFirewallTests` — index them once in `forbidden-shortcuts.md §2`.
+2. **Clarity Over Artificial Compression:** Always include exact JSON field names, SQL signatures, C# Golden Skeletons, and compact Mermaid diagrams when omitting them would force an LLM to guess. Keep code readable across multiple lines.
+3. **Shift-to-Machine Law:** Enforce deterministic syntax, API bans, complexity ceilings, and dependency rules in `.editorconfig`, `BannedSymbols.txt`, `SonarAnalyzer`, `VSTHRD`, `.semgrep/smk-rules.yml`, and `ArchitectureFirewallTests` — index them once in `specs/contracts/forbidden-shortcuts.md §2`.
 4. **Zero Textbook Fluff:** Omit generic lectures (GoF definitions, SOLID theory, C# PascalCase basics, AAA test theory) that frontier LLMs already know; focus 100% on project-specific invariants and canonical seams.
 5. **Format Hygiene:**
    - 100% English (Thai allowed strictly in `domain-model-and-schema.md` glossary and Thai typography examples).

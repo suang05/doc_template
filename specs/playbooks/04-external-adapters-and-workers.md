@@ -1,8 +1,8 @@
-# Playbook 04 — External Adapters, Risk-Tiered Caching, SSRF & Workers
+# Playbook 04 — External Adapters, FusionCache (HybridCache), SSRF & Workers
 
 <scope>
 DocumentId: playbook-04-external-adapters-and-workers
-Role: Execution guide for Gotenberg, MinIO, Risk-Tiered Redis HybridCache, External Tenant SQL SSRF, Outgoing Webhooks, Email, Background Workers, Polly v8 resilience, and Observability.
+Role: Execution guide for Gotenberg, MinIO, Risk-Tiered HybridCache (FusionCache MIT + Redis Backplane), External Tenant SQL SSRF, Outgoing Webhooks, Email, Background Workers, Polly v8 resilience, and Observability.
 CompanionContracts: `../contracts/config-and-env.md`, `../contracts/api-wire-and-errors.md`
 </scope>
 
@@ -14,7 +14,7 @@ CompanionContracts: `../contracts/config-and-env.md`, `../contracts/api-wire-and
 
 | DI Lifetime | Canonical Types | Mandatory Precautions |
 |---|---|---|
-| `Singleton` | `TimeProvider.System`, `RecyclableMemoryStreamManager`, `HybridCache`, `IConnectionMultiplexer`, `FrozenDictionary` factories, `IOptions<T>`, `BackgroundService` | 100% thread-safe; **Captive Dependency Ban** (never inject `Scoped` into `Singleton`). |
+| `Singleton` | `TimeProvider.System`, `RecyclableMemoryStreamManager`, `HybridCache` (`FusionCache`), `IConnectionMultiplexer`, `FrozenDictionary` factories, `IOptions<T>`, `BackgroundService` | 100% thread-safe; **Captive Dependency Ban** (never inject `Scoped` into `Singleton`). |
 | `Scoped` | `AppDbContext`, `IUnitOfWork`, `ITenantContext`, `ITenantScope`, `IIdempotencyScope`, Repositories, ReadModels, MediatR Handlers/Behaviors, Engines | Never run `Task.WhenAll` concurrently on the same `AppDbContext`; Workers create a fresh `AsyncServiceScope` per job. |
 | `Transient` | Stateless `IValidator<T>`, typed `HttpClient` adapters via `AddHttpClient<TIfc, TImpl>()` | Never resolve `IDisposable` transients from root provider; never `new HttpClient()`. |
 
@@ -59,27 +59,32 @@ public sealed class GotenbergPdfRenderer(HttpClient httpClient) : IPdfRenderer
 
 ---
 
-## 3. Risk-Tiered Redis 7 Caching & Cross-Pod Invalidation
+## 3. Risk-Tiered Redis 7 Caching (`FusionCache` MIT `.AsHybridCache()` + Backplane)
 
 Configure `StackExchange.Redis` with `AbortOnConnectFail = false`, `ConnectTimeout = 1000`, `SyncTimeout = 500`, `AsyncTimeout = 500`. Redis is NEVER a System of Record.
+Wire **`ZiggyCreatures.FusionCache` (MIT)** with **`FusionCacheBackplane`** (Redis) as the `.NET 10 HybridCache` provider so calling standard `await hybridCache.RemoveAsync(key, ct)` automatically clears L2 Redis AND evicts L1 RAM across every API/Worker pod in `< 20 ms`.
 
 | Tier / Cache Domain | Key Pattern | Mechanism & TTL | Invalidation & Outage Mode |
 |---|---|---|---|
 | **Tier A: Auth & Tenant Status** | `smk:auth:key:{keyPrefix}`<br>`smk:tenant:status:{tenantId}` | `HybridCache` with **`DisableLocalCache`** (L2 Redis only, `10m`) | 0ms cross-pod revocation staleness; **`Fallback-to-DB`** on `RedisException` (never bypass auth). |
-| **Tier B: Published Template / Font / Dataset** | `smk:tpl:pub:{tenantId}:{slug}`<br>`smk:font:cat:{tenantId}`<br>`smk:ds:{tenantId}:{datasetId}:{sha256}` | L1+L2 `HybridCache` (`L1: 30s-10m`, `L2: 60s-24h`) | Outbox deletes L2 + publishes key to Redis Pub/Sub `smk:cache:invalidate` (pod subscriber evicts L1; or `FusionCache` drop-in); **`Fallback-to-DB`**. |
+| **Tier B: Published Template / Font / Dataset** | `smk:tpl:pub:{tenantId}:{slug}`<br>`smk:font:cat:{tenantId}`<br>`smk:ds:{tenantId}:{datasetId}:{sha256}` | L1+L2 `HybridCache` (`L1: 30s-10m`, `L2: 60s-24h`) | Outbox calls `await hybridCache.RemoveAsync(key, ct)`; FusionCache Redis Backplane automatically evicts L1 on all pods; **`Fallback-to-DB`**. |
 | **Ephemeral `StagedTemplate`** | `smk:staged:{tenantId}:{stagedId}` | `IDistributedCache` (`30m` sliding) | Consumed on commit; **`Fail-Fast (503)`** if Redis down. |
 | **Distributed Rate Limiter** | `smk:rl:{policy}:{partitionKey}` | Redis Lua window (`10s-60s`) | **`Fail-Open (Allow)`** + `Warning` log on outage. |
 
 ```csharp
+// Composition Root (SmkDoc.Infrastructure/Caching/CachingServiceExtensions.cs)
+services.AddFusionCache()
+    .WithSystemTextJsonSerializer()
+    .WithDistributedCache(new RedisCache(new RedisCacheOptions { Configuration = redisConn, InstanceName = "smk:" }))
+    .WithBackplane(new RedisBackplane(new RedisBackplaneOptions { Configuration = redisConn }))
+    .AsHybridCache(); // Standard .NET 10 HybridCache DI registration with real cross-pod L1 backplane
+
+// Tier A Security Lookup Option (zero L1 staleness on ApiKeyRevoked / TenantSuspended):
 private static readonly HybridCacheEntryOptions TierASecurityOptions = new()
 {
     Expiration = TimeSpan.FromMinutes(10),
-    Flags = HybridCacheEntryFlags.DisableLocalCache // Zero L1 revocation lag across API pods
+    Flags = HybridCacheEntryFlags.DisableLocalCache
 };
-// Tier B Outbox invalidation:
-// await hybridCache.RemoveAsync(key, ct);
-// await redis.GetSubscriber().PublishAsync(RedisChannel.Literal("smk:cache:invalidate"), key, CommandFlags.FireAndForget);
-// Every API pod runs CacheInvalidationSubscriber calling: hybridCache.RemoveAsync(key, DisableDistributedCache).
 ```
 
 ---
