@@ -26,4 +26,12 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
+
+  <!-- .NET 10.0.300 SDK (Roslyn 5.x): prevent legacy roslyn3.11/4.0 Logging.Generators from colliding with roslyn4.4 -->
+  <Target Name="DeduplicateLoggingGenerators" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)"
+                Condition="'%(Filename)' == 'Microsoft.Extensions.Logging.Generators' and ($([System.String]::Copy('%(Identity)').Contains('roslyn3.11')) or $([System.String]::Copy('%(Identity)').Contains('roslyn4.0')))" />
+    </ItemGroup>
+  </Target>
 </Project>

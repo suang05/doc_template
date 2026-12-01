@@ -1,0 +1,58 @@
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Infrastructure.Persistence;
+using SmkDoc.Infrastructure.Persistence.Idempotency;
+using SmkDoc.Infrastructure.Persistence.Interceptors;
+using SmkDoc.Infrastructure.Security;
+
+namespace SmkDoc.Infrastructure;
+
+[ExcludeFromCodeCoverage]
+public static class InfrastructureServiceExtensions
+{
+    public static IServiceCollection AddInfrastructureKernel(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string connectionStringName = "DefaultConnection")
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(PlatformJsonOptions.Default);
+
+        services.AddSingleton<AsyncLocalTenantContext>();
+        services.AddSingleton<ITenantContext>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+        services.AddSingleton<ITenantScope>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+
+        var connectionString = configuration.GetConnectionString(connectionStringName)
+            ?? "Host=localhost;Port=5433;Database=smkdoc;Username=smk_app";
+
+        services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString).Build());
+
+        services.AddScoped<TenantRlsTransactionInterceptor>();
+        services.AddScoped<OutboxSaveChangesInterceptor>();
+        services.AddScoped<AuditSaveChangesInterceptor>();
+        services.AddScoped<IdempotencySaveChangesInterceptor>();
+
+        services.AddScoped<IIdempotencyScope, IdempotencyScope>();
+        services.AddScoped<IIdempotencyStore, PostgresIdempotencyStore>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        services.AddDbContext<AppDbContext>((sp, options) =>
+        {
+            var dataSource = sp.GetRequiredService<NpgsqlDataSource>();
+            options
+                .UseNpgsql(dataSource)
+                .UseSnakeCaseNamingConvention()
+                .AddInterceptors(
+                    sp.GetRequiredService<TenantRlsTransactionInterceptor>(),
+                    sp.GetRequiredService<OutboxSaveChangesInterceptor>(),
+                    sp.GetRequiredService<AuditSaveChangesInterceptor>(),
+                    sp.GetRequiredService<IdempotencySaveChangesInterceptor>());
+        });
+
+        return services;
+    }
+}

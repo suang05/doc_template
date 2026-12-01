@@ -1,0 +1,27 @@
+using System.Diagnostics.CodeAnalysis;
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+using SmkDoc.Application.Common.Behaviors;
+
+namespace SmkDoc.Application;
+
+[ExcludeFromCodeCoverage]
+public static class ApplicationServiceExtensions
+{
+    public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+    {
+        var assembly = typeof(ApplicationServiceExtensions).Assembly;
+
+        services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssembly(assembly);
+            cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));
+            cfg.AddOpenBehavior(typeof(TenantGuardBehavior<,>));
+            cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+            cfg.AddOpenBehavior(typeof(IdempotencyBehavior<,>));
+        });
+
+        return services;
+    }
+}

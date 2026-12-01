@@ -1,20 +1,13 @@
+using SmkDoc.Domain.Common;
+
 namespace SmkDoc.Application.Common.Exceptions;
 
-/// <summary>
-/// Thrown when internal application or persistence code requires a resolved ambient tenant context,
-/// indicating that perimeter tenant resolution was bypassed.
-/// Maps to HTTP 500 Internal Server Error with <see cref="ErrorCodes.TenantContextNotResolved"/>.
-/// </summary>
-public sealed class TenantContextNotResolvedException : DomainException
+public sealed class TenantContextNotResolvedException(string message)
+    : AppException(message, ErrorCodes.InternalError)
 {
-    public TenantContextNotResolvedException(string? message = null, Exception? innerException = null)
-        : base(
-            message ?? "Ambient tenant project context was not resolved for this execution path.",
-            ErrorCodes.TenantContextNotResolved,
-            innerException)
-    {
-    }
+    public static TenantContextNotResolvedException MissingDataPlaneTenant() =>
+        new("Tenant context has not been resolved for a tenant-scoped operation.");
 
-    public static TenantContextNotResolvedException ForOperation(string operation) =>
-        new($"Operation '{operation}' requires a resolved ambient tenant project context.");
+    public static TenantContextNotResolvedException MissingControlPlaneScope() =>
+        new("Control-plane scope has not been resolved for a management operation.");
 }

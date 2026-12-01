@@ -1,15 +1,10 @@
+using SmkDoc.Domain.Common;
+
 namespace SmkDoc.Application.Common.Exceptions;
 
-/// <summary>
-/// Represents a recoverable infrastructure failure when communicating with an external backing service
-/// (for example, MinIO object storage, Redis, or Gotenberg).
-/// </summary>
-public sealed class ExternalServiceException(
-    string serviceName,
-    string message,
-    Exception? innerException = null) : Exception(message, innerException)
+public sealed class ExternalServiceException(string message, Exception? innerException = null)
+    : AppException(message, ErrorCodes.ExternalServiceUnavailable, innerException)
 {
-    public string ServiceName { get; } = serviceName;
-
-    public string ErrorCode { get; } = ErrorCodes.ExternalServiceUnavailable;
+    public static ExternalServiceException Unavailable(string serviceName, Exception? innerException = null) =>
+        new($"Upstream dependency '{serviceName}' is unavailable.", innerException);
 }

@@ -1,53 +1,44 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
-using Microsoft.Extensions.Primitives;
-using SmkDoc.Api.OpenApi;
 using SmkDoc.Application.Common.Exceptions;
 
 namespace SmkDoc.Api.Binders;
 
-/// <summary>
-/// Strictly parses strong ETag <c>If-Match: "v{version}"</c> headers, rejecting missing headers with HTTP 428
-/// and weak (<c>W/</c>), wildcard (<c>*</c>), or malformed tags with HTTP 412.
-/// </summary>
 public sealed class IfMatchVersionModelBinder : IModelBinder
 {
     public Task BindModelAsync(ModelBindingContext bindingContext)
     {
-        ArgumentNullException.ThrowIfNull(bindingContext);
-
-        if (!bindingContext.HttpContext.Request.Headers.TryGetValue(OpenApiNames.IfMatchHeader, out var values) ||
-            StringValues.IsNullOrEmpty(values))
+        var headers = bindingContext.HttpContext.Request.Headers;
+        if (!headers.TryGetValue("If-Match", out var values) || values.Count == 0)
         {
-            throw PreconditionFailedException.PreconditionRequired();
+            throw PreconditionRequiredException.MissingIfMatch();
         }
 
-        string raw = values.ToString().Trim();
+        var raw = values[0]?.Trim();
         if (string.IsNullOrEmpty(raw))
         {
-            throw PreconditionFailedException.PreconditionRequired();
+            throw PreconditionRequiredException.MissingIfMatch();
         }
 
-        if (!TryParseStrongVersionTag(raw, out long version) || version < 1)
+        if (!TryParseStrongVersionTag(raw, out var version))
         {
-            throw PreconditionFailedException.VersionMismatch();
+            throw PreconditionFailedException.InvalidIfMatchHeader();
         }
 
         bindingContext.Result = ModelBindingResult.Success(version);
         return Task.CompletedTask;
     }
 
-    private static bool TryParseStrongVersionTag(string headerValue, out long version)
+    internal static bool TryParseStrongVersionTag(string raw, out long version)
     {
         version = 0;
-        if (!headerValue.StartsWith("\"v", StringComparison.Ordinal) ||
-            !headerValue.EndsWith('"') ||
-            headerValue.Length <= 3)
+        if (raw.Length < 4 || raw[0] != '"' || raw[^1] != '"' || raw[1] != 'v')
         {
             return false;
         }
 
-        var span = headerValue.AsSpan(2, headerValue.Length - 3);
-        return long.TryParse(span, NumberStyles.None, CultureInfo.InvariantCulture, out version);
+        var numberSpan = raw.AsSpan(2, raw.Length - 3);
+        return long.TryParse(numberSpan, NumberStyles.None, CultureInfo.InvariantCulture, out version)
+            && version > 0;
     }
 }

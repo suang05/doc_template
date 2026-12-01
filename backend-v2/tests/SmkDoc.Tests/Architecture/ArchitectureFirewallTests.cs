@@ -1,0 +1,382 @@
+using System.Reflection;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using NetArchTest.Rules;
+using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Domain.Common;
+using Xunit;
+
+namespace SmkDoc.Tests.Architecture;
+
+public sealed class ArchitectureFirewallTests
+{
+    private static readonly Assembly DomainAssembly = typeof(Entity<>).Assembly;
+    private static readonly Assembly ApplicationAssembly = typeof(Application.ApplicationServiceExtensions).Assembly;
+    private static readonly Assembly InfrastructureAssembly = typeof(Infrastructure.InfrastructureServiceExtensions).Assembly;
+    private static readonly Assembly ApiAssembly = typeof(Program).Assembly;
+    private static readonly Assembly WorkerAssembly = typeof(Worker.Program).Assembly;
+    private static readonly Assembly MigratorAssembly = typeof(Migrator.Program).Assembly;
+
+    private static readonly string[] Modules = ["Tenancy", "Identity", "Authoring", "Integration", "Rendering"];
+    private static readonly string[] BannedSuffixes = ["Service", "Manager", "Helper", "Util", "Utils", "Utility", "Queries", "Wrapper"];
+    private static readonly string[] RetiredTerms = ["Company", "ProjectId", "IMustHaveProject", "BreakGlass", "TemplateDraft"];
+    private static readonly string[] StreamOnlyPortNames = ["IStoragePort", "IRenderEngine", "IPdfRenderer", "IDocumentSynthesizer"];
+
+    [Fact]
+    public void Rule01_Domain_Should_Not_Depend_On_Outer_Layers_Or_Infrastructure_Sdks()
+    {
+        var result = Types.InAssembly(DomainAssembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "SmkDoc.Application",
+                "SmkDoc.Infrastructure",
+                "SmkDoc.Api",
+                "SmkDoc.Worker",
+                "SmkDoc.Migrator",
+                "Microsoft.EntityFrameworkCore",
+                "MediatR",
+                "Npgsql",
+                "Dapper",
+                "StackExchange.Redis",
+                "Minio")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatViolations(result));
+    }
+
+    [Fact]
+    public void Rule02_Application_Should_Not_Depend_On_Outer_Layers_Or_Orm_Sdks()
+    {
+        var result = Types.InAssembly(ApplicationAssembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "SmkDoc.Infrastructure",
+                "SmkDoc.Api",
+                "SmkDoc.Worker",
+                "SmkDoc.Migrator",
+                "Microsoft.EntityFrameworkCore",
+                "Npgsql",
+                "Dapper",
+                "StackExchange.Redis",
+                "Minio")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatViolations(result));
+    }
+
+    [Fact]
+    public void Rule03_Infrastructure_Should_Not_Depend_On_Host_Projects()
+    {
+        var result = Types.InAssembly(InfrastructureAssembly)
+            .ShouldNot()
+            .HaveDependencyOnAny("SmkDoc.Api", "SmkDoc.Worker", "SmkDoc.Migrator")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatViolations(result));
+    }
+
+    [Fact]
+    public void Rule04_Worker_And_Migrator_Should_Not_Depend_On_Api()
+    {
+        var workerResult = Types.InAssembly(WorkerAssembly)
+            .ShouldNot()
+            .HaveDependencyOn("SmkDoc.Api")
+            .GetResult();
+
+        var migratorResult = Types.InAssembly(MigratorAssembly)
+            .ShouldNot()
+            .HaveDependencyOn("SmkDoc.Api")
+            .GetResult();
+
+        Assert.True(workerResult.IsSuccessful, FormatViolations(workerResult));
+        Assert.True(migratorResult.IsSuccessful, FormatViolations(migratorResult));
+    }
+
+    [Fact]
+    public void Rule05_Api_Outside_Composition_Root_Should_Not_Reference_Infrastructure_Or_Domain()
+    {
+        var result = Types.InAssembly(ApiAssembly)
+            .That()
+            .DoNotResideInNamespace("SmkDoc.Api.Extensions")
+            .And()
+            .DoNotHaveName("Program")
+            .ShouldNot()
+            .HaveDependencyOnAny("SmkDoc.Infrastructure", "SmkDoc.Domain")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, FormatViolations(result));
+    }
+
+    [Fact]
+    public void Rule06_Modules_Should_Be_Isolated_Across_Domain_And_Application()
+    {
+        var violations = new List<string>();
+
+        foreach (var module in Modules)
+        {
+            var otherDomainNamespaces = Modules
+                .Where(m => !string.Equals(m, module, StringComparison.Ordinal))
+                .Select(m => $"SmkDoc.Domain.{m}")
+                .ToArray();
+
+            var domainCheck = Types.InAssembly(DomainAssembly)
+                .That()
+                .ResideInNamespace($"SmkDoc.Domain.{module}")
+                .ShouldNot()
+                .HaveDependencyOnAny(otherDomainNamespaces)
+                .GetResult();
+
+            if (!domainCheck.IsSuccessful)
+            {
+                violations.Add($"Domain.{module}: {FormatViolations(domainCheck)}");
+            }
+
+            var appCheck = Types.InAssembly(ApplicationAssembly)
+                .That()
+                .ResideInNamespace($"SmkDoc.Application.Features.{module}")
+                .ShouldNot()
+                .HaveDependencyOnAny(otherDomainNamespaces)
+                .GetResult();
+
+            if (!appCheck.IsSuccessful)
+            {
+                violations.Add($"Application.Features.{module}: {FormatViolations(appCheck)}");
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Rule07_Controllers_Must_Be_Sealed_Authorized_ISender_Only_And_Never_Bind_Commands()
+    {
+        var controllers = ApiAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && typeof(ControllerBase).IsAssignableFrom(t))
+            .ToList();
+
+        Assert.NotEmpty(controllers);
+
+        var violations = new List<string>();
+        foreach (var controller in controllers)
+        {
+            ValidateController(controller, violations);
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Rule08_Handlers_Must_Be_Sealed_Have_Max_Five_Deps_No_ISender_And_Queries_No_WriteRepo()
+    {
+        var handlers = ApplicationAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && ImplementsMediatRHandler(t))
+            .ToList();
+
+        var violations = new List<string>();
+        foreach (var handler in handlers)
+        {
+            ValidateHandler(handler, violations);
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Rule09_Domain_Entities_And_Aggregates_Must_Have_NonPublic_Setters()
+    {
+        var entityTypes = DomainAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && InheritsFromGenericType(t, typeof(Entity<>)))
+            .ToList();
+
+        Assert.NotEmpty(entityTypes);
+
+        var violations = new List<string>();
+        foreach (var type in entityTypes)
+        {
+            var publicSetters = type
+                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.SetMethod is { IsPublic: true })
+                .Select(p => $"{type.Name}.{p.Name}");
+
+            violations.AddRange(publicSetters);
+        }
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Rule10_Domain_And_Application_Must_Not_Use_Banned_Type_Suffixes()
+    {
+        var types = DomainAssembly.GetTypes()
+            .Concat(ApplicationAssembly.GetTypes())
+            .Where(t => (t.IsPublic || t.IsNestedPublic) && !t.Name.StartsWith('<'));
+
+        var violations = types
+            .Where(t => BannedSuffixes.Any(s => t.Name.EndsWith(s, StringComparison.Ordinal)))
+            .Select(t => t.FullName ?? t.Name)
+            .ToList();
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Rule11_Solution_Must_Not_Contain_Retired_Legacy_Identifiers()
+    {
+        Assembly[] assemblies =
+        [
+            DomainAssembly,
+            ApplicationAssembly,
+            InfrastructureAssembly,
+            ApiAssembly,
+            WorkerAssembly,
+            MigratorAssembly,
+        ];
+
+        var violations = assemblies
+            .SelectMany(a => a.GetTypes())
+            .Where(t => !t.Name.StartsWith('<'))
+            .Where(t => RetiredTerms.Any(term => t.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .Select(t => t.FullName ?? t.Name)
+            .ToList();
+
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Rule12_Streaming_Ports_And_Renderers_Must_Not_Use_ByteArray()
+    {
+        var interfaces = DomainAssembly.GetTypes()
+            .Concat(ApplicationAssembly.GetTypes())
+            .Where(t => t.IsInterface && StreamOnlyPortNames.Contains(t.Name, StringComparer.Ordinal))
+            .ToList();
+
+        Assert.Contains(interfaces, i => i == typeof(IStoragePort));
+
+        var violations = new List<string>();
+        foreach (var iface in interfaces)
+        {
+            foreach (var method in iface.GetMethods())
+            {
+                if (ContainsByteArray(method.ReturnType)
+                    || method.GetParameters().Any(p => ContainsByteArray(p.ParameterType)))
+                {
+                    violations.Add($"{iface.Name}.{method.Name}");
+                }
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    private static void ValidateController(Type controller, List<string> violations)
+    {
+        if (!controller.IsSealed)
+        {
+            violations.Add($"{controller.Name}: must be sealed");
+        }
+
+        var hasClassAuth = controller.GetCustomAttribute<AuthorizeAttribute>() is { Policy.Length: > 0 }
+            || controller.GetCustomAttribute<AllowAnonymousAttribute>() is not null;
+
+        var constructors = controller.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+        foreach (var ctor in constructors)
+        {
+            var nonSenderParams = ctor.GetParameters()
+                .Where(p => p.ParameterType != typeof(ISender))
+                .Select(p => p.ParameterType.Name);
+
+            foreach (var invalid in nonSenderParams)
+            {
+                violations.Add($"{controller.Name}: constructor must inject ISender only (found {invalid})");
+            }
+        }
+
+        var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        foreach (var action in actions)
+        {
+            if (!hasClassAuth
+                && action.GetCustomAttribute<AuthorizeAttribute>() is not { Policy.Length: > 0 }
+                && action.GetCustomAttribute<AllowAnonymousAttribute>() is null)
+            {
+                violations.Add($"{controller.Name}.{action.Name}: missing [Authorize(Policy = ...)] or [AllowAnonymous]");
+            }
+
+            if (action.GetParameters().Any(p => typeof(IBaseRequest).IsAssignableFrom(p.ParameterType)))
+            {
+                violations.Add($"{controller.Name}.{action.Name}: must bind *Request contract, never MediatR IBaseRequest");
+            }
+
+            if (action.ReturnType == typeof(ProblemDetails) || action.ReturnType == typeof(Task<ProblemDetails>))
+            {
+                violations.Add($"{controller.Name}.{action.Name}: must not return ProblemDetails directly");
+            }
+        }
+    }
+
+    private static void ValidateHandler(Type handler, List<string> violations)
+    {
+        if (!handler.IsSealed)
+        {
+            violations.Add($"{handler.Name}: must be sealed");
+        }
+
+        var isQueryHandler = handler.Name.EndsWith("QueryHandler", StringComparison.Ordinal);
+        foreach (var ctor in handler.GetConstructors(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var parameters = ctor.GetParameters();
+            if (parameters.Length > 5)
+            {
+                violations.Add($"{handler.Name}: exceeds max 5 constructor dependencies ({parameters.Length})");
+            }
+
+            foreach (var param in parameters)
+            {
+                if (param.ParameterType == typeof(ISender) || param.ParameterType == typeof(IMediator))
+                {
+                    violations.Add($"{handler.Name}: must not inject ISender/IMediator");
+                }
+
+                if (isQueryHandler && param.ParameterType.Name.EndsWith("Repository", StringComparison.Ordinal))
+                {
+                    violations.Add($"{handler.Name}: QueryHandler must not inject write repository {param.ParameterType.Name}");
+                }
+            }
+        }
+    }
+
+    private static bool ImplementsMediatRHandler(Type type) =>
+        type.GetInterfaces().Any(i =>
+            i.IsGenericType
+            && (i.GetGenericTypeDefinition() == typeof(IRequestHandler<,>)
+                || i.GetGenericTypeDefinition() == typeof(IRequestHandler<>)));
+
+    private static bool InheritsFromGenericType(Type type, Type openGenericBase)
+    {
+        var current = type.BaseType;
+        while (current is not null)
+        {
+            if (current.IsGenericType && current.GetGenericTypeDefinition() == openGenericBase)
+            {
+                return true;
+            }
+
+            current = current.BaseType;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsByteArray(Type type)
+    {
+        if (type == typeof(byte[]))
+        {
+            return true;
+        }
+
+        return type.IsGenericType && type.GetGenericArguments().Any(ContainsByteArray);
+    }
+
+    private static string FormatViolations(TestResult result) =>
+        $"Violations: {string.Join(", ", result.FailingTypeNames ?? [])}";
+}

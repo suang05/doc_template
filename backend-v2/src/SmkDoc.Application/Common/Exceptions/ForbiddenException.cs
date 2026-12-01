@@ -1,13 +1,16 @@
+using SmkDoc.Domain.Common;
+
 namespace SmkDoc.Application.Common.Exceptions;
 
-/// <summary>
-/// Thrown when an authenticated caller is denied access or attempts cross-tenant access.
-/// Maps to HTTP 403 Forbidden in GlobalExceptionHandler.
-/// </summary>
-public class ForbiddenException : DomainException
+public sealed class ForbiddenException(string message, string errorCode = ErrorCodes.Forbidden)
+    : AppException(message, errorCode)
 {
-    public ForbiddenException(string message, string errorCode = ErrorCodes.Forbidden, Exception? innerException = null)
-        : base(message, errorCode, innerException)
-    {
-    }
+    public static ForbiddenException InsufficientScope() =>
+        new("The API key does not have sufficient scope for this operation.", ErrorCodes.InsufficientKeyScope);
+
+    public static ForbiddenException TenantSuspended() =>
+        new("This tenant is currently suspended.", ErrorCodes.TenantSuspended);
+
+    public static ForbiddenException Denied(string reason) =>
+        new(reason, ErrorCodes.Forbidden);
 }

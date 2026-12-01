@@ -2,6 +2,7 @@ namespace SmkDoc.Domain.Common;
 
 public interface IDomainEvent
 {
-    Guid EventId => Guid.CreateVersion7();
-    DateTimeOffset OccurredOn { get; }
+    Guid EventId { get; }
+
+    DateTimeOffset OccurredAt { get; }
 }

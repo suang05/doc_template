@@ -1,33 +1,34 @@
-using System.Reflection;
+using System.Diagnostics.CodeAnalysis;
+using Scalar.AspNetCore;
 using SmkDoc.Api.Extensions;
 using SmkDoc.Application;
 using SmkDoc.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Host Port & Binding Configuration
-builder.ConfigureHostPort();
-
-// 2. Clean Architecture Layer Dependency Inversion
 builder.Services
     .AddApplicationServices()
-    .AddInfrastructureServices(builder.Configuration)
-    .AddPresentationServices(builder.Configuration);
+    .AddInfrastructureKernel(builder.Configuration)
+    .AddPresentationKernel();
 
 var app = builder.Build();
 
-// 3. Database Initialization & Startup Seeding (skipped during offline OpenAPI build-time generation)
-if (!string.Equals(Assembly.GetEntryAssembly()?.GetName().Name, "GetDocument.Insider", StringComparison.Ordinal))
+app.UseExceptionHandler();
+
+if (app.Environment.IsDevelopment())
 {
-    await app.ApplyMigrationsAndSeedAsync();
+    app.MapOpenApi();
+    app.MapScalarApiReference();
 }
 
-// 4. HTTP Request Middleware Pipeline & Endpoint Topology
-app.UsePresentationPipeline();
+app.MapControllers();
 
 await app.RunAsync();
 
+[ExcludeFromCodeCoverage]
 public partial class Program
 {
-    protected Program() { }
+    protected Program()
+    {
+    }
 }

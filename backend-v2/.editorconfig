@@ -35,11 +35,17 @@ dotnet_diagnostic.IDE0060.severity = warning
 # - CA1032: Domain exceptions deliberately require domain factory methods / ErrorCode constructors
 # - CA1062: <Nullable>enable</Nullable> enforces non-null value objects at compile time
 # - CA2225: Value Objects provide explicit factory Create(...) methods alongside conversion operators
+# - CA1711: Canonical SSoT port names include IDocumentJobQueue (ADR-0003)
+# - CA1000: Canonical wire wrappers expose static PagedApiResponse<T>.From(...) factory (playbooks/01 §5)
+# - CA1308: Lowercase normalization is required for kebab-case slugs and RFC 9457 problem URIs (playbooks/01 §3)
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1032.severity = none
 dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.CA2225.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1000.severity = none
+dotnet_diagnostic.CA1308.severity = none
 
 # Naming Rules (specs/playbooks/01-backend-feature-slice.md -> IDE1006)
 dotnet_naming_symbols.interfaces.applicable_kinds = interface

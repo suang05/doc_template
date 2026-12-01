@@ -1,79 +1,42 @@
-using System.Collections.ObjectModel;
+using FluentValidation.Results;
+using SmkDoc.Domain.Common;
 
 namespace SmkDoc.Application.Common.Exceptions;
 
-/// <summary>
-/// Thrown when incoming Command or Query parameters fail static input validation (e.g. via FluentValidation).
-/// Maps to HTTP 422 Unprocessable Entity with an RFC 9457 problem details response containing RFC 6901 pointer entries.
-/// </summary>
-public sealed class ValidationException : DomainException
+public sealed class ValidationException : AppException
 {
-    /// <summary>
-    /// Dictionary of property names to error message arrays.
-    /// </summary>
-    public IDictionary<string, string[]> Errors { get; }
-
-    /// <summary>
-    /// Normalized RFC 9457 validation error entries with RFC 6901 JSON pointers and machine codes.
-    /// </summary>
-    public IReadOnlyList<ValidationErrorEntry> ErrorEntries { get; }
-
-    public ValidationException(IDictionary<string, string[]> errors)
-        : base("One or more validation errors occurred.", ErrorCodes.ValidationFailed)
+    public ValidationException(
+        string message,
+        IReadOnlyList<ErrorDetailItem> errors,
+        string errorCode = ErrorCodes.ValidationFailed)
+        : base(message, errorCode)
     {
-        ArgumentNullException.ThrowIfNull(errors);
-        Errors = CopyErrors(errors);
-        ErrorEntries = Errors
-            .SelectMany(kvp => kvp.Value.Select(message => new ValidationErrorEntry(
-                ValidationErrorEntry.ToJsonPointer(kvp.Key, camelCaseSegments: true),
-                "VALIDATION_ERROR",
-                message)))
-            .ToArray()
-            .AsReadOnly();
+        Errors = errors;
     }
 
-    public ValidationException(IDictionary<string, string[]> errors, IEnumerable<ValidationErrorEntry> errorEntries)
-        : base("One or more validation errors occurred.", ErrorCodes.ValidationFailed)
+    public IReadOnlyList<ErrorDetailItem> Errors { get; }
+
+    public static ValidationException FromFluentFailures(IEnumerable<ValidationFailure> failures)
     {
-        ArgumentNullException.ThrowIfNull(errors);
-        ArgumentNullException.ThrowIfNull(errorEntries);
-        Errors = CopyErrors(errors);
-        ErrorEntries = errorEntries.ToArray().AsReadOnly();
+        var items = failures
+            .Select(f => new ErrorDetailItem(
+                ToJsonPointer(f.PropertyName),
+                string.IsNullOrWhiteSpace(f.ErrorCode) ? "INVALID_VALUE" : f.ErrorCode,
+                f.ErrorMessage))
+            .ToList();
+
+        return new ValidationException("One or more validation errors occurred.", items);
     }
 
-    public ValidationException(IEnumerable<ValidationErrorEntry> errorEntries)
-        : base("One or more validation errors occurred.", ErrorCodes.ValidationFailed)
+    private static string ToJsonPointer(string? propertyPath)
     {
-        ArgumentNullException.ThrowIfNull(errorEntries);
-        var entries = errorEntries.ToArray();
-        ErrorEntries = entries.AsReadOnly();
-        Errors = entries
-            .GroupBy(entry => NormalizeDictionaryKey(entry.Pointer))
-            .ToDictionary(
-                group => group.Key,
-                group => group.Select(entry => entry.Message).Distinct().ToArray())
-            .AsReadOnly();
-    }
-
-    public ValidationException(string propertyName, string errorMessage)
-        : this(new Dictionary<string, string[]>
+        if (string.IsNullOrWhiteSpace(propertyPath))
         {
-            [propertyName] = [errorMessage]
-        })
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(errorMessage);
-    }
+            return "/";
+        }
 
-    private static ReadOnlyDictionary<string, string[]> CopyErrors(IDictionary<string, string[]> errors) =>
-        errors.ToDictionary(
-            kvp => kvp.Key,
-            kvp => kvp.Value?.ToArray() ?? []
-        ).AsReadOnly();
-
-    private static string NormalizeDictionaryKey(string pointer)
-    {
-        var trimmed = pointer.TrimStart('/');
-        return string.IsNullOrEmpty(trimmed) ? "request" : trimmed.Replace('/', '.');
+        var segments = propertyPath.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var normalized = segments.Select(s => char.ToLowerInvariant(s[0]) + s[1..]);
+        return "/" + string.Join('/', normalized);
     }
 }

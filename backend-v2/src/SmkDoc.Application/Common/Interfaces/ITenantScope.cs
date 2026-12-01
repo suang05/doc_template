@@ -1,13 +1,10 @@
-using SmkDoc.Domain.ValueObjects.Ids;
+using SmkDoc.Domain.Common;
 
 namespace SmkDoc.Application.Common.Interfaces;
 
-/// <summary>
-/// Explicit async-safe ambient tenant / control-plane scope switcher for background workers, outbox relay,
-/// and cross-tenant governance operations.
-/// </summary>
 public interface ITenantScope
 {
-    IDisposable BeginTenant(ProjectId projectId, string? callerIdentity);
-    IDisposable BeginControlPlane(string? callerIdentity);
+    IDisposable BeginTenantScope(TenantId tenantId, string callerIdentity, ActorType actorType, Guid? actorId = null);
+
+    IDisposable BeginControlPlaneScope(string callerIdentity, ActorType actorType, Guid? actorId = null);
 }

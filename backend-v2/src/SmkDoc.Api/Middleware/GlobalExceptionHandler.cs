@@ -1,0 +1,159 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+using SmkDoc.Application.Common.Exceptions;
+
+namespace SmkDoc.Api.Middleware;
+
+public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(
+        HttpContext httpContext,
+        Exception exception,
+        CancellationToken cancellationToken)
+    {
+        var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+
+        if (httpContext.Response.HasStarted)
+        {
+            LogResponseAlreadyStarted(logger, traceId, exception.GetType().Name);
+            httpContext.Abort();
+            return true;
+        }
+
+        var classified = ClassifyHttpException(exception, httpContext.RequestAborted.IsCancellationRequested);
+        LogClassifiedException(classified, traceId, exception);
+
+        if (classified.StatusCode == 499)
+        {
+            httpContext.Response.StatusCode = 499;
+            return true;
+        }
+
+        if (classified.RetryAfterSeconds is { } retryAfter)
+        {
+            httpContext.Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (classified.RequireWwwAuthenticate)
+        {
+            httpContext.Response.Headers.WWWAuthenticate = "Bearer, ApiKey";
+        }
+
+        var problem = new ProblemDetails
+        {
+            Type = BuildProblemTypeUri(classified.ErrorCode),
+            Title = classified.Title,
+            Status = classified.StatusCode,
+            Detail = classified.Detail,
+            Instance = httpContext.Request.Path,
+        };
+        problem.Extensions["errorCode"] = classified.ErrorCode;
+        problem.Extensions["traceId"] = traceId;
+
+        if (classified.Errors is { Count: > 0 })
+        {
+            problem.Extensions["errors"] = classified.Errors;
+        }
+
+        httpContext.Response.StatusCode = classified.StatusCode;
+        await httpContext.Response.WriteAsJsonAsync(
+            problem,
+            options: null,
+            contentType: "application/problem+json",
+            cancellationToken: cancellationToken);
+        return true;
+    }
+
+    private static ClassifiedError ClassifyHttpException(Exception exception, bool requestAborted)
+    {
+        if (exception is OperationCanceledException && requestAborted)
+        {
+            return ExceptionClassifier.Classify(exception);
+        }
+
+        if (exception is BadHttpRequestException badHttp)
+        {
+            if (badHttp.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                return new ClassifiedError
+                {
+                    StatusCode = StatusCodes.Status413PayloadTooLarge,
+                    ErrorCode = "PAYLOAD_TOO_LARGE",
+                    Title = "Payload Too Large",
+                    Detail = "The request payload exceeds the maximum permitted size.",
+                    RetryPolicy = WorkerRetryPolicy.Terminal,
+                };
+            }
+
+            if (badHttp.StatusCode == StatusCodes.Status415UnsupportedMediaType)
+            {
+                return new ClassifiedError
+                {
+                    StatusCode = StatusCodes.Status415UnsupportedMediaType,
+                    ErrorCode = "UNSUPPORTED_MEDIA_TYPE",
+                    Title = "Unsupported Media Type",
+                    Detail = "The request Content-Type is not supported for this endpoint.",
+                    RetryPolicy = WorkerRetryPolicy.Terminal,
+                };
+            }
+
+            return new ClassifiedError
+            {
+                StatusCode = StatusCodes.Status400BadRequest,
+                ErrorCode = "MALFORMED_REQUEST",
+                Title = "Malformed Request",
+                Detail = "The HTTP request payload could not be parsed.",
+                RetryPolicy = WorkerRetryPolicy.Terminal,
+            };
+        }
+
+        if (exception is JsonException)
+        {
+            return new ClassifiedError
+            {
+                StatusCode = StatusCodes.Status400BadRequest,
+                ErrorCode = "MALFORMED_REQUEST",
+                Title = "Malformed Request",
+                Detail = "The JSON request body is syntactically invalid.",
+                RetryPolicy = WorkerRetryPolicy.Terminal,
+            };
+        }
+
+        return ExceptionClassifier.Classify(exception);
+    }
+
+    private void LogClassifiedException(ClassifiedError classified, string traceId, Exception exception)
+    {
+        if (classified.StatusCode == 499)
+        {
+            LogClientCanceled(logger, traceId);
+            return;
+        }
+
+        if (classified.StatusCode >= 500)
+        {
+            LogServerError(logger, classified.ErrorCode, traceId, exception);
+            return;
+        }
+
+        LogClientError(logger, classified.ErrorCode, traceId, exception.Message);
+    }
+
+    private static string BuildProblemTypeUri(string errorCode) =>
+        "https://errors.smkdoc.internal/" + errorCode.ToLowerInvariant().Replace('_', '-');
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Client canceled request before completion (TraceId: {TraceId})")]
+    private static partial void LogClientCanceled(ILogger logger, string traceId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Handled 4xx [{ErrorCode}] (TraceId: {TraceId}): {Message}")]
+    private static partial void LogClientError(ILogger logger, string errorCode, string traceId, string message);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled 5xx [{ErrorCode}] (TraceId: {TraceId})")]
+    private static partial void LogServerError(ILogger logger, string errorCode, string traceId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Exception {ExceptionType} occurred after HTTP response started (TraceId: {TraceId}); aborting connection.")]
+    private static partial void LogResponseAlreadyStarted(ILogger logger, string traceId, string exceptionType);
+}

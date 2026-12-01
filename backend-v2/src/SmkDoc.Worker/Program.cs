@@ -1,14 +1,22 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Hosting;
 using SmkDoc.Application;
 using SmkDoc.Infrastructure;
-using SmkDoc.Infrastructure.Extensions;
 
-var builder = Host.CreateApplicationBuilder(args);
+namespace SmkDoc.Worker;
 
-builder.Services
-    .AddApplicationServices()
-    .AddInfrastructureServices(builder.Configuration)
-    .AddBackgroundWorkers(builder.Configuration, forceEnable: true);
+[ExcludeFromCodeCoverage]
+public static class Program
+{
+    public static async Task Main(string[] args)
+    {
+        var builder = Host.CreateApplicationBuilder(args);
 
-var host = builder.Build();
-await host.RunAsync();
+        builder.Services
+            .AddApplicationServices()
+            .AddInfrastructureKernel(builder.Configuration);
+
+        using var host = builder.Build();
+        await host.RunAsync();
+    }
+}
