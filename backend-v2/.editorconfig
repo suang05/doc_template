@@ -96,8 +96,9 @@ dotnet_diagnostic.VSTHRD100.severity = error
 dotnet_diagnostic.VSTHRD103.severity = error
 dotnet_diagnostic.VSTHRD110.severity = error
 
-# Cognitive complexity, empty catch & technical debt tracking
+# Cognitive complexity, parameter count (S107=5 via SonarLint.xml), empty catch & technical debt tracking
 dotnet_diagnostic.S3776.severity = error
+dotnet_diagnostic.S107.severity = error
 dotnet_diagnostic.S2486.severity = error
 dotnet_diagnostic.CA1502.severity = error
 dotnet_diagnostic.S1135.severity = suggestion
@@ -123,7 +124,7 @@ dotnet_diagnostic.IDE0058.severity = none
 dotnet_diagnostic.IDE1006.severity = warning
 
 # ASP.NET Core MVC Controllers: actions omit Async suffix for routing/OpenAPI stability, and
-# resource controllers compose multiple vertical-slice IUseCase handlers per REST resource.
+# resource controllers dispatch multiple vertical-slice commands/queries via MediatR ISender.
 [src/SmkDoc.Api/Controllers/**/*.cs]
 dotnet_diagnostic.VSTHRD200.severity = none
 dotnet_diagnostic.S6960.severity = none

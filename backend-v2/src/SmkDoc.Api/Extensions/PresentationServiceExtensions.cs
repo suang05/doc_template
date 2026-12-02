@@ -15,16 +15,10 @@ public static class PresentationServiceExtensions
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
 
+        services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializer(options.SerializerOptions));
+
         services.AddControllers(options => options.Filters.Add<ETagResponseFilter>())
-            .AddJsonOptions(options =>
-            {
-                options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-                options.JsonSerializerOptions.RespectNullableAnnotations = true;
-                options.JsonSerializerOptions.MaxDepth = 32;
-                options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-                options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
-                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-            });
+            .AddJsonOptions(options => ConfigureJsonSerializer(options.JsonSerializerOptions));
 
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthorizationPolicies.RequireSuperAdmin, p => p.RequireRole("SuperAdmin"))
@@ -35,9 +29,20 @@ public static class PresentationServiceExtensions
 
         services.AddOpenApi("v1", options =>
         {
+            options.AddDocumentTransformer<OpenApiDocumentMetadataTransformer>();
             options.AddOperationTransformer<OpenApiSecurityAndErrorsTransformer>();
         });
 
         return services;
+    }
+
+    private static void ConfigureJsonSerializer(JsonSerializerOptions options)
+    {
+        options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.RespectNullableAnnotations = true;
+        options.MaxDepth = 32;
+        options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+        options.NumberHandling = JsonNumberHandling.Strict;
+        options.Converters.Add(new JsonStringEnumConverter());
     }
 }

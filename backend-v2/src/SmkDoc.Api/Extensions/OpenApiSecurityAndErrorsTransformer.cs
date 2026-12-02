@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -26,6 +27,7 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
     {
         operation.Responses ??= [];
 
+        var problemRef = new OpenApiSchemaReference(OpenApiDocumentMetadataTransformer.ProblemDetailsSchemaId, context.Document);
         foreach (var (statusCode, description) in StandardErrors)
         {
             if (!operation.Responses.ContainsKey(statusCode))
@@ -33,8 +35,23 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
                 operation.Responses.Add(statusCode, new OpenApiResponse
                 {
                     Description = description,
+                    Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
+                    {
+                        ["application/problem+json"] = new OpenApiMediaType
+                        {
+                            Schema = problemRef,
+                        },
+                    },
                 });
             }
+        }
+
+        var isAnonymous = context.Description.ActionDescriptor.EndpointMetadata
+            .OfType<IAllowAnonymous>()
+            .Any();
+        if (isAnonymous)
+        {
+            operation.Security = [];
         }
 
         return Task.CompletedTask;

@@ -104,6 +104,7 @@ public sealed class PostgresIntegrationFixture : IAsyncLifetime
             .UseSnakeCaseNamingConvention()
             .AddInterceptors(
                 new TenantRlsTransactionInterceptor(tenantContext),
+                new TenantWriteEnforcementInterceptor(tenantContext),
                 new OutboxSaveChangesInterceptor(tenantContext, clock),
                 new AuditSaveChangesInterceptor(tenantContext, clock),
                 new IdempotencySaveChangesInterceptor(scope, tenantContext))

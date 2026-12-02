@@ -19,7 +19,8 @@ public sealed class ArchitectureFirewallTests
     private static readonly Assembly MigratorAssembly = typeof(Migrator.Program).Assembly;
 
     private static readonly string[] Modules = ["Tenancy", "Identity", "Authoring", "Integration", "Rendering"];
-    private static readonly string[] BannedSuffixes = ["Service", "Manager", "Helper", "Util", "Utils", "Utility", "Queries", "Wrapper"];
+    private static readonly string[] BannedSuffixes = ["Service", "Manager", "Helper", "Util", "Utils", "Utility", "Queries", "Wrapper", "Builder"];
+    private static readonly string[] BannedGenericInterfaces = ["IRepository", "ISpecification"];
     private static readonly string[] RetiredTerms = ["Company", "ProjectId", "IMustHaveProject", "BreakGlass", "TemplateDraft"];
     private static readonly string[] StreamOnlyPortNames = ["IStoragePort", "IRenderEngine", "IPdfRenderer", "IDocumentSynthesizer"];
 
@@ -143,6 +144,33 @@ public sealed class ArchitectureFirewallTests
             {
                 violations.Add($"Application.Features.{module}: {FormatViolations(appCheck)}");
             }
+
+            foreach (var otherModule in Modules.Where(m => !string.Equals(m, module, StringComparison.Ordinal)))
+            {
+                var crossSliceTypes = ApplicationAssembly.GetTypes()
+                    .Where(t => t.Namespace is not null
+                        && t.Namespace.StartsWith($"SmkDoc.Application.Features.{otherModule}", StringComparison.Ordinal)
+                        && !t.Namespace.StartsWith($"SmkDoc.Application.Features.{otherModule}.Abstractions", StringComparison.Ordinal))
+                    .Select(t => t.FullName!)
+                    .ToArray();
+
+                if (crossSliceTypes.Length == 0)
+                {
+                    continue;
+                }
+
+                var crossSliceCheck = Types.InAssembly(ApplicationAssembly)
+                    .That()
+                    .ResideInNamespace($"SmkDoc.Application.Features.{module}")
+                    .ShouldNot()
+                    .HaveDependencyOnAny(crossSliceTypes)
+                    .GetResult();
+
+                if (!crossSliceCheck.IsSuccessful)
+                {
+                    violations.Add($"Application.Features.{module} -> {otherModule} internal slice: {FormatViolations(crossSliceCheck)}");
+                }
+            }
         }
 
         Assert.Empty(violations);
@@ -213,7 +241,10 @@ public sealed class ArchitectureFirewallTests
             .Where(t => (t.IsPublic || t.IsNestedPublic) && !t.Name.StartsWith('<'));
 
         var violations = types
-            .Where(t => BannedSuffixes.Any(s => t.Name.EndsWith(s, StringComparison.Ordinal)))
+            .Where(t => BannedSuffixes.Any(s => t.Name.EndsWith(s, StringComparison.Ordinal))
+                || BannedGenericInterfaces.Any(b =>
+                    string.Equals(t.Name, b, StringComparison.Ordinal)
+                    || t.Name.StartsWith($"{b}`", StringComparison.Ordinal)))
             .Select(t => t.FullName ?? t.Name)
             .ToList();
 

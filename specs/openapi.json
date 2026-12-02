@@ -1,9 +1,15 @@
 {
   "openapi": "3.1.1",
   "info": {
-    "title": "SmkDoc.Api | v1",
-    "version": "1.0.0"
+    "title": "SMK Document Generation Platform API",
+    "version": "v1"
   },
+  "servers": [
+    {
+      "url": "/",
+      "description": "SMK Document Server API"
+    }
+  ],
   "paths": {
     "/health/live": {
       "get": {
@@ -34,30 +40,87 @@
             }
           },
           "400": {
-            "description": "Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails)."
+            "description": "Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails)."
+            "description": "Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Insufficient role/scope or egress denied (RFC 9457 ProblemDetails)."
+            "description": "Insufficient role/scope or egress denied (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Resource not found or belongs to another tenant (RFC 9457 ProblemDetails)."
+            "description": "Resource not found or belongs to another tenant (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Domain conflict or duplicate resource (RFC 9457 ProblemDetails)."
+            "description": "Domain conflict or duplicate resource (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails)."
+            "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Rate limit exceeded (RFC 9457 ProblemDetails)."
+            "description": "Rate limit exceeded (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "500": {
-            "description": "Unexpected server error (RFC 9457 ProblemDetails)."
+            "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [ ]
       }
     }
   },
@@ -91,9 +154,89 @@
             "type": "string"
           }
         }
+      },
+      "ProblemDetails": {
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "errorCode",
+          "traceId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "required": [
+                "pointer",
+                "code",
+                "detail"
+              ],
+              "type": "object",
+              "properties": {
+                "pointer": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "description": "Portal JWT Bearer token injected by the Next.js BFF proxy.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "description": "M2M API Key header in the format: ApiKey smk_live_{12charPrefix}_{secret}",
+        "name": "Authorization",
+        "in": "header"
       }
     }
   },
+  "security": [
+    {
+      "BearerAuth": [ ]
+    },
+    {
+      "ApiKeyAuth": [ ]
+    }
+  ],
   "tags": [
     {
       "name": "Health"

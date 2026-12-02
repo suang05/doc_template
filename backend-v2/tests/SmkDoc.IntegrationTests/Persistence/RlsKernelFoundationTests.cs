@@ -2,9 +2,11 @@ using System.Data;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Persistence;
+using SmkDoc.Infrastructure.Persistence.Entities;
 using SmkDoc.Infrastructure.Persistence.Idempotency;
 using SmkDoc.Infrastructure.Security;
 using SmkDoc.IntegrationTests.Fixtures;
@@ -26,6 +28,27 @@ public sealed class RlsKernelFoundationTests(PostgresIntegrationFixture fixture)
     {
         await using var ctx = fixture.CreateMigratorDbContext();
         Assert.False(ctx.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task TenantWriteEnforcement_BlocksCrossTenantInsertAtOrmLayerBeforeDb()
+    {
+        var tenantA = TenantId.New();
+        var tenantB = TenantId.New();
+        var tenantContext = new AsyncLocalTenantContext();
+
+        using (tenantContext.BeginTenantScope(tenantA, "api:keyA", ActorType.ApiKey))
+        await using (var ctx = fixture.CreateAppDbContext(tenantContext))
+        {
+            ctx.IdempotencyRecords.Add(IdempotencyRecord.CreateInProgress(
+                tenantB,
+                "api:keyA",
+                "cross-tenant-key",
+                SampleFingerprint,
+                TimeProvider.System.GetUtcNow()));
+
+            await Assert.ThrowsAsync<ForbiddenException>(() => new UnitOfWork(ctx).CommitAsync(CancellationToken.None));
+        }
     }
 
     [Fact]

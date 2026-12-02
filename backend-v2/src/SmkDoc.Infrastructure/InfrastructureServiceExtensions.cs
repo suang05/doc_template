@@ -39,9 +39,9 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(PlatformJsonOptions.Default);
 
-        services.AddSingleton<AsyncLocalTenantContext>();
-        services.AddSingleton<ITenantContext>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
-        services.AddSingleton<ITenantScope>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+        services.AddScoped<AsyncLocalTenantContext>();
+        services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+        services.AddScoped<ITenantScope>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
 
         var connectionString = configuration.GetConnectionString(connectionStringName)
             ?? "Host=localhost;Port=5433;Database=smkdoc;Username=smk_app";
@@ -49,6 +49,7 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString).Build());
 
         services.AddScoped<TenantRlsTransactionInterceptor>();
+        services.AddScoped<TenantWriteEnforcementInterceptor>();
         services.AddScoped<OutboxSaveChangesInterceptor>();
         services.AddScoped<AuditSaveChangesInterceptor>();
         services.AddScoped<IdempotencySaveChangesInterceptor>();
@@ -65,6 +66,7 @@ public static class InfrastructureServiceExtensions
                 .UseSnakeCaseNamingConvention()
                 .AddInterceptors(
                     sp.GetRequiredService<TenantRlsTransactionInterceptor>(),
+                    sp.GetRequiredService<TenantWriteEnforcementInterceptor>(),
                     sp.GetRequiredService<OutboxSaveChangesInterceptor>(),
                     sp.GetRequiredService<AuditSaveChangesInterceptor>(),
                     sp.GetRequiredService<IdempotencySaveChangesInterceptor>());

@@ -123,6 +123,6 @@ public sealed class AuditSaveChangesInterceptor(
             .Select(p => p.Metadata.Name)];
     }
 
-    private static bool IsSecretProperty(string propertyName) =>
+    internal static bool IsSecretProperty(string propertyName) =>
         SecretKeywords.Any(k => propertyName.Contains(k, StringComparison.OrdinalIgnoreCase));
 }
