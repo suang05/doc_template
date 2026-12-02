@@ -133,7 +133,7 @@ public sealed class PostgresIntegrationFixture : IAsyncLifetime
             DO $$
             BEGIN
                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'smk_migrator') THEN
-                    CREATE ROLE smk_migrator LOGIN PASSWORD 'smk_migrator_test_pw' CREATEDB;
+                    CREATE ROLE smk_migrator LOGIN PASSWORD 'smk_migrator_test_pw' CREATEDB BYPASSRLS;
                 END IF;
                 IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'smk_app') THEN
                     CREATE ROLE smk_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE LOGIN PASSWORD 'smk_app_test_pw';

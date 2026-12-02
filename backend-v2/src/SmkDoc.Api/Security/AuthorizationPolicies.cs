@@ -2,6 +2,7 @@ namespace SmkDoc.Api.Security;
 
 public static class AuthorizationPolicies
 {
+    public const string AuthenticatedPortalUser = "AuthenticatedPortalUser";
     public const string RequireSuperAdmin = "RequireSuperAdmin";
     public const string RequireTenantAdmin = "RequireTenantAdmin";
     public const string CanManageTemplates = "CanManageTemplates";

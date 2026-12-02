@@ -4,7 +4,7 @@ using SmkDoc.Domain.Common;
 
 namespace SmkDoc.Infrastructure.Security;
 
-public sealed class AsyncLocalTenantContext : ITenantContext, ITenantScope
+public sealed class AsyncLocalTenantContext : ITenantContext, ITenantScope, IRequestTenantBinder
 {
     private static readonly AsyncLocal<TenantState?> CurrentState = new();
 
@@ -41,6 +41,15 @@ public sealed class AsyncLocalTenantContext : ITenantContext, ITenantScope
         CurrentState.Value = new TenantState(null, true, callerIdentity, actorType, actorId);
         return new ScopeHandle(previous);
     }
+
+    public IDisposable BeginUserTenantScope(Guid tenantId, string callerIdentity, Guid userId) =>
+        BeginTenantScope(new TenantId(tenantId), callerIdentity, ActorType.User, userId);
+
+    public IDisposable BeginApiKeyTenantScope(Guid tenantId, string callerIdentity, Guid apiKeyId) =>
+        BeginTenantScope(new TenantId(tenantId), callerIdentity, ActorType.ApiKey, apiKeyId);
+
+    public IDisposable BeginSuperAdminControlPlaneScope(string callerIdentity, Guid userId) =>
+        BeginControlPlaneScope(callerIdentity, ActorType.User, userId);
 
     private sealed record TenantState(
         TenantId? TenantId,

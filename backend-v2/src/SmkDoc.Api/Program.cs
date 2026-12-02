@@ -5,6 +5,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
 using SmkDoc.Api.Extensions;
+using SmkDoc.Api.Middleware;
 using SmkDoc.Application;
 using SmkDoc.Infrastructure;
 using SmkDoc.Infrastructure.Observability;
@@ -38,6 +39,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
+
+app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseAuthorization();
 
 app.MapControllers();
 app.MapPlatformHealthChecks();

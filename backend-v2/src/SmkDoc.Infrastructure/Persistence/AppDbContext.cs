@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Domain.Common;
+using SmkDoc.Domain.Identity;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Persistence.Entities;
 
@@ -19,6 +20,16 @@ public sealed class AppDbContext : DbContext
         _tenantContext = tenantContext;
         Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
     }
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<TenantMember> TenantMembers => Set<TenantMember>();
+
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
+    public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 

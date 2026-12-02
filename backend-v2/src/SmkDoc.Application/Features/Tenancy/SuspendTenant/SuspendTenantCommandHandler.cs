@@ -1,0 +1,26 @@
+using MediatR;
+using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Features.Tenancy.Abstractions;
+using SmkDoc.Domain.Common;
+using SmkDoc.Domain.Common.Exceptions;
+using SmkDoc.Domain.Tenancy;
+
+namespace SmkDoc.Application.Features.Tenancy.SuspendTenant;
+
+public sealed class SuspendTenantCommandHandler(
+    ITenantRepository tenantRepository,
+    ITenantStatusReader tenantStatusReader,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider) : IRequestHandler<SuspendTenantCommand, TenantDto>
+{
+    public async Task<TenantDto> Handle(SuspendTenantCommand request, CancellationToken cancellationToken)
+    {
+        var tenant = await tenantRepository.FindByIdAsync((TenantId)request.TenantId, cancellationToken)
+            ?? throw NotFoundException.For<Tenant>(request.TenantId);
+
+        tenant.Suspend(timeProvider.GetUtcNow());
+        await unitOfWork.CommitAsync(cancellationToken);
+        await tenantStatusReader.InvalidateAsync(request.TenantId, cancellationToken);
+        return tenant.ToDto();
+    }
+}

@@ -2,5 +2,5 @@ namespace SmkDoc.Migrator;
 
 public interface ISuperAdminBootstrapRunner
 {
-    Task SeedIfEmptyAsync(CancellationToken ct);
+    Task SeedIfEmptyAsync(BootstrapOptions options, CancellationToken ct);
 }

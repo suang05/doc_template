@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Domain.Common;
+using SmkDoc.Domain.Identity;
 using SmkDoc.Domain.Tenancy;
 
 namespace SmkDoc.Infrastructure.Persistence.Interceptors;
@@ -53,7 +54,7 @@ public sealed class AuditSaveChangesInterceptor(
     {
         var entries = context.ChangeTracker
             .Entries()
-            .Where(e => e.Entity is IConcurrencyAware
+            .Where(e => (e.Entity is IConcurrencyAware or TenantMember)
                 && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToList();
 

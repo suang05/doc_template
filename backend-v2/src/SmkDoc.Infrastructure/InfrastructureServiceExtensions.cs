@@ -4,12 +4,19 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Features.Identity.Abstractions;
+using SmkDoc.Application.Features.Tenancy.Abstractions;
+using SmkDoc.Domain.Identity;
+using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Caching;
 using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Health;
 using SmkDoc.Infrastructure.Persistence;
+using SmkDoc.Infrastructure.Persistence.Auth;
 using SmkDoc.Infrastructure.Persistence.Idempotency;
 using SmkDoc.Infrastructure.Persistence.Interceptors;
+using SmkDoc.Infrastructure.Persistence.ReadModels;
+using SmkDoc.Infrastructure.Persistence.Repositories;
 using SmkDoc.Infrastructure.Security;
 
 namespace SmkDoc.Infrastructure;
@@ -42,6 +49,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<AsyncLocalTenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
         services.AddScoped<ITenantScope>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+        services.AddScoped<IRequestTenantBinder>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
 
         var connectionString = configuration.GetConnectionString(connectionStringName)
             ?? "Host=localhost;Port=5433;Database=smkdoc;Username=smk_app";
@@ -57,6 +65,24 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IIdempotencyScope, IdempotencyScope>();
         services.AddScoped<IIdempotencyStore, PostgresIdempotencyStore>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        // Security & Crypto Primitives
+        services.AddSingleton<ISecretEncryptor, AesGcmSecretEncryptor>();
+        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+        services.AddSingleton<IApiKeyCrypto, HmacApiKeyCrypto>();
+        services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
+
+        // Tenancy & Identity Persistence
+        services.AddScoped<ITenantRepository, TenantRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
+        services.AddScoped<ITenantReadModel, TenantReadModel>();
+        services.AddScoped<IAuditLogReadModel, AuditLogReadModel>();
+        services.AddScoped<IIdentityReadModel, IdentityReadModel>();
+        services.AddScoped<ITenantStatusReader, CachedTenantStatusReader>();
+        services.AddScoped<IApiKeyAuthenticator, PostgresApiKeyAuthenticator>();
+        services.AddScoped<IUserMembershipReader, PostgresUserMembershipReader>();
+        services.AddScoped<IRefreshTokenStore, PostgresRefreshTokenStore>();
 
         services.AddDbContext<AppDbContext>((sp, options) =>
         {

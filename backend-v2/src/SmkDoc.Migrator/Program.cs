@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SmkDoc.Infrastructure;
 using SmkDoc.Infrastructure.Persistence;
 
@@ -41,8 +42,7 @@ public static partial class Program
                 .ValidateOnStart();
         }
 
-        builder.Services.AddScoped<ISuperAdminBootstrapRunner>(
-            sp => new NoOpSuperAdminBootstrapRunner(sp.GetRequiredService<ILogger<NoOpSuperAdminBootstrapRunner>>()));
+        builder.Services.AddScoped<ISuperAdminBootstrapRunner, SuperAdminBootstrapRunner>();
 
         using var host = builder.Build();
         using var scope = host.Services.CreateScope();
@@ -59,8 +59,9 @@ public static partial class Program
 
         if (runSeedAdmin)
         {
+            var bootstrapOptions = scope.ServiceProvider.GetRequiredService<IOptions<BootstrapOptions>>().Value;
             var seeder = scope.ServiceProvider.GetRequiredService<ISuperAdminBootstrapRunner>();
-            await seeder.SeedIfEmptyAsync(cts.Token);
+            await seeder.SeedIfEmptyAsync(bootstrapOptions, cts.Token);
         }
 
         return 0;

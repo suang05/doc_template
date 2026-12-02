@@ -8,6 +8,14 @@ public static class ExceptionClassifier
     public static ClassifiedError Classify(Exception exception) =>
         exception switch
         {
+            BadRequestException ex => new ClassifiedError
+            {
+                StatusCode = 400,
+                ErrorCode = ex.ErrorCode,
+                Title = "Bad Request",
+                Detail = ex.Message,
+                RetryPolicy = WorkerRetryPolicy.Terminal,
+            },
             DomainValidationException ex => new ClassifiedError
             {
                 StatusCode = 422,
@@ -27,6 +35,14 @@ public static class ExceptionClassifier
                 Errors = ex.Errors,
             },
             NotFoundException ex => new ClassifiedError
+            {
+                StatusCode = 404,
+                ErrorCode = ex.ErrorCode,
+                Title = "Not Found",
+                Detail = ex.Message,
+                RetryPolicy = WorkerRetryPolicy.Terminal,
+            },
+            ResourceNotFoundException ex => new ClassifiedError
             {
                 StatusCode = 404,
                 ErrorCode = ex.ErrorCode,
