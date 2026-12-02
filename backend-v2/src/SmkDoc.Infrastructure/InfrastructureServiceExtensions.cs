@@ -4,6 +4,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Infrastructure.Caching;
+using SmkDoc.Infrastructure.Configuration;
+using SmkDoc.Infrastructure.Health;
 using SmkDoc.Infrastructure.Persistence;
 using SmkDoc.Infrastructure.Persistence.Idempotency;
 using SmkDoc.Infrastructure.Persistence.Interceptors;
@@ -14,6 +17,20 @@ namespace SmkDoc.Infrastructure;
 [ExcludeFromCodeCoverage]
 public static class InfrastructureServiceExtensions
 {
+    public static IServiceCollection AddInfrastructureRuntime(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        bool validateOptionsOnStart = true)
+    {
+        services
+            .AddPlatformOptions(validateOptionsOnStart)
+            .AddInfrastructureKernel(configuration)
+            .AddPlatformCaching(configuration)
+            .AddPlatformHealthChecks();
+
+        return services;
+    }
+
     public static IServiceCollection AddInfrastructureKernel(
         this IServiceCollection services,
         IConfiguration configuration,

@@ -32,6 +32,15 @@ public static partial class Program
         }
 
         builder.Services.AddInfrastructureKernel(builder.Configuration, "MigratorConnection");
+        if (runSeedAdmin)
+        {
+            builder.Services
+                .AddOptions<BootstrapOptions>()
+                .BindConfiguration(BootstrapOptions.SectionName)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+        }
+
         builder.Services.AddScoped<ISuperAdminBootstrapRunner>(
             sp => new NoOpSuperAdminBootstrapRunner(sp.GetRequiredService<ILogger<NoOpSuperAdminBootstrapRunner>>()));
 

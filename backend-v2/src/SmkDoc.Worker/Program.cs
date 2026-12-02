@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Hosting;
 using SmkDoc.Application;
 using SmkDoc.Infrastructure;
+using SmkDoc.Infrastructure.Observability;
 
 namespace SmkDoc.Worker;
 
@@ -14,7 +15,8 @@ public static class Program
 
         builder.Services
             .AddApplicationServices()
-            .AddInfrastructureKernel(builder.Configuration);
+            .AddInfrastructureRuntime(builder.Configuration, validateOptionsOnStart: true)
+            .AddInfrastructureObservability("SmkDoc.Worker", builder.Configuration);
 
         using var host = builder.Build();
         await host.RunAsync();

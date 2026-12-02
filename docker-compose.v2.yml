@@ -3,8 +3,8 @@ services:
     image: postgres:17-alpine
     restart: always
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_USER: ${POSTGRES_USER:-smk_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-smkdoc}
     ports:
       - "${POSTGRES_PORT:-5433}:5432"
@@ -13,7 +13,7 @@ services:
     networks:
       - backend-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-smkdoc}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smk_migrator} -d ${POSTGRES_DB:-smkdoc}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -26,8 +26,8 @@ services:
       - "${MINIO_PORT:-9000}:9000"
       - "${MINIO_CONSOLE_PORT:-9001}:9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-password}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
     command: server /data --console-address ":9001"
     volumes:
       - miniodata-v2:/data
@@ -78,6 +78,24 @@ services:
       retries: 5
       start_period: 5s
 
+  doc-migrator-v2:
+    build:
+      context: ./backend-v2
+      dockerfile: src/SmkDoc.Migrator/Dockerfile
+    restart: "no"
+    command: ["--migrate", "--seed-admin"]
+    environment:
+      - DOTNET_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+      - ConnectionStrings__MigratorConnection=Host=db;Port=5432;Database=${POSTGRES_DB:-smkdoc};Username=${POSTGRES_USER:-smk_migrator};Password=${POSTGRES_PASSWORD:-}
+      - Bootstrap__AdminEmail=${BOOTSTRAP_ADMIN_EMAIL:-}
+      - Bootstrap__AdminPassword=${BOOTSTRAP_ADMIN_PASSWORD:-}
+      - Bootstrap__AdminDisplayName=${BOOTSTRAP_ADMIN_DISPLAY_NAME:-System Administrator}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend-net
+
   doc-server-v2:
     build:
       context: ./backend-v2
@@ -88,27 +106,37 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - DOTNET_GCHeapHardLimitPercent=0x4B
-      - GotenbergUrl=http://gotenberg:3000
-      - Gotenberg__MaxConcurrentRenders=${GOTENBERG_MAX_CONCURRENTRENDERS:-4}
-      - Worker__RunInApiHost=false
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=${POSTGRES_DB:-smkdoc};Username=${SMK_APP_DB_USER:-smk_app};Password=${SMK_APP_DB_PASSWORD:-}
+      - Redis__ConnectionString=redis:6379
+      - Redis__InstanceName=${REDIS_INSTANCE_NAME:-smk:}
       - Minio__Endpoint=minio:9000
-      - Minio__PublicEndpoint=${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
-      - Minio__AccessKey=${MINIO_ROOT_USER:-admin}
-      - Minio__SecretKey=${MINIO_ROOT_PASSWORD:-password}
-      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=${POSTGRES_DB:-smkdoc};Username=${SMK_APP_DB_USER:-smk_app};Password=${SMK_APP_DB_PASSWORD:-smk_app_dev_password_change_me}
-      - ConnectionStrings__MigratorConnection=Host=db;Port=5432;Database=${POSTGRES_DB:-smkdoc};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-password}
-      - ConnectionStrings__Redis=redis:6379,abortConnect=false
-      - EncryptionKey=${ENCRYPTION_KEY:-dev-smk-encryption-key-32-bytes!!}
-      - MASTER_API_KEY=${MASTER_API_KEY:-smk_live_DevMaster01_DevMasterSecretToken1234567890}
-      - Security__ApiKeyPepper=${API_KEY_PEPPER:-smk-doc-server-dev-api-key-pepper-min-32-chars-2026!}
-      - Security__AllowLegacySha256Keys=${ALLOW_LEGACY_SHA256_KEYS:-false}
-      - Security__WebhookSigningSecret=${WEBHOOK_SIGNING_SECRET:-smk-doc-server-dev-webhook-secret-min-32-chars-2026!}
-      - Jwt__Secret=${JWT_SECRET:-dev-smk-jwt-secret-2026-must-be-at-least-32-chars}
-      - Jwt__Issuer=${JWT_ISSUER:-SmkDoc}
-      - Jwt__Audience=${JWT_AUDIENCE:-SmkDoc.Portal}
-      - Admin__Email=${ADMIN_EMAIL:-admin@sammakorn.co.th}
-      - Admin__Password=${ADMIN_PASSWORD:-Admin@2026!}
+      - Minio__AccessKey=${MINIO_ROOT_USER:-}
+      - Minio__SecretKey=${MINIO_ROOT_PASSWORD:-}
+      - Minio__BucketName=${MINIO_BUCKET_NAME:-smk-artifacts}
+      - Minio__UseSsl=${MINIO_USE_SSL:-false}
+      - Gotenberg__BaseUrl=http://gotenberg:3000
+      - Gotenberg__MaxConcurrentRenders=${GOTENBERG_MAX_CONCURRENT_RENDERS:-4}
+      - Gotenberg__TimeoutSeconds=${GOTENBERG_TIMEOUT_SECONDS:-30}
+      - Security__Encryption__ActiveKeyId=${SECURITY_ENCRYPTION_ACTIVE_KEY_ID:-v1}
+      - Security__Encryption__KeyRing__v1=${SECURITY_ENCRYPTION_KEY_V1:-}
+      - Security__Auth__ApiKeyHmacPepper=${SECURITY_AUTH_API_KEY_HMAC_PEPPER:-}
+      - Security__Auth__JwtSigningKey=${SECURITY_AUTH_JWT_SIGNING_KEY:-}
+      - Security__Auth__JwtIssuer=${SECURITY_AUTH_JWT_ISSUER:-SmkDoc}
+      - Security__Auth__JwtAudience=${SECURITY_AUTH_JWT_AUDIENCE:-SmkDoc.Portal}
+      - Security__Auth__AccessTokenMinutes=${SECURITY_AUTH_ACCESS_TOKEN_MINUTES:-15}
+      - Security__Auth__RefreshTokenDays=${SECURITY_AUTH_REFRESH_TOKEN_DAYS:-7}
+      - Security__Egress__AllowPrivateNetworkInDev=${SECURITY_EGRESS_ALLOW_PRIVATE_IN_DEV:-false}
+      - Security__Egress__MaxDatasetRows=${SECURITY_EGRESS_MAX_DATASET_ROWS:-10000}
+      - Notifications__Smtp__Enabled=${SMTP_ENABLED:-false}
+      - Notifications__Smtp__Host=${SMTP_HOST:-}
+      - Notifications__Smtp__Port=${SMTP_PORT:-587}
+      - Notifications__Smtp__Username=${SMTP_USERNAME:-}
+      - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
+      - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
     depends_on:
+      doc-migrator-v2:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       minio:
@@ -121,7 +149,7 @@ services:
       - backend-net
       - gotenberg-net
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -135,21 +163,37 @@ services:
     environment:
       - DOTNET_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - DOTNET_GCHeapHardLimitPercent=0x4B
-      - GotenbergUrl=http://gotenberg:3000
-      - Gotenberg__MaxConcurrentRenders=${GOTENBERG_MAX_CONCURRENTRENDERS:-4}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=${POSTGRES_DB:-smkdoc};Username=${SMK_APP_DB_USER:-smk_app};Password=${SMK_APP_DB_PASSWORD:-}
+      - Redis__ConnectionString=redis:6379
+      - Redis__InstanceName=${REDIS_INSTANCE_NAME:-smk:}
       - Minio__Endpoint=minio:9000
-      - Minio__PublicEndpoint=${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
-      - Minio__AccessKey=${MINIO_ROOT_USER:-admin}
-      - Minio__SecretKey=${MINIO_ROOT_PASSWORD:-password}
-      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=${POSTGRES_DB:-smkdoc};Username=${SMK_APP_DB_USER:-smk_app};Password=${SMK_APP_DB_PASSWORD:-smk_app_dev_password_change_me}
-      - ConnectionStrings__Redis=redis:6379,abortConnect=false
-      - EncryptionKey=${ENCRYPTION_KEY:-dev-smk-encryption-key-32-bytes!!}
-      - Security__ApiKeyPepper=${API_KEY_PEPPER:-smk-doc-server-dev-api-key-pepper-min-32-chars-2026!}
-      - Security__AllowLegacySha256Keys=${ALLOW_LEGACY_SHA256_KEYS:-false}
-      - Security__WebhookSigningSecret=${WEBHOOK_SIGNING_SECRET:-smk-doc-server-dev-webhook-secret-min-32-chars-2026!}
+      - Minio__AccessKey=${MINIO_ROOT_USER:-}
+      - Minio__SecretKey=${MINIO_ROOT_PASSWORD:-}
+      - Minio__BucketName=${MINIO_BUCKET_NAME:-smk-artifacts}
+      - Minio__UseSsl=${MINIO_USE_SSL:-false}
+      - Gotenberg__BaseUrl=http://gotenberg:3000
+      - Gotenberg__MaxConcurrentRenders=${GOTENBERG_MAX_CONCURRENT_RENDERS:-4}
+      - Gotenberg__TimeoutSeconds=${GOTENBERG_TIMEOUT_SECONDS:-30}
+      - Security__Encryption__ActiveKeyId=${SECURITY_ENCRYPTION_ACTIVE_KEY_ID:-v1}
+      - Security__Encryption__KeyRing__v1=${SECURITY_ENCRYPTION_KEY_V1:-}
+      - Security__Auth__ApiKeyHmacPepper=${SECURITY_AUTH_API_KEY_HMAC_PEPPER:-}
+      - Security__Auth__JwtSigningKey=${SECURITY_AUTH_JWT_SIGNING_KEY:-}
+      - Security__Auth__JwtIssuer=${SECURITY_AUTH_JWT_ISSUER:-SmkDoc}
+      - Security__Auth__JwtAudience=${SECURITY_AUTH_JWT_AUDIENCE:-SmkDoc.Portal}
+      - Security__Egress__AllowPrivateNetworkInDev=${SECURITY_EGRESS_ALLOW_PRIVATE_IN_DEV:-false}
+      - Security__Egress__MaxDatasetRows=${SECURITY_EGRESS_MAX_DATASET_ROWS:-10000}
+      - Notifications__Smtp__Enabled=${SMTP_ENABLED:-false}
+      - Notifications__Smtp__Host=${SMTP_HOST:-}
+      - Notifications__Smtp__Port=${SMTP_PORT:-587}
+      - Notifications__Smtp__Username=${SMTP_USERNAME:-}
+      - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
+      - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
+      - Worker__MaxConcurrentJobs=${WORKER_MAX_CONCURRENT_JOBS:-4}
+      - Worker__LeaseDurationSeconds=${WORKER_LEASE_DURATION_SECONDS:-60}
     depends_on:
-      doc-server-v2:
-        condition: service_healthy
+      doc-migrator-v2:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       minio:
@@ -172,8 +216,6 @@ services:
     build:
       context: ./frontend-v2
       dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:${DOC_SERVER_PORT:-8080}}
     restart: always
     ports:
       - "${PORTAL_PORT:-3001}:3000"
@@ -181,8 +223,9 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - API_INTERNAL_URL=http://doc-server-v2:8080
-      - AUTH_SECRET=${AUTH_SECRET:-smk-portal-dev-auth-secret-32-chars-2026!}
+      - AUTH_SECRET=${AUTH_SECRET:-}
       - AUTH_TRUST_HOST=true
+      - AUTH_COOKIE_SECURE=${AUTH_COOKIE_SECURE:-true}
     depends_on:
       doc-server-v2:
         condition: service_healthy
