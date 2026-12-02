@@ -11,7 +11,7 @@ public interface IRefreshTokenStore
 
     Task<RefreshTokenRecord?> FindByTokenHashAsync(string tokenHashHex, CancellationToken ct);
 
-    Task MarkReplacedAsync(Guid tokenId, Guid replacedById, DateTimeOffset revokedAt, CancellationToken ct);
+    Task<bool> MarkReplacedAsync(Guid tokenId, Guid replacedById, DateTimeOffset revokedAt, CancellationToken ct);
 
     Task RevokeFamilyAsync(Guid familyId, DateTimeOffset revokedAt, CancellationToken ct);
 }

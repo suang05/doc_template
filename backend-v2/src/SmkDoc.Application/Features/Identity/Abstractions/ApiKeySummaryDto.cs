@@ -1,9 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
+using SmkDoc.Application.Common.Models;
 
 namespace SmkDoc.Application.Features.Identity.Abstractions;
 
 [ExcludeFromCodeCoverage]
-public sealed record ApiKeySummaryDto
+public sealed record ApiKeySummaryDto : IVersionedDto
 {
     public required Guid Id { get; init; }
 
@@ -16,6 +17,8 @@ public sealed record ApiKeySummaryDto
     public DateTimeOffset? ExpiresAt { get; init; }
 
     public DateTimeOffset? RevokedAt { get; init; }
+
+    public required long Version { get; init; }
 
     public required DateTimeOffset CreatedAt { get; init; }
 }

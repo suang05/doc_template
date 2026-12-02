@@ -103,7 +103,7 @@ public sealed partial class TenantResolutionMiddleware(
             await EnsureTenantActiveAsync(tenantStatusReader, tenantId, context.RequestAborted);
             LogSuperAdminDataPlaneAccess(logger, userId, tenantId, context.Request.Path.Value ?? string.Empty);
 
-            using var adminScope = tenantBinder.BeginUserTenantScope(tenantId, callerIdentity, userId);
+            using var adminScope = tenantBinder.BeginSuperAdminTenantScope(tenantId, callerIdentity, userId);
             await next(context);
             return;
         }

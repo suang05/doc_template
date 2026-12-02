@@ -147,6 +147,7 @@ public sealed class IdentityReadModel(AppDbContext dbContext) : IIdentityReadMod
                 Scope = k.Scope.ToString(),
                 ExpiresAt = k.ExpiresAt,
                 RevokedAt = k.RevokedAt,
+                Version = k.Version,
                 CreatedAt = k.CreatedAt,
             })
             .ToListAsync(ct);

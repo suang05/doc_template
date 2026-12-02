@@ -54,6 +54,32 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
             operation.Security = [];
         }
 
+        var relativePath = (context.Description.RelativePath ?? string.Empty).TrimStart('/');
+        if (IsDataPlanePath(relativePath))
+        {
+            operation.Parameters ??= [];
+            if (!operation.Parameters.Any(p => string.Equals(p.Name, "Tenant-Id", StringComparison.OrdinalIgnoreCase)))
+            {
+                operation.Parameters.Add(new OpenApiParameter
+                {
+                    Name = "Tenant-Id",
+                    In = ParameterLocation.Header,
+                    Required = true,
+                    Description = "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+                    Schema = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String,
+                        Format = "uuid",
+                    },
+                });
+            }
+        }
+
         return Task.CompletedTask;
     }
+
+    private static bool IsDataPlanePath(string relativePath) =>
+        relativePath.StartsWith("api/v1/", StringComparison.OrdinalIgnoreCase)
+        && !relativePath.StartsWith("api/v1/management/", StringComparison.OrdinalIgnoreCase)
+        && !relativePath.StartsWith("api/v1/auth/", StringComparison.OrdinalIgnoreCase);
 }

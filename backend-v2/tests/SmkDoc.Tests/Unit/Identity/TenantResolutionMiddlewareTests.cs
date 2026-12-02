@@ -210,6 +210,41 @@ public sealed class TenantResolutionMiddlewareTests
         scope.Received(1).Dispose();
     }
 
+    [Fact]
+    public async Task SuperAdmin_On_DataPlane_Should_Bind_SuperAdminTenantScope()
+    {
+        var userId = Guid.CreateVersion7();
+        var tenantId = Guid.CreateVersion7();
+        var nextCalled = false;
+        var middleware = new TenantResolutionMiddleware(
+            _ =>
+            {
+                nextCalled = true;
+                return Task.CompletedTask;
+            },
+            NullLogger<TenantResolutionMiddleware>.Instance);
+
+        var scope = Substitute.For<IDisposable>();
+        var binder = Substitute.For<IRequestTenantBinder>();
+        binder.BeginSuperAdminTenantScope(tenantId, "user:alice@acme.example", userId).Returns(scope);
+
+        var statusReader = Substitute.For<ITenantStatusReader>();
+        statusReader.GetStatusAsync(tenantId, Arg.Any<CancellationToken>()).Returns("Active");
+
+        var httpContext = CreatePortalContext("/api/v1/api-keys", userId, "SuperAdmin");
+        httpContext.Request.Headers["Tenant-Id"] = tenantId.ToString("D");
+
+        await middleware.InvokeAsync(
+            httpContext,
+            binder,
+            Substitute.For<IUserMembershipReader>(),
+            statusReader);
+
+        Assert.True(nextCalled);
+        binder.Received(1).BeginSuperAdminTenantScope(tenantId, "user:alice@acme.example", userId);
+        scope.Received(1).Dispose();
+    }
+
     private static DefaultHttpContext CreatePortalContext(string path, Guid userId, string systemRole)
     {
         var context = new DefaultHttpContext();

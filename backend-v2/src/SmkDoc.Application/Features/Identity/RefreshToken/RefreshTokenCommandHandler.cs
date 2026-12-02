@@ -39,7 +39,12 @@ public sealed class RefreshTokenCommandHandler(
         var nextRefresh = tokenIssuer.GenerateRefreshToken();
         var newTokenId = await refreshTokenStore.CreateAsync(
             user.Id.Value, existing.FamilyId, nextRefresh.TokenHashHex, nextRefresh.ExpiresAt, cancellationToken);
-        await refreshTokenStore.MarkReplacedAsync(existing.Id, newTokenId, now, cancellationToken);
+        var replaced = await refreshTokenStore.MarkReplacedAsync(existing.Id, newTokenId, now, cancellationToken);
+        if (!replaced)
+        {
+            await refreshTokenStore.RevokeFamilyAsync(existing.FamilyId, now, cancellationToken);
+            throw new UnauthorizedAccessException("Refresh token reuse detected; session family revoked.");
+        }
 
         var subject = new UserTokenSubject(user.Id.Value, user.Email.Value, user.DisplayName, user.SystemRole.ToString());
         var access = tokenIssuer.IssueAccessToken(subject);

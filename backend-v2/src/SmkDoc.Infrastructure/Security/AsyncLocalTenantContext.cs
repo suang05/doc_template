@@ -45,11 +45,14 @@ public sealed class AsyncLocalTenantContext : ITenantContext, ITenantScope, IReq
     public IDisposable BeginUserTenantScope(Guid tenantId, string callerIdentity, Guid userId) =>
         BeginTenantScope(new TenantId(tenantId), callerIdentity, ActorType.User, userId);
 
+    public IDisposable BeginSuperAdminTenantScope(Guid tenantId, string callerIdentity, Guid userId) =>
+        BeginTenantScope(new TenantId(tenantId), callerIdentity, ActorType.SuperAdmin, userId);
+
     public IDisposable BeginApiKeyTenantScope(Guid tenantId, string callerIdentity, Guid apiKeyId) =>
         BeginTenantScope(new TenantId(tenantId), callerIdentity, ActorType.ApiKey, apiKeyId);
 
     public IDisposable BeginSuperAdminControlPlaneScope(string callerIdentity, Guid userId) =>
-        BeginControlPlaneScope(callerIdentity, ActorType.User, userId);
+        BeginControlPlaneScope(callerIdentity, ActorType.SuperAdmin, userId);
 
     private sealed record TenantState(
         TenantId? TenantId,

@@ -171,6 +171,16 @@
               "format": "int32",
               "default": 50
             }
+          },
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1336,6 +1346,16 @@
               "format": "int32",
               "default": 20
             }
+          },
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1447,6 +1467,18 @@
         ],
         "summary": "Issues a new M2M API key for the active tenant and returns the plaintext secret once.",
         "operationId": "Identity_CreateApiKey",
+        "parameters": [
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1582,6 +1614,16 @@
           {
             "name": "id",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2575,6 +2617,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -2686,6 +2738,18 @@
         ],
         "summary": "Adds an existing or newly provisioned user to the active tenant with a tenant role.",
         "operationId": "Identity_AddTenantUser",
+        "parameters": [
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2826,6 +2890,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -2941,6 +3015,16 @@
           {
             "name": "id",
             "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Tenant-Id",
+            "in": "header",
+            "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3071,6 +3155,7 @@
           "name",
           "keyPrefix",
           "scope",
+          "version",
           "createdAt"
         ],
         "type": "object",
@@ -3101,6 +3186,10 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           },
           "createdAt": {
             "type": "string",
@@ -3367,6 +3456,7 @@
           "keyPrefix",
           "plainTextKey",
           "scope",
+          "version",
           "createdAt"
         ],
         "type": "object",
@@ -3393,6 +3483,10 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           },
           "createdAt": {
             "type": "string",

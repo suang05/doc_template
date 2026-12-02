@@ -73,14 +73,15 @@ public sealed class PostgresRefreshTokenStore(
             new CommandDefinition(FindSql, new { TokenHash = tokenHashHex }, cancellationToken: ct));
     }
 
-    public async Task MarkReplacedAsync(Guid tokenId, Guid replacedById, DateTimeOffset revokedAt, CancellationToken ct)
+    public async Task<bool> MarkReplacedAsync(Guid tokenId, Guid replacedById, DateTimeOffset revokedAt, CancellationToken ct)
     {
         await using var conn = await dataSource.OpenConnectionAsync(ct);
-        await conn.ExecuteAsync(
+        var affected = await conn.ExecuteAsync(
             new CommandDefinition(
                 MarkReplacedSql,
                 new { TokenId = tokenId, ReplacedById = replacedById, RevokedAt = revokedAt },
                 cancellationToken: ct));
+        return affected == 1;
     }
 
     public async Task RevokeFamilyAsync(Guid familyId, DateTimeOffset revokedAt, CancellationToken ct)

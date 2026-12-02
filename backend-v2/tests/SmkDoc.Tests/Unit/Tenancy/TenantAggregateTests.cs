@@ -1,3 +1,5 @@
+using SmkDoc.Application.Features.Tenancy.Abstractions;
+using SmkDoc.Application.Features.Tenancy.UpdateTenantQuota;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Tenancy;
@@ -94,5 +96,25 @@ public sealed class TenantAggregateTests
             WebhookConfig.Create(new Uri("ftp://hooks.acme.example/file"), "v1:nonce:cipher:tag", true));
         Assert.Throws<DomainValidationException>(() =>
             WebhookConfig.Create(new Uri("/relative/path", UriKind.Relative), "v1:nonce:cipher:tag", true));
+    }
+
+    [Fact]
+    public async Task UpdateTenantQuotaCommandValidator_Should_Collect_All_Invalid_Quota_Fields()
+    {
+        var validator = new UpdateTenantQuotaCommandValidator();
+        var command = new UpdateTenantQuotaCommand(
+            Guid.CreateVersion7(),
+            new TenantQuotaDto
+            {
+                MaxTemplatesPerTenant = 0,
+                MaxDocumentsPerMonth = -1,
+                MaxBatchItems = 501,
+                MaxStorageMb = 10,
+                RetentionDays = 0,
+            });
+
+        var result = await validator.ValidateAsync(command);
+        Assert.False(result.IsValid);
+        Assert.Equal(5, result.Errors.Count);
     }
 }

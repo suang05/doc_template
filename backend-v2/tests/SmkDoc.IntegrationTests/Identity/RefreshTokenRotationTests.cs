@@ -117,4 +117,82 @@ public sealed class RefreshTokenRotationTests(PostgresIntegrationFixture fixture
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             refreshHandler.Handle(new RefreshTokenCommand(tokens.RefreshToken), CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Concurrent_Refresh_Replay_Should_Detect_Race_And_Revoke_Entire_Family()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var hasher = new BcryptPasswordHasher();
+        var tokenIssuer = new JwtTokenIssuer(
+            Options.Create(new AuthOptions
+            {
+                JwtIssuer = "smk-doc-server",
+                JwtAudience = "smk-doc-portal",
+                JwtSigningKey = new string('s', 48),
+                ApiKeyHmacPepper = new string('p', 40),
+            }),
+            TimeProvider.System);
+
+        var tenantContext = new AsyncLocalTenantContext();
+        using (tenantContext.BeginControlPlaneScope("system:test", ActorType.System))
+        {
+            await using var seedDb = fixture.CreateAppDbContext(tenantContext);
+            seedDb.Users.Add(User.Create(
+                EmailAddress.Create("race@smk.local"),
+                hasher.Hash("RacePassword123!"),
+                "Race User",
+                SystemRole.User,
+                now));
+            await seedDb.SaveChangesAsync();
+        }
+
+        string initialRefresh;
+        await using (var loginDb = fixture.CreateAppDbContext(tenantContext))
+        {
+            var loginHandler = new LoginCommandHandler(
+                new UserRepository(loginDb),
+                hasher,
+                tokenIssuer,
+                new PostgresRefreshTokenStore(fixture.AppDataSource, TimeProvider.System));
+            var tokens = await loginHandler.Handle(new LoginCommand("race@smk.local", "RacePassword123!"), CancellationToken.None);
+            initialRefresh = tokens.RefreshToken;
+        }
+
+        // Fire two concurrent refresh attempts using the exact same token on independent DbContexts
+        async Task<(bool Succeeded, string? NextToken)> AttemptRefreshAsync()
+        {
+            await using var reqDb = fixture.CreateAppDbContext(new AsyncLocalTenantContext());
+            var handler = new RefreshTokenCommandHandler(
+                new UserRepository(reqDb),
+                tokenIssuer,
+                new PostgresRefreshTokenStore(fixture.AppDataSource, TimeProvider.System),
+                TimeProvider.System);
+            try
+            {
+                var result = await handler.Handle(new RefreshTokenCommand(initialRefresh), CancellationToken.None);
+                return (true, result.RefreshToken);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return (false, null);
+            }
+        }
+
+        var results = await Task.WhenAll(AttemptRefreshAsync(), AttemptRefreshAsync());
+        Assert.Contains(results, r => !r.Succeeded);
+
+        // Even if one attempt completed before reuse detection fired, the loser's family revocation MUST invalidate any issued successor
+        foreach (var winningToken in results.Where(r => r.Succeeded && r.NextToken is not null).Select(r => r.NextToken!))
+        {
+            await using var verifyDb = fixture.CreateAppDbContext(new AsyncLocalTenantContext());
+            var verifyHandler = new RefreshTokenCommandHandler(
+                new UserRepository(verifyDb),
+                tokenIssuer,
+                new PostgresRefreshTokenStore(fixture.AppDataSource, TimeProvider.System),
+                TimeProvider.System);
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                verifyHandler.Handle(new RefreshTokenCommand(winningToken), CancellationToken.None));
+        }
+    }
 }

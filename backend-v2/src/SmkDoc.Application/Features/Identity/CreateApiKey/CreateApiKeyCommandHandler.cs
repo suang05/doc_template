@@ -45,6 +45,7 @@ public sealed class CreateApiKeyCommandHandler(
             PlainTextKey = generated.PlainTextKey,
             Scope = apiKey.Scope.ToString(),
             ExpiresAt = apiKey.ExpiresAt,
+            Version = apiKey.Version,
             CreatedAt = apiKey.CreatedAt,
         };
     }
