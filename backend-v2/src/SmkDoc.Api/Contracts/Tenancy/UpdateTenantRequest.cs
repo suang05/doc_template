@@ -13,5 +13,7 @@ public sealed record UpdateTenantRequest
 
     public bool? WebhookEnabled { get; init; }
 
+    public bool? ClearWebhook { get; init; }
+
     public IReadOnlyList<string>? AllowedEgressCidrs { get; init; }
 }

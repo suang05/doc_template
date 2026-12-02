@@ -6,6 +6,9 @@ public static class CacheKeys
 {
     public static string AuthKey(string keyPrefix) => $"auth:key:{keyPrefix}";
 
+    public static string UserStatus(Guid userId) =>
+        string.Create(CultureInfo.InvariantCulture, $"auth:user:{userId:D}");
+
     public static string TenantStatus(Guid tenantId) =>
         string.Create(CultureInfo.InvariantCulture, $"tenant:status:{tenantId:D}");
 

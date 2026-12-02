@@ -18,11 +18,14 @@ public static class OptionsServiceExtensions
         RegisterValidated<EncryptionOptions>(services, EncryptionOptions.SectionName, validateOnStart);
         RegisterValidated<AuthOptions>(services, AuthOptions.SectionName, validateOnStart);
         RegisterValidated<EgressPolicyOptions>(services, EgressPolicyOptions.SectionName, validateOnStart);
+        RegisterValidated<ProxyOptions>(services, ProxyOptions.SectionName, validateOnStart);
         RegisterValidated<SmtpOptions>(services, SmtpOptions.SectionName, validateOnStart);
         RegisterValidated<WorkerOptions>(services, WorkerOptions.SectionName, validateOnStart);
 
         services.AddSingleton<IValidateOptions<EncryptionOptions>, EncryptionOptionsValidator>();
+        services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
         services.AddSingleton<IValidateOptions<SmtpOptions>, SmtpOptionsValidator>();
+        services.AddSingleton<IValidateOptions<WorkerOptions>, WorkerOptionsValidator>();
 
         return services;
     }

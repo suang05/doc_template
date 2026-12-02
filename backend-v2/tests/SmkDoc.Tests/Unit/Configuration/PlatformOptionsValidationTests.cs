@@ -94,4 +94,41 @@ public sealed class PlatformOptionsValidationTests
         Assert.Single(bound.EffectiveRoles);
         Assert.Equal("OutboxRelay", bound.EffectiveRoles[0]);
     }
+
+    [Fact]
+    public void AuthOptionsValidator_Should_Require_Valid_Base64_At_Least_32_Bytes()
+    {
+        var valid = new AuthOptions
+        {
+            ApiKeyHmacPepper = ValidAesKeyBase64,
+            JwtSigningKey = ValidAesKeyBase64,
+            JwtIssuer = "SmkDoc",
+            JwtAudience = "SmkDoc.Portal",
+        };
+        Assert.True(new AuthOptionsValidator().Validate(null, valid).Succeeded);
+
+        var nonBase64 = new AuthOptions
+        {
+            ApiKeyHmacPepper = "not-valid-base64-even-though-longer-than-32-chars!!!",
+            JwtSigningKey = Convert.ToBase64String(new byte[16]),
+            JwtIssuer = "SmkDoc",
+            JwtAudience = "SmkDoc.Portal",
+        };
+        var failResult = new AuthOptionsValidator().Validate(null, nonBase64);
+        Assert.True(failResult.Failed);
+        Assert.NotNull(failResult.Failures);
+        Assert.Equal(2, failResult.Failures.Count());
+    }
+
+    [Fact]
+    public void WorkerOptionsValidator_Should_Reject_Unsupported_Role_Names()
+    {
+        var valid = new WorkerOptions();
+        valid.EnabledRoles.Add("OutboxRelay");
+        Assert.True(new WorkerOptionsValidator().Validate(null, valid).Succeeded);
+
+        var invalid = new WorkerOptions();
+        invalid.EnabledRoles.Add("UnknownWorkerRole");
+        Assert.True(new WorkerOptionsValidator().Validate(null, invalid).Failed);
+    }
 }

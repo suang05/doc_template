@@ -36,6 +36,7 @@ public sealed class ArchitectureFirewallTests
                 "SmkDoc.Worker",
                 "SmkDoc.Migrator",
                 "Microsoft.EntityFrameworkCore",
+                "FluentValidation",
                 "MediatR",
                 "Npgsql",
                 "Dapper",
@@ -368,9 +369,11 @@ public sealed class ArchitectureFirewallTests
                     violations.Add($"{handler.Name}: must not inject ISender/IMediator");
                 }
 
-                if (isQueryHandler && param.ParameterType.Name.EndsWith("Repository", StringComparison.Ordinal))
+                if (isQueryHandler
+                    && (param.ParameterType.Name.EndsWith("Repository", StringComparison.Ordinal)
+                        || param.ParameterType == typeof(IUnitOfWork)))
                 {
-                    violations.Add($"{handler.Name}: QueryHandler must not inject write repository {param.ParameterType.Name}");
+                    violations.Add($"{handler.Name}: QueryHandler must not inject write persistence dependency {param.ParameterType.Name}");
                 }
             }
         }

@@ -2,6 +2,9 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
+using SmkDoc.Api.Binders;
+using SmkDoc.Api.Contracts.Common;
+using SmkDoc.Application.Common.Models;
 
 namespace SmkDoc.Api.Extensions;
 
@@ -15,9 +18,15 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
         ("403", "Insufficient role/scope or egress denied (RFC 9457 ProblemDetails)."),
         ("404", "Resource not found or belongs to another tenant (RFC 9457 ProblemDetails)."),
         ("409", "Domain conflict or duplicate resource (RFC 9457 ProblemDetails)."),
+        ("412", "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails)."),
+        ("413", "Request payload exceeds configured size limit (RFC 9457 ProblemDetails)."),
+        ("415", "Unsupported request Content-Type media type (RFC 9457 ProblemDetails)."),
         ("422", "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails)."),
+        ("428", "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails)."),
         ("429", "Rate limit exceeded (RFC 9457 ProblemDetails)."),
         ("500", "Unexpected server error (RFC 9457 ProblemDetails)."),
+        ("503", "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails)."),
+        ("504", "Upstream operation timed out (RFC 9457 ProblemDetails)."),
     ];
 
     public Task TransformAsync(
@@ -57,25 +66,88 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
         var relativePath = (context.Description.RelativePath ?? string.Empty).TrimStart('/');
         if (IsDataPlanePath(relativePath))
         {
-            operation.Parameters ??= [];
-            if (!operation.Parameters.Any(p => string.Equals(p.Name, "Tenant-Id", StringComparison.OrdinalIgnoreCase)))
-            {
-                operation.Parameters.Add(new OpenApiParameter
-                {
-                    Name = "Tenant-Id",
-                    In = ParameterLocation.Header,
-                    Required = true,
-                    Description = "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
-                    Schema = new OpenApiSchema
-                    {
-                        Type = JsonSchemaType.String,
-                        Format = "uuid",
-                    },
-                });
-            }
+            EnsureHeaderParameter(
+                operation,
+                "Tenant-Id",
+                "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
+                "uuid");
         }
 
+        if (UsesIfMatchBinder(context))
+        {
+            EnsureHeaderParameter(
+                operation,
+                "If-Match",
+                "Quoted entity version precondition header in the format \"v{version}\" (e.g. \"v3\").",
+                null);
+        }
+
+        AttachETagResponseHeaderIfVersioned(operation, context);
         return Task.CompletedTask;
+    }
+
+    private static void EnsureHeaderParameter(
+        OpenApiOperation operation,
+        string headerName,
+        string description,
+        string? format)
+    {
+        operation.Parameters ??= [];
+        if (operation.Parameters.Any(p => string.Equals(p.Name, headerName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        operation.Parameters.Add(new OpenApiParameter
+        {
+            Name = headerName,
+            In = ParameterLocation.Header,
+            Required = true,
+            Description = description,
+            Schema = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String,
+                Format = format,
+            },
+        });
+    }
+
+    private static bool UsesIfMatchBinder(OpenApiOperationTransformerContext context) =>
+        context.Description.ParameterDescriptions.Any(p =>
+            p.BindingInfo?.BinderType == typeof(IfMatchVersionModelBinder));
+
+    private static void AttachETagResponseHeaderIfVersioned(
+        OpenApiOperation operation,
+        OpenApiOperationTransformerContext context)
+    {
+        var returnsVersioned = context.Description.SupportedResponseTypes.Any(r =>
+            r.StatusCode is >= 200 and < 300
+            && r.Type is { IsGenericType: true } type
+            && type.GetGenericTypeDefinition() == typeof(ApiResponse<>)
+            && typeof(IVersionedDto).IsAssignableFrom(type.GetGenericArguments()[0]));
+
+        if (!returnsVersioned || operation.Responses is null)
+        {
+            return;
+        }
+
+        foreach (var (status, response) in operation.Responses)
+        {
+            if (status is not ("200" or "201") || response is not OpenApiResponse concrete)
+            {
+                continue;
+            }
+
+            concrete.Headers ??= new Dictionary<string, IOpenApiHeader>(StringComparer.Ordinal);
+            if (!concrete.Headers.ContainsKey("ETag"))
+            {
+                concrete.Headers["ETag"] = new OpenApiHeader
+                {
+                    Description = "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+                };
+            }
+        }
     }
 
     private static bool IsDataPlanePath(string relativePath) =>

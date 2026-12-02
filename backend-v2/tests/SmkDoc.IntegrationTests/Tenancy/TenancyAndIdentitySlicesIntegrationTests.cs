@@ -92,6 +92,7 @@ public sealed class TenancyAndIdentitySlicesIntegrationTests(PostgresIntegration
 
         await using var verifyDb = fixture.CreateMigratorDbContext();
         var superAdminAudits = await verifyDb.AuditLogs
+            .IgnoreQueryFilters()
             .Where(a => a.ActorId == adminUserId && a.ActorType == ActorType.SuperAdmin)
             .ToListAsync();
         Assert.Equal(3, superAdminAudits.Count);
@@ -252,9 +253,76 @@ public sealed class TenancyAndIdentitySlicesIntegrationTests(PostgresIntegration
 
         var targetTenantId = (TenantId)tenantId;
         var dataPlaneSuperAdminAudits = await verifyDb.AuditLogs
+            .IgnoreQueryFilters()
             .Where(a => a.TenantId == targetTenantId && a.ActorType == ActorType.SuperAdmin)
             .ToListAsync();
         Assert.NotEmpty(dataPlaneSuperAdminAudits);
+    }
+
+    [Fact]
+    public async Task Deactivated_User_Should_Fail_CachedUserStatusReader_And_FnListUserMemberships_Immediately()
+    {
+        await using var cacheProvider = BuildLocalHybridCacheProvider();
+        var userStatusReader = new CachedUserStatusReader(
+            cacheProvider.GetRequiredService<HybridCache>(),
+            fixture.AppDataSource);
+        var membershipReader = new PostgresUserMembershipReader(fixture.AppDataSource);
+        var hasher = new BcryptPasswordHasher();
+
+        var tenantContext = new AsyncLocalTenantContext();
+        var rootId = Guid.CreateVersion7();
+
+        Guid tenantId;
+        Guid userId;
+        using (tenantContext.BeginSuperAdminControlPlaneScope("user:root@smk.local", rootId))
+        {
+            await using var db = fixture.CreateAppDbContext(tenantContext);
+            var createdTenant = await new CreateTenantCommandHandler(new TenantRepository(db), new UnitOfWork(db), TimeProvider.System)
+                .Handle(new CreateTenantCommand { Slug = "revocation-test", Name = "Revocation Test" }, CancellationToken.None);
+            tenantId = createdTenant.Id;
+        }
+
+        using (tenantContext.BeginSuperAdminTenantScope(tenantId, "user:root@smk.local", rootId))
+        {
+            await using var db = fixture.CreateAppDbContext(tenantContext);
+            var added = await new AddTenantUserCommandHandler(
+                tenantContext,
+                new UserRepository(db),
+                hasher,
+                new UnitOfWork(db),
+                TimeProvider.System).Handle(
+                new AddTenantUserCommand
+                {
+                    Email = "staff@revocation.local",
+                    DisplayName = "Staff Member",
+                    TenantRole = "Author",
+                    InitialPassword = "StaffPassword123!",
+                },
+                CancellationToken.None);
+            userId = added.UserId;
+        }
+
+        // Warm Tier A cache & verify active membership
+        var beforeStatus = await userStatusReader.GetStatusAsync(userId, CancellationToken.None);
+        Assert.NotNull(beforeStatus);
+        Assert.True(beforeStatus.IsActive);
+        Assert.Equal("Author", await membershipReader.GetUserTenantRoleAsync(userId, tenantId, CancellationToken.None));
+
+        // Deactivate user in DB and invalidate Tier A user status cache
+        using (tenantContext.BeginSuperAdminControlPlaneScope("user:root@smk.local", rootId))
+        {
+            await using var db = fixture.CreateAppDbContext(tenantContext);
+            var user = await db.Users.SingleAsync(u => u.Id == (Domain.Identity.UserId)userId);
+            user.Deactivate(TimeProvider.System.GetUtcNow());
+            await new UnitOfWork(db).CommitAsync(CancellationToken.None);
+            await userStatusReader.InvalidateAsync(userId, CancellationToken.None);
+        }
+
+        // Tier A user status MUST reflect inactive immediately AND fn_list_user_memberships MUST return null
+        var afterStatus = await userStatusReader.GetStatusAsync(userId, CancellationToken.None);
+        Assert.NotNull(afterStatus);
+        Assert.False(afterStatus.IsActive);
+        Assert.Null(await membershipReader.GetUserTenantRoleAsync(userId, tenantId, CancellationToken.None));
     }
 
     private static ServiceProvider BuildLocalHybridCacheProvider()

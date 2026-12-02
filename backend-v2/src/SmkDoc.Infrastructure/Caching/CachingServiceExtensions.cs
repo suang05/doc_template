@@ -3,6 +3,9 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Persistence;
 using StackExchange.Redis;
@@ -32,6 +35,12 @@ public static class CachingServiceExtensions
                 .WithDefaultEntryOptions(ConfigureDefaultEntryOptions)
                 .WithSerializer(new FusionCacheSystemTextJsonSerializer(PlatformJsonOptions.Default))
                 .AsHybridCache();
+
+            services.AddSingleton<IRateLimitPolicyEvaluator>(sp => new RedisRateLimitPolicyEvaluator(
+                sp.GetRequiredService<IOptions<RedisOptions>>(),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<RedisRateLimitPolicyEvaluator>>(),
+                multiplexer: null));
             return services;
         }
 
@@ -68,6 +77,12 @@ public static class CachingServiceExtensions
             .WithRegisteredDistributedCache()
             .WithRegisteredBackplane()
             .AsHybridCache();
+
+        services.AddSingleton<IRateLimitPolicyEvaluator>(sp => new RedisRateLimitPolicyEvaluator(
+            sp.GetRequiredService<IOptions<RedisOptions>>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<RedisRateLimitPolicyEvaluator>>(),
+            sp.GetRequiredService<IConnectionMultiplexer>()));
 
         return services;
     }

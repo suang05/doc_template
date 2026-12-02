@@ -61,6 +61,7 @@ public sealed class SuperAdminBootstrapTests(PostgresIntegrationFixture fixture)
             Assert.True(hasher.Verify("BootstrapPassword123!", users[0].PasswordHash));
 
             var audit = await verifyDb.AuditLogs
+                .IgnoreQueryFilters()
                 .SingleAsync(a => a.CallerIdentity == "system:bootstrap" && a.ResourceType == nameof(User));
             Assert.Null(audit.TenantId);
             Assert.Equal(ActorType.System, audit.ActorType);

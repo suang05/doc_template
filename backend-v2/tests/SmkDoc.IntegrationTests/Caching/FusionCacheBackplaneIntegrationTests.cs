@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Infrastructure.Caching;
 using SmkDoc.IntegrationTests.Fixtures;
 using Xunit;
@@ -124,6 +125,29 @@ public sealed class FusionCacheBackplaneIntegrationTests(RedisIntegrationFixture
         Assert.Equal("Active", tierAResult);
     }
 
+    [Fact]
+    public async Task RedisRateLimitPolicyEvaluator_Should_Enforce_Window_Limit_And_FailOpen_On_Outage()
+    {
+        await using var pod = BuildPodServices(fixture.ConnectionString);
+        var evaluator = pod.GetRequiredService<IRateLimitPolicyEvaluator>();
+        var partition = $"ip:{Guid.CreateVersion7():N}";
+
+        for (var i = 0; i < 3; i++)
+        {
+            var allowed = await evaluator.EvaluateAsync("auth-login", partition, 3, TimeSpan.FromSeconds(30), CancellationToken.None);
+            Assert.True(allowed.Allowed);
+        }
+
+        var denied = await evaluator.EvaluateAsync("auth-login", partition, 3, TimeSpan.FromSeconds(30), CancellationToken.None);
+        Assert.False(denied.Allowed);
+        Assert.InRange(denied.RetryAfterSeconds, 1, 30);
+
+        await using var offlinePod = BuildPodServices("127.0.0.1:1");
+        var offlineEvaluator = offlinePod.GetRequiredService<IRateLimitPolicyEvaluator>();
+        var failOpen = await offlineEvaluator.EvaluateAsync("auth-login", partition, 1, TimeSpan.FromSeconds(30), CancellationToken.None);
+        Assert.True(failOpen.Allowed);
+    }
+
     private static ServiceProvider BuildPodServices(string redisConnectionString)
     {
         var config = new ConfigurationBuilder()
@@ -136,6 +160,7 @@ public sealed class FusionCacheBackplaneIntegrationTests(RedisIntegrationFixture
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton(TimeProvider.System);
         services.AddPlatformCaching(config);
         return services.BuildServiceProvider();
     }

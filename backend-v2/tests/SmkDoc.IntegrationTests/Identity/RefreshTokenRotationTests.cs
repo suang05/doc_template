@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SmkDoc.Application.Features.Identity.Login;
 using SmkDoc.Application.Features.Identity.Logout;
@@ -90,16 +91,19 @@ public sealed class RefreshTokenRotationTests(PostgresIntegrationFixture fixture
             }),
             TimeProvider.System);
 
+        var logoutUserId = Guid.Empty;
         var tenantContext = new AsyncLocalTenantContext();
         using (tenantContext.BeginControlPlaneScope("system:test", ActorType.System))
         {
             await using var seedDb = fixture.CreateAppDbContext(tenantContext);
-            seedDb.Users.Add(User.Create(
+            var seeded = User.Create(
                 EmailAddress.Create("logout@smk.local"),
                 hasher.Hash("LogoutPass123!"),
                 "Logout User",
                 SystemRole.User,
-                now));
+                now);
+            logoutUserId = seeded.Id.Value;
+            seedDb.Users.Add(seeded);
             await seedDb.SaveChangesAsync();
         }
 
@@ -110,8 +114,12 @@ public sealed class RefreshTokenRotationTests(PostgresIntegrationFixture fixture
         var loginHandler = new LoginCommandHandler(userRepo, hasher, tokenIssuer, refreshStore);
         var tokens = await loginHandler.Handle(new LoginCommand("logout@smk.local", "LogoutPass123!"), CancellationToken.None);
 
-        var logoutHandler = new LogoutCommandHandler(tokenIssuer, refreshStore, TimeProvider.System);
-        await logoutHandler.Handle(new LogoutCommand(tokens.RefreshToken), CancellationToken.None);
+        var logoutHandler = new LogoutCommandHandler(
+            tokenIssuer,
+            refreshStore,
+            TimeProvider.System,
+            NullLogger<LogoutCommandHandler>.Instance);
+        await logoutHandler.Handle(new LogoutCommand(logoutUserId, tokens.RefreshToken), CancellationToken.None);
 
         var refreshHandler = new RefreshTokenCommandHandler(userRepo, tokenIssuer, refreshStore, TimeProvider.System);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>

@@ -71,38 +71,47 @@ public sealed class PostgresIdempotencyStore(
             new CommandDefinition(SetLocalRlsSql, new { Tid = tenantId.Value.ToString("D") }, tx, cancellationToken: ct));
 
         var now = timeProvider.GetUtcNow();
-        var acquiredRow = await conn.QuerySingleOrDefaultAsync<IdempotencyRow>(
-            new CommandDefinition(
-                AcquireSql,
-                new
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenantId.Value,
-                    CredentialId = credentialId,
-                    Key = idempotencyKey,
-                    Fingerprint = payloadFingerprint,
-                    Now = now,
-                    LockedUntil = now.Add(LeaseDuration),
-                    ExpiresAt = now.Add(RetentionDuration),
-                },
-                tx,
-                cancellationToken: ct));
-
-        if (acquiredRow is not null)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            await tx.CommitAsync(ct);
-            return MapRow(acquiredRow, acquired: true);
+            var acquiredRow = await conn.QuerySingleOrDefaultAsync<IdempotencyRow>(
+                new CommandDefinition(
+                    AcquireSql,
+                    new
+                    {
+                        Id = Guid.CreateVersion7(),
+                        TenantId = tenantId.Value,
+                        CredentialId = credentialId,
+                        Key = idempotencyKey,
+                        Fingerprint = payloadFingerprint,
+                        Now = now,
+                        LockedUntil = now.Add(LeaseDuration),
+                        ExpiresAt = now.Add(RetentionDuration),
+                    },
+                    tx,
+                    cancellationToken: ct));
+
+            if (acquiredRow is not null)
+            {
+                await tx.CommitAsync(ct);
+                return MapRow(acquiredRow, acquired: true);
+            }
+
+            var existingRow = await conn.QuerySingleOrDefaultAsync<IdempotencyRow>(
+                new CommandDefinition(
+                    SelectExistingSql,
+                    new { TenantId = tenantId.Value, CredentialId = credentialId, Key = idempotencyKey },
+                    tx,
+                    cancellationToken: ct));
+
+            if (existingRow is not null)
+            {
+                await tx.CommitAsync(ct);
+                return MapRow(existingRow, acquired: false);
+            }
         }
 
-        var existingRow = await conn.QuerySingleAsync<IdempotencyRow>(
-            new CommandDefinition(
-                SelectExistingSql,
-                new { TenantId = tenantId.Value, CredentialId = credentialId, Key = idempotencyKey },
-                tx,
-                cancellationToken: ct));
-
-        await tx.CommitAsync(ct);
-        return MapRow(existingRow, acquired: false);
+        throw new InvalidOperationException(
+            $"Unable to acquire or read idempotency record '{idempotencyKey}' after concurrent release retries.");
     }
 
     public async Task ReleaseInProgressAsync(Guid recordId, CancellationToken ct)

@@ -12,17 +12,21 @@ using SmkDoc.Infrastructure.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var isOpenApiBuildTool = string.Equals(
-    Assembly.GetEntryAssembly()?.GetName().Name,
-    "GetDocument.Insider",
-    StringComparison.Ordinal);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 5 * 1024 * 1024;
+});
+
+var entryAssemblyName = Assembly.GetEntryAssembly()?.GetName().Name;
+var isDesignTimeTool = string.Equals(entryAssemblyName, "GetDocument.Insider", StringComparison.Ordinal)
+    || string.Equals(entryAssemblyName, "ef", StringComparison.Ordinal);
 
 builder.Services
     .AddApplicationServices()
-    .AddInfrastructureRuntime(builder.Configuration, validateOptionsOnStart: !isOpenApiBuildTool)
+    .AddInfrastructureRuntime(builder.Configuration, validateOptionsOnStart: !isDesignTimeTool)
     .AddPresentationKernel();
 
-if (!isOpenApiBuildTool)
+if (!isDesignTimeTool)
 {
     builder.Services
         .AddInfrastructureObservability("SmkDoc.Api", builder.Configuration)
@@ -33,6 +37,7 @@ if (!isOpenApiBuildTool)
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
@@ -40,6 +45,8 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
+app.UseRouting();
+app.UseMiddleware<RateLimitingMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();

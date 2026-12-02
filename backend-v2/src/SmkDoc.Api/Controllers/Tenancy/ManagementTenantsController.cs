@@ -71,7 +71,8 @@ public sealed class ManagementTenantsController(ISender sender) : ControllerBase
                 Name = request.Name,
                 WebhookCallbackUrl = request.WebhookCallbackUrl,
                 WebhookHmacSecret = request.WebhookHmacSecret,
-                WebhookEnabled = request.WebhookEnabled ?? false,
+                WebhookEnabled = request.WebhookEnabled,
+                ClearWebhook = request.ClearWebhook ?? false,
                 AllowedEgressCidrs = request.AllowedEgressCidrs,
             },
             ct);

@@ -86,16 +86,41 @@ public sealed class TenantAggregateTests
     }
 
     [Fact]
-    public void WebhookConfig_Create_Should_Require_Http_Or_Https_Absolute_Uri()
+    public void WebhookConfig_Create_Should_Require_Https_By_Default_And_Allow_Http_Only_When_Opted_In()
     {
         var valid = WebhookConfig.Create(new Uri("https://hooks.acme.example/doc-events"), "v1:nonce:cipher:tag", true);
         Assert.Equal("https://hooks.acme.example/doc-events", valid.CallbackUrl);
         Assert.True(valid.IsEnabled);
 
         Assert.Throws<DomainValidationException>(() =>
+            WebhookConfig.Create(new Uri("http://hooks.acme.example/doc-events"), "v1:nonce:cipher:tag", true));
+
+        var devHttp = WebhookConfig.Create(
+            new Uri("http://localhost:9999/webhook"),
+            "v1:nonce:cipher:tag",
+            true,
+            allowInsecureHttp: true);
+        Assert.Equal("http://localhost:9999/webhook", devHttp.CallbackUrl);
+
+        Assert.Throws<DomainValidationException>(() =>
             WebhookConfig.Create(new Uri("ftp://hooks.acme.example/file"), "v1:nonce:cipher:tag", true));
         Assert.Throws<DomainValidationException>(() =>
             WebhookConfig.Create(new Uri("/relative/path", UriKind.Relative), "v1:nonce:cipher:tag", true));
+    }
+
+    [Theory]
+    [InlineData("10.20.0.0/16", true)]
+    [InlineData("203.0.113.10/32", true)]
+    [InlineData("0.0.0.0/0", false)]
+    [InlineData("::/0", false)]
+    [InlineData("127.0.0.1/32", false)]
+    [InlineData("169.254.169.254/32", false)]
+    [InlineData("fe80::/10", false)]
+    [InlineData("not-a-cidr", false)]
+    [InlineData("10.20.0.1", false)]
+    public void EgressCidrRules_Should_Enforce_Valid_NonWildcard_NonLoopback_NonImds_Cidrs(string cidr, bool expectedValid)
+    {
+        Assert.Equal(expectedValid, EgressCidrRules.IsValidCidr(cidr));
     }
 
     [Fact]

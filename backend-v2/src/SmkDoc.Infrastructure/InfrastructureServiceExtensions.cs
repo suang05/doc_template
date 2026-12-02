@@ -31,7 +31,7 @@ public static class InfrastructureServiceExtensions
     {
         services
             .AddPlatformOptions(validateOptionsOnStart)
-            .AddInfrastructureKernel(configuration)
+            .AddInfrastructureKernel(configuration, allowMissingConnectionString: !validateOptionsOnStart)
             .AddPlatformCaching(configuration)
             .AddPlatformHealthChecks();
 
@@ -41,7 +41,8 @@ public static class InfrastructureServiceExtensions
     public static IServiceCollection AddInfrastructureKernel(
         this IServiceCollection services,
         IConfiguration configuration,
-        string connectionStringName = "DefaultConnection")
+        string connectionStringName = "DefaultConnection",
+        bool allowMissingConnectionString = false)
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(PlatformJsonOptions.Default);
@@ -51,8 +52,17 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<ITenantScope>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
         services.AddScoped<IRequestTenantBinder>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
 
-        var connectionString = configuration.GetConnectionString(connectionStringName)
-            ?? "Host=localhost;Port=5433;Database=smkdoc;Username=smk_app";
+        var connectionString = configuration.GetConnectionString(connectionStringName);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            if (!allowMissingConnectionString)
+            {
+                throw new InvalidOperationException(
+                    $"Required PostgreSQL connection string 'ConnectionStrings:{connectionStringName}' is not configured.");
+            }
+
+            connectionString = "Host=127.0.0.1;Port=5432;Database=openapi_build_placeholder;Username=smk_app";
+        }
 
         services.AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString).Build());
 
@@ -71,6 +81,7 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<IApiKeyCrypto, HmacApiKeyCrypto>();
         services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
+        services.AddSingleton<IEgressRuntimePolicy, EgressRuntimePolicy>();
 
         // Tenancy & Identity Persistence
         services.AddScoped<ITenantRepository, TenantRepository>();
@@ -80,6 +91,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IAuditLogReadModel, AuditLogReadModel>();
         services.AddScoped<IIdentityReadModel, IdentityReadModel>();
         services.AddScoped<ITenantStatusReader, CachedTenantStatusReader>();
+        services.AddScoped<IUserStatusReader, CachedUserStatusReader>();
         services.AddScoped<IApiKeyAuthenticator, PostgresApiKeyAuthenticator>();
         services.AddScoped<IUserMembershipReader, PostgresUserMembershipReader>();
         services.AddScoped<IRefreshTokenStore, PostgresRefreshTokenStore>();

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using SmkDoc.Api.Filters;
@@ -22,6 +24,9 @@ public static class PresentationServiceExtensions
     {
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
+
+        services.AddOptions<ForwardedHeadersOptions>()
+            .Configure<IOptions<ProxyOptions>>((forwarded, proxyOpts) => ConfigureForwardedHeaders(forwarded, proxyOpts.Value));
 
         services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializer(options.SerializerOptions));
 
@@ -84,6 +89,28 @@ public static class PresentationServiceExtensions
         });
 
         return services;
+    }
+
+    private static void ConfigureForwardedHeaders(ForwardedHeadersOptions forwarded, ProxyOptions proxy)
+    {
+        forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        forwarded.ForwardLimit = proxy.ForwardLimit;
+
+        foreach (var rawProxy in proxy.KnownProxies)
+        {
+            if (IPAddress.TryParse(rawProxy, out var ip))
+            {
+                forwarded.KnownProxies.Add(ip);
+            }
+        }
+
+        foreach (var rawNetwork in proxy.KnownNetworks)
+        {
+            if (System.Net.IPNetwork.TryParse(rawNetwork, out var network))
+            {
+                forwarded.KnownIPNetworks.Add(network);
+            }
+        }
     }
 
     private static void ConfigureJwtBearer(JwtBearerOptions jwt, AuthOptions auth)

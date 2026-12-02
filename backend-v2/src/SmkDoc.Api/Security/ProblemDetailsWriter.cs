@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace SmkDoc.Api.Security;
@@ -17,6 +18,21 @@ internal static class ProblemDetailsWriter
 
     public static Task WriteForbiddenAsync(HttpContext context, string detail) =>
         WriteAsync(context, StatusCodes.Status403Forbidden, "FORBIDDEN", "Forbidden", detail);
+
+    public static Task WriteTooManyRequestsAsync(HttpContext context, int retryAfterSeconds)
+    {
+        if (!context.Response.HasStarted)
+        {
+            context.Response.Headers.RetryAfter = Math.Max(1, retryAfterSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return WriteAsync(
+            context,
+            StatusCodes.Status429TooManyRequests,
+            "RATE_LIMIT_EXCEEDED",
+            "Too Many Requests",
+            "Rate limit exceeded. Retry after the indicated delay.");
+    }
 
     private static async Task WriteAsync(
         HttpContext context,

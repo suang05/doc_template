@@ -18,15 +18,17 @@ public sealed class TenantResolutionMiddlewareTests
     [Fact]
     public async Task DataPlane_Without_TenantHeader_Should_Throw_BadRequest_TenantContextRequired()
     {
+        var userId = Guid.CreateVersion7();
         var middleware = new TenantResolutionMiddleware(_ => Task.CompletedTask, NullLogger<TenantResolutionMiddleware>.Instance);
-        var httpContext = CreatePortalContext("/api/v1/api-keys", Guid.CreateVersion7(), "User");
+        var httpContext = CreatePortalContext("/api/v1/api-keys", userId, "User");
 
         var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
             middleware.InvokeAsync(
                 httpContext,
                 Substitute.For<IRequestTenantBinder>(),
                 Substitute.For<IUserMembershipReader>(),
-                Substitute.For<ITenantStatusReader>()));
+                Substitute.For<ITenantStatusReader>(),
+                CreateActiveUserStatusReader(userId, "User")));
 
         Assert.Equal(ErrorCodes.TenantContextRequired, ex.ErrorCode);
     }
@@ -45,7 +47,8 @@ public sealed class TenantResolutionMiddlewareTests
                 httpContext,
                 Substitute.For<IRequestTenantBinder>(),
                 Substitute.For<IUserMembershipReader>(),
-                Substitute.For<ITenantStatusReader>()));
+                Substitute.For<ITenantStatusReader>(),
+                Substitute.For<IUserStatusReader>()));
 
         Assert.Equal(ErrorCodes.TenantContextMismatch, ex.ErrorCode);
     }
@@ -83,13 +86,23 @@ public sealed class TenantResolutionMiddlewareTests
 
         if (shouldAllow)
         {
-            await middleware.InvokeAsync(httpContext, binder, Substitute.For<IUserMembershipReader>(), statusReader);
+            await middleware.InvokeAsync(
+                httpContext,
+                binder,
+                Substitute.For<IUserMembershipReader>(),
+                statusReader,
+                Substitute.For<IUserStatusReader>());
             Assert.True(nextCalled);
         }
         else
         {
             var ex = await Assert.ThrowsAsync<ForbiddenException>(() =>
-                middleware.InvokeAsync(httpContext, binder, Substitute.For<IUserMembershipReader>(), statusReader));
+                middleware.InvokeAsync(
+                    httpContext,
+                    binder,
+                    Substitute.For<IUserMembershipReader>(),
+                    statusReader,
+                    Substitute.For<IUserStatusReader>()));
             Assert.Equal(ErrorCodes.InsufficientKeyScope, ex.ErrorCode);
             Assert.False(nextCalled);
         }
@@ -114,7 +127,8 @@ public sealed class TenantResolutionMiddlewareTests
                 httpContext,
                 Substitute.For<IRequestTenantBinder>(),
                 membershipReader,
-                Substitute.For<ITenantStatusReader>()));
+                Substitute.For<ITenantStatusReader>(),
+                CreateActiveUserStatusReader(userId, "User")));
 
         Assert.Equal(ErrorCodes.NotFound, ex.ErrorCode);
     }
@@ -140,9 +154,35 @@ public sealed class TenantResolutionMiddlewareTests
                 httpContext,
                 Substitute.For<IRequestTenantBinder>(),
                 membershipReader,
-                statusReader));
+                statusReader,
+                CreateActiveUserStatusReader(userId, "User")));
 
         Assert.Equal(ErrorCodes.TenantSuspended, ex.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/auth/me")]
+    [InlineData("/api/v1/management/tenants")]
+    [InlineData("/api/v1/api-keys")]
+    public async Task Inactive_Portal_User_Should_Fail_Immediately_With_Unauthorized(string path)
+    {
+        var userId = Guid.CreateVersion7();
+        var middleware = new TenantResolutionMiddleware(_ => Task.CompletedTask, NullLogger<TenantResolutionMiddleware>.Instance);
+
+        var userStatusReader = Substitute.For<IUserStatusReader>();
+        userStatusReader.GetStatusAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(new UserStatusRecord(IsActive: false, SystemRole: "SuperAdmin"));
+
+        var httpContext = CreatePortalContext(path, userId, "SuperAdmin");
+        httpContext.Request.Headers["Tenant-Id"] = Guid.CreateVersion7().ToString("D");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            middleware.InvokeAsync(
+                httpContext,
+                Substitute.For<IRequestTenantBinder>(),
+                Substitute.For<IUserMembershipReader>(),
+                Substitute.For<ITenantStatusReader>(),
+                userStatusReader));
     }
 
     [Fact]
@@ -173,7 +213,12 @@ public sealed class TenantResolutionMiddlewareTests
         var httpContext = CreatePortalContext("/api/v1/api-keys", userId, "User");
         httpContext.Request.Headers["Tenant-Id"] = tenantId.ToString("D");
 
-        await middleware.InvokeAsync(httpContext, binder, membershipReader, statusReader);
+        await middleware.InvokeAsync(
+            httpContext,
+            binder,
+            membershipReader,
+            statusReader,
+            CreateActiveUserStatusReader(userId, "User"));
 
         Assert.True(roleVisibleInNext);
         binder.Received(1).BeginUserTenantScope(tenantId, "user:alice@acme.example", userId);
@@ -203,7 +248,8 @@ public sealed class TenantResolutionMiddlewareTests
             httpContext,
             binder,
             Substitute.For<IUserMembershipReader>(),
-            Substitute.For<ITenantStatusReader>());
+            Substitute.For<ITenantStatusReader>(),
+            CreateActiveUserStatusReader(userId, "SuperAdmin"));
 
         Assert.True(nextCalled);
         binder.Received(1).BeginSuperAdminControlPlaneScope("user:alice@acme.example", userId);
@@ -238,11 +284,20 @@ public sealed class TenantResolutionMiddlewareTests
             httpContext,
             binder,
             Substitute.For<IUserMembershipReader>(),
-            statusReader);
+            statusReader,
+            CreateActiveUserStatusReader(userId, "SuperAdmin"));
 
         Assert.True(nextCalled);
         binder.Received(1).BeginSuperAdminTenantScope(tenantId, "user:alice@acme.example", userId);
         scope.Received(1).Dispose();
+    }
+
+    private static IUserStatusReader CreateActiveUserStatusReader(Guid userId, string systemRole)
+    {
+        var reader = Substitute.For<IUserStatusReader>();
+        reader.GetStatusAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(new UserStatusRecord(IsActive: true, SystemRole: systemRole));
+        return reader;
     }
 
     private static DefaultHttpContext CreatePortalContext(string path, Guid userId, string systemRole)

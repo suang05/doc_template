@@ -11,6 +11,168 @@
     }
   ],
   "paths": {
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Readiness probe verifying PostgreSQL, Redis, MinIO, and Gotenberg dependencies.",
+        "operationId": "System_HealthReady",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role/scope or egress denied (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found or belongs to another tenant (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Domain conflict or duplicate resource (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ]
+      }
+    },
     "/api/v1/management/audit-logs": {
       "get": {
         "tags": [
@@ -115,8 +277,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -137,6 +339,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -254,8 +476,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -276,6 +538,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -399,8 +681,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -421,6 +743,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -460,6 +802,14 @@
         "responses": {
           "201": {
             "description": "Created",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -528,8 +878,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -550,6 +940,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -582,6 +992,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -650,8 +1068,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -672,6 +1130,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -722,6 +1200,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -790,8 +1276,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -812,6 +1338,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -864,6 +1410,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -932,8 +1486,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -954,6 +1548,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -986,6 +1600,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -1054,8 +1676,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1076,6 +1738,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1108,6 +1790,14 @@
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -1176,8 +1866,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1198,6 +1928,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1287,8 +2037,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1309,6 +2099,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1429,8 +2239,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1451,6 +2301,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1502,6 +2372,14 @@
         "responses": {
           "201": {
             "description": "Created",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -1570,8 +2448,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1592,6 +2510,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1685,8 +2623,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1707,6 +2685,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1816,8 +2814,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1838,6 +2876,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1948,8 +3006,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1970,6 +3068,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2063,8 +3181,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2085,6 +3243,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2174,8 +3352,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2196,6 +3414,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2285,8 +3523,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2307,6 +3585,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2423,8 +3721,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2445,6 +3783,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2484,6 +3842,14 @@
         "responses": {
           "201": {
             "description": "Created",
+            "headers": {
+              "ETag": {
+                "description": "Current entity version in quoted format \"v{version}\" for optimistic concurrency.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "text/plain": {
                 "schema": {
@@ -2552,8 +3918,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2574,6 +3980,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2700,8 +4126,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2722,6 +4188,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2841,8 +4327,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2863,6 +4389,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2973,8 +4519,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2995,6 +4581,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3086,8 +4692,48 @@
               }
             }
           },
+          "412": {
+            "description": "Optimistic concurrency version mismatch (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request payload exceeds configured size limit (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported request Content-Type media type (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3108,6 +4754,26 @@
           },
           "500": {
             "description": "Unexpected server error (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream operation timed out (RFC 9457 ProblemDetails).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3611,6 +5277,29 @@
           }
         }
       },
+      "HealthCheckEntryResponse": {
+        "required": [
+          "status",
+          "durationMs",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number",
+            "format": "double"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "HealthLiveResponse": {
         "required": [
           "status"
@@ -3619,6 +5308,29 @@
         "properties": {
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "HealthReadyResponse": {
+        "required": [
+          "status",
+          "totalDurationMs",
+          "checks"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "totalDurationMs": {
+            "type": "number",
+            "format": "double"
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HealthCheckEntryResponse"
+            }
           }
         }
       },
@@ -4035,6 +5747,12 @@
               "boolean"
             ]
           },
+          "clearWebhook": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "allowedEgressCidrs": {
             "type": [
               "null",
@@ -4155,13 +5873,13 @@
   ],
   "tags": [
     {
+      "name": "Health"
+    },
+    {
       "name": "AuditLogs"
     },
     {
       "name": "ManagementTenants"
-    },
-    {
-      "name": "Health"
     },
     {
       "name": "ApiKeys"

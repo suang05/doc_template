@@ -11,12 +11,23 @@ public sealed record WebhookConfig
 
     public bool IsEnabled { get; init; }
 
-    public static WebhookConfig Create(Uri callbackUri, string encryptedHmacSecret, bool isEnabled)
+    public static WebhookConfig Create(
+        Uri callbackUri,
+        string encryptedHmacSecret,
+        bool isEnabled,
+        bool allowInsecureHttp = false)
     {
         ArgumentNullException.ThrowIfNull(callbackUri);
-        if (!callbackUri.IsAbsoluteUri
-            || (!string.Equals(callbackUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(callbackUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
+        if (!callbackUri.IsAbsoluteUri)
+        {
+            throw DomainValidationException.InvalidFormat(nameof(CallbackUrl), callbackUri.ToString());
+        }
+
+        var isHttps = string.Equals(callbackUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        var isAllowedHttp = allowInsecureHttp
+            && string.Equals(callbackUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
+
+        if (!isHttps && !isAllowedHttp)
         {
             throw DomainValidationException.InvalidFormat(nameof(CallbackUrl), callbackUri.ToString());
         }

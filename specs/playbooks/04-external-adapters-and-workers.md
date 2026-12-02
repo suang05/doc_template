@@ -66,7 +66,7 @@ Wire **`ZiggyCreatures.FusionCache` (MIT)** with **`FusionCacheBackplane`** (Red
 
 | Tier / Cache Domain | Key Pattern | Mechanism & TTL | Invalidation & Outage Mode |
 |---|---|---|---|
-| **Tier A: Auth & Tenant Status** | `smk:auth:key:{keyPrefix}`<br>`smk:tenant:status:{tenantId}` | `HybridCache` with **`DisableLocalCache`** (L2 Redis only, `10m`) | 0ms cross-pod revocation staleness; **`Fallback-to-DB`** on `RedisException` (never bypass auth). |
+| **Tier A: Auth & Tenant Status** | `smk:auth:key:{keyPrefix}`<br>`smk:auth:user:{userId}`<br>`smk:tenant:status:{tenantId}` | `HybridCache` with **`DisableLocalCache`** (L2 Redis only, `10m`) | 0ms cross-pod revocation staleness; **`Fallback-to-DB`** on `RedisException` (never bypass auth). |
 | **Tier B: Published Template / Font / Dataset** | `smk:tpl:pub:{tenantId}:{slug}`<br>`smk:font:cat:{tenantId}`<br>`smk:ds:{tenantId}:{datasetId}:{sha256}` | L1+L2 `HybridCache` (`L1: 30s-10m`, `L2: 60s-24h`) | Outbox calls `await hybridCache.RemoveAsync(key, ct)`; FusionCache Redis Backplane automatically evicts L1 on all pods; **`Fallback-to-DB`**. |
 | **Ephemeral `StagedTemplate`** | `smk:staged:{tenantId}:{stagedId}` | `IDistributedCache` (`30m` sliding) | Consumed on commit; **`Fail-Fast (503)`** if Redis down. |
 | **Distributed Rate Limiter** | `smk:rl:{policy}:{partitionKey}` | Redis Lua window (`10s-60s`) | **`Fail-Open (Allow)`** + `Warning` log on outage. |

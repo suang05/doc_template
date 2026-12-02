@@ -53,10 +53,7 @@ public sealed class Tenant : AggregateRoot<TenantId>
         WebhookConfig = webhookConfig;
         if (allowedEgressCidrs is not null)
         {
-            _allowedEgressCidrs = [.. allowedEgressCidrs
-                .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Select(c => Guard.NotNullOrWhiteSpace(c, 64))
-                .Distinct(StringComparer.Ordinal)];
+            _allowedEgressCidrs = [.. EgressCidrRules.ValidateAndNormalize(allowedEgressCidrs)];
         }
 
         SetUpdated(now);

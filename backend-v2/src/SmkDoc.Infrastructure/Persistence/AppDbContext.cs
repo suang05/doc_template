@@ -39,6 +39,8 @@ public sealed class AppDbContext : DbContext
 
     public TenantId? CurrentTenantId => _tenantContext.TryGetTenantId();
 
+    public bool IsControlPlane => _tenantContext.IsControlPlane;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -58,6 +60,9 @@ public sealed class AppDbContext : DbContext
                 ApplyTenantQueryFilter(modelBuilder, clrType);
             }
         }
+
+        modelBuilder.Entity<AuditLog>().HasQueryFilter(a =>
+            (a.TenantId != null && a.TenantId == CurrentTenantId) || IsControlPlane);
     }
 
     private void ApplyTenantQueryFilter(ModelBuilder modelBuilder, Type entityClrType)

@@ -14,55 +14,42 @@ public sealed partial class TenantResolutionMiddleware(
     private const string TenantIdHeader = "Tenant-Id";
     private const string ActiveTenantStatus = "Active";
     private const string ReadOnlyScope = "ReadOnly";
+    private const string SuperAdminRole = "SuperAdmin";
 
     public async Task InvokeAsync(
         HttpContext context,
         IRequestTenantBinder tenantBinder,
         IUserMembershipReader membershipReader,
-        ITenantStatusReader tenantStatusReader)
+        ITenantStatusReader tenantStatusReader,
+        IUserStatusReader userStatusReader)
     {
-        if (context.User.Identity?.IsAuthenticated != true || IsTenantExemptPath(context.Request.Path))
+        if (context.User.Identity?.IsAuthenticated != true || IsPublicBypassPath(context.Request.Path))
         {
             await next(context);
             return;
         }
 
-        if (IsControlPlanePath(context.Request.Path))
+        if (context.User.IsApiKeyPrincipal())
         {
-            await HandleControlPlaneAsync(context, tenantBinder);
+            await HandleApiKeyRequestAsync(context, tenantBinder, tenantStatusReader);
+            return;
+        }
+
+        await HandlePortalRequestAsync(context, tenantBinder, membershipReader, tenantStatusReader, userStatusReader);
+    }
+
+    private async Task HandleApiKeyRequestAsync(
+        HttpContext context,
+        IRequestTenantBinder tenantBinder,
+        ITenantStatusReader tenantStatusReader)
+    {
+        if (IsControlPlanePath(context.Request.Path) || IsAuthenticatedAuthPath(context.Request.Path))
+        {
+            await next(context);
             return;
         }
 
         var tenantId = ParseRequiredTenantId(context.Request.Headers);
-        if (context.User.IsApiKeyPrincipal())
-        {
-            await HandleApiKeyDataPlaneAsync(context, tenantId, tenantBinder, tenantStatusReader);
-            return;
-        }
-
-        await HandlePortalDataPlaneAsync(context, tenantId, tenantBinder, membershipReader, tenantStatusReader);
-    }
-
-    private async Task HandleControlPlaneAsync(HttpContext context, IRequestTenantBinder tenantBinder)
-    {
-        if (!context.User.IsSuperAdmin())
-        {
-            await next(context);
-            return;
-        }
-
-        var userId = context.User.GetRequiredUserId();
-        var callerIdentity = $"user:{context.User.GetCallerEmailOrSubject()}";
-        using var scope = tenantBinder.BeginSuperAdminControlPlaneScope(callerIdentity, userId);
-        await next(context);
-    }
-
-    private async Task HandleApiKeyDataPlaneAsync(
-        HttpContext context,
-        Guid tenantId,
-        IRequestTenantBinder tenantBinder,
-        ITenantStatusReader tenantStatusReader)
-    {
         var keyTenantRaw = context.User.FindFirstValue(AuthClaimTypes.ApiKeyTenantId);
         if (!Guid.TryParse(keyTenantRaw, out var keyTenantId) || keyTenantId != tenantId)
         {
@@ -88,17 +75,44 @@ public sealed partial class TenantResolutionMiddleware(
         await next(context);
     }
 
-    private async Task HandlePortalDataPlaneAsync(
+    private async Task HandlePortalRequestAsync(
         HttpContext context,
-        Guid tenantId,
         IRequestTenantBinder tenantBinder,
         IUserMembershipReader membershipReader,
-        ITenantStatusReader tenantStatusReader)
+        ITenantStatusReader tenantStatusReader,
+        IUserStatusReader userStatusReader)
     {
         var userId = context.User.GetRequiredUserId();
-        var callerIdentity = $"user:{context.User.GetCallerEmailOrSubject()}";
+        var userStatus = await userStatusReader.GetStatusAsync(userId, context.RequestAborted);
+        if (userStatus is null || !userStatus.IsActive)
+        {
+            throw new UnauthorizedAccessException("User account is inactive or no longer exists.");
+        }
 
-        if (context.User.IsSuperAdmin())
+        var isSuperAdmin = string.Equals(userStatus.SystemRole, SuperAdminRole, StringComparison.Ordinal);
+
+        if (IsAuthenticatedAuthPath(context.Request.Path))
+        {
+            await next(context);
+            return;
+        }
+
+        var callerIdentity = $"user:{context.User.GetCallerEmailOrSubject()}";
+        if (IsControlPlanePath(context.Request.Path))
+        {
+            if (!isSuperAdmin)
+            {
+                await next(context);
+                return;
+            }
+
+            using var controlScope = tenantBinder.BeginSuperAdminControlPlaneScope(callerIdentity, userId);
+            await next(context);
+            return;
+        }
+
+        var tenantId = ParseRequiredTenantId(context.Request.Headers);
+        if (isSuperAdmin)
         {
             await EnsureTenantActiveAsync(tenantStatusReader, tenantId, context.RequestAborted);
             LogSuperAdminDataPlaneAccess(logger, userId, tenantId, context.Request.Path.Value ?? string.Empty);
@@ -156,11 +170,15 @@ public sealed partial class TenantResolutionMiddleware(
         return tenantId;
     }
 
-    private static bool IsTenantExemptPath(PathString path) =>
+    private static bool IsPublicBypassPath(PathString path) =>
         path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase);
+        || path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/api/v1/auth/refresh", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAuthenticatedAuthPath(PathString path) =>
+        path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsControlPlanePath(PathString path) =>
         path.StartsWithSegments("/api/v1/management", StringComparison.OrdinalIgnoreCase);

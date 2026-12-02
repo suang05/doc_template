@@ -8,8 +8,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-smkdoc}
       SMK_APP_DB_USER: ${SMK_APP_DB_USER:-smk_app}
       SMK_APP_DB_PASSWORD: ${SMK_APP_DB_PASSWORD:-}
-    ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+    expose:
+      - "5432"
     volumes:
       - pgdata-v2:/var/lib/postgresql/data
       - ./tools/docker/postgres/01-init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
@@ -25,9 +25,9 @@ services:
   minio:
     image: quay.io/minio/minio:latest
     restart: always
-    ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    expose:
+      - "9000"
+      - "9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
@@ -67,8 +67,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: always
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
+    expose:
+      - "6379"
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redisdata-v2:/data

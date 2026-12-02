@@ -20,6 +20,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     /// <summary>Authenticates a portal user and issues an access JWT and rotating refresh token.</summary>
     [HttpPost("login", Name = "Identity_Login")]
     [AllowAnonymous]
+    [RateLimitPolicy(RateLimitPolicies.AuthLogin, permitLimit: 10, windowSeconds: 60)]
     [ProducesResponseType<ApiResponse<AuthTokensDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
@@ -30,6 +31,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     /// <summary>Rotates a valid refresh token and detects token reuse across the token family.</summary>
     [HttpPost("refresh", Name = "Identity_RefreshToken")]
     [AllowAnonymous]
+    [RateLimitPolicy(RateLimitPolicies.AuthRefresh, permitLimit: 30, windowSeconds: 60)]
     [ProducesResponseType<ApiResponse<AuthTokensDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest request, CancellationToken ct)
     {
@@ -43,7 +45,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Logout([FromBody] LogoutRequest request, CancellationToken ct)
     {
-        await sender.Send(new LogoutCommand(request.RefreshToken), ct);
+        await sender.Send(new LogoutCommand(User.GetRequiredUserId(), request.RefreshToken), ct);
         return NoContent();
     }
 
