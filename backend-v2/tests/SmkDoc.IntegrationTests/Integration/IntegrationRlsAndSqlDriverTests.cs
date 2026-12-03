@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using SmkDoc.Application.Common.Exceptions;
+using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Application.Features.Integration.DeleteDataConnection;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
@@ -182,5 +184,86 @@ public sealed class IntegrationRlsAndSqlDriverTests(PostgresIntegrationFixture f
         var denied = await Assert.ThrowsAsync<SecurityViolationException>(() =>
             validator.ResolveAndPinAsync(tenant.Id.Value, "other.internal", 5432, CancellationToken.None));
         Assert.Equal(ErrorCodes.EgressDenied, denied.ErrorCode);
+    }
+
+    [Fact]
+    public async Task DatasetExecutionAdapter_Should_Reject_Inactive_DataConnection_Before_Decrypting_Or_Connecting()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantContext = new AsyncLocalTenantContext();
+        Tenant tenant;
+
+        using (tenantContext.BeginControlPlaneScope("user:super@smk.local", ActorType.SuperAdmin, Guid.CreateVersion7()))
+        {
+            await using var db = fixture.CreateAppDbContext(tenantContext);
+            tenant = Tenant.Create(TenantSlug.Create("inactive-conn"), "Inactive Conn Tenant", TenantQuota.Default(), now);
+            db.Tenants.Add(tenant);
+            await db.SaveChangesAsync();
+        }
+
+        Guid datasetId;
+        using (tenantContext.BeginTenantScope(tenant.Id, "user:admin@inactive-conn.local", ActorType.User, Guid.CreateVersion7()))
+        {
+            await using var db = fixture.CreateAppDbContext(tenantContext);
+            var connRepo = new DataConnectionRepository(db);
+            var dsRepo = new DatasetRepository(db);
+            var uow = new UnitOfWork(db);
+
+            var conn = DataConnection.Create(tenant.Id, "Suspended ERP", DatabaseProvider.PostgreSql, "v1:cipher", now);
+            conn.Update(
+                new DataConnectionUpdateInput
+                {
+                    Name = "Suspended ERP",
+                    Provider = DatabaseProvider.PostgreSql,
+                    IsActive = false,
+                    ExpectedVersion = 1,
+                },
+                now.AddSeconds(1));
+
+            var ds = Dataset.Create(
+                new DatasetCreationInput
+                {
+                    TenantId = tenant.Id,
+                    DataConnectionId = conn.Id,
+                    Alias = DatasetAlias.Create("suspended_ds"),
+                    Name = "Suspended Dataset",
+                    SqlQueryTemplate = "SELECT 1",
+                    ParameterSchemaJson = "{}",
+                    CacheTtlSeconds = 0,
+                },
+                now.AddSeconds(2));
+
+            connRepo.Add(conn);
+            dsRepo.Add(ds);
+            await uow.CommitAsync(CancellationToken.None);
+            datasetId = ds.Id.Value;
+
+            var encryptor = Substitute.For<ISecretEncryptor>();
+            var hostValidator = Substitute.For<IConnectionHostValidator>();
+            var adapter = new DatasetExecutionAdapter(
+                db,
+                encryptor,
+                hostValidator,
+                new SqlDriverStrategyRegistry([new PostgreSqlDriverStrategy(new SqlReadOnlyAstGuard())]),
+                Options.Create(new EgressPolicyOptions()));
+
+            var ex = await Assert.ThrowsAsync<BusinessRuleViolationException>(() =>
+                adapter.ExecuteAsync(
+                    new DatasetExecutionRequest
+                    {
+                        TenantId = tenant.Id.Value,
+                        DatasetId = datasetId,
+                        Parameters = new Dictionary<string, object?>(StringComparer.Ordinal),
+                    },
+                    CancellationToken.None));
+
+            Assert.Equal(ErrorCodes.ResourceConflict, ex.ErrorCode);
+            encryptor.DidNotReceive().Decrypt(Arg.Any<string>());
+            await hostValidator.DidNotReceive().ResolveAndPinAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<int>(),
+                Arg.Any<CancellationToken>());
+        }
     }
 }

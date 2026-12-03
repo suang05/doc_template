@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using SmkDoc.Api.Security;
 using SmkDoc.Application.Common.Interfaces;
 
@@ -9,14 +10,16 @@ public sealed partial class RateLimitingMiddleware(
 {
     public async Task InvokeAsync(HttpContext context, IRateLimitPolicyEvaluator evaluator)
     {
-        var policy = context.GetEndpoint()?.Metadata.GetMetadata<RateLimitPolicyAttribute>();
+        var endpoint = context.GetEndpoint();
+        var policy = endpoint?.Metadata.GetMetadata<RateLimitPolicyAttribute>();
         if (policy is null)
         {
             await next(context);
             return;
         }
 
-        var partitionKey = ResolvePartitionKey(context);
+        var isAnonymousEndpoint = endpoint?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        var partitionKey = ResolvePartitionKey(context, isAnonymousEndpoint);
         var decision = await evaluator.EvaluateAsync(
             policy.PolicyName,
             partitionKey,
@@ -34,8 +37,18 @@ public sealed partial class RateLimitingMiddleware(
         await next(context);
     }
 
-    private static string ResolvePartitionKey(HttpContext context) =>
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    private static string ResolvePartitionKey(HttpContext context, bool isAnonymousEndpoint)
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (!isAnonymousEndpoint
+            && context.Request.Headers.TryGetValue("Tenant-Id", out var tenantValues)
+            && Guid.TryParse(tenantValues.FirstOrDefault(), out var tenantId))
+        {
+            return $"tenant:{tenantId:D}:ip:{ip}";
+        }
+
+        return ip;
+    }
 
     [LoggerMessage(
         Level = LogLevel.Warning,

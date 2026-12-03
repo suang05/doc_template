@@ -2,6 +2,8 @@ namespace SmkDoc.Application.Features.Authoring.Abstractions;
 
 public interface ITemplateAssetIngestor
 {
+    DateTimeOffset UtcNow { get; }
+
     Task<StoredTemplateAsset> ScanHashAndUploadAsync(
         TemplateAssetUploadInput input,
         CancellationToken ct);

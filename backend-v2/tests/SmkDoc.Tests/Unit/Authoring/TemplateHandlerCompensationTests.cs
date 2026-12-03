@@ -4,10 +4,13 @@ using NSubstitute.ExceptionExtensions;
 using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Authoring.Abstractions;
+using SmkDoc.Application.Features.Authoring.CommitStagedTemplate;
 using SmkDoc.Application.Features.Authoring.CreateTemplate;
 using SmkDoc.Application.Features.Authoring.DeleteTemplate;
+using SmkDoc.Application.Features.Authoring.ListTemplateVersions;
 using SmkDoc.Application.Features.Authoring.UploadFont;
 using SmkDoc.Application.Features.Integration.Abstractions;
+using SmkDoc.Application.Features.Integration.CreateDataset;
 using SmkDoc.Application.Features.Tenancy.Abstractions;
 using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
@@ -221,5 +224,110 @@ public sealed class TemplateHandlerCompensationTests
                 [new DatasetBindingDto { Alias = "ghost_dataset", ParameterMap = new Dictionary<string, string>() }],
                 CancellationToken.None));
         Assert.Contains("ghost_dataset", missingAliasEx.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{bad json")]
+    [InlineData("[1,2,3]")]
+    [InlineData("12345")]
+    public void Validators_Should_Reject_Malformed_Or_NonObject_Schema_Json_In_Tier1(string badSchema)
+    {
+        var createTplValidator = new CreateTemplateCommandValidator();
+        using var ms = new MemoryStream([1, 2, 3]);
+        var tplResult = createTplValidator.Validate(new CreateTemplateCommand
+        {
+            Slug = "valid-slug",
+            Name = "Valid Name",
+            FileName = "invoice.html",
+            FileContent = ms,
+            VariableSchemaJson = badSchema,
+        });
+        Assert.False(tplResult.IsValid);
+
+        var createDsValidator = new CreateDatasetCommandValidator();
+        var dsResult = createDsValidator.Validate(new CreateDatasetCommand
+        {
+            DataConnectionId = Guid.CreateVersion7(),
+            Alias = "sales_summary",
+            Name = "Sales",
+            SqlQueryTemplate = "SELECT 1",
+            ParameterSchemaJson = badSchema,
+            CacheTtlSeconds = 60,
+        });
+        Assert.False(dsResult.IsValid);
+    }
+
+    [Fact]
+    public async Task CommitStagedTemplate_Should_Use_Current_Commit_Time_Not_Staged_Creation_Time()
+    {
+        var tenantId = TenantId.New();
+        var tenantContext = Substitute.For<ITenantContext>();
+        tenantContext.GetRequiredTenantId().Returns(tenantId);
+
+        var repo = Substitute.For<ITemplateRepository>();
+        repo.ExistsBySlugAsync(Arg.Any<TemplateSlug>(), Arg.Any<CancellationToken>()).Returns(false);
+        repo.CountActiveAsync(Arg.Any<CancellationToken>()).Returns(0);
+
+        var policy = Substitute.For<ITemplateAuthoringPolicy>();
+        policy.ParseAndVerifyBindingsAsync(Arg.Any<IReadOnlyList<DatasetBindingDto>?>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<DatasetBinding>?)null);
+
+        var stagedTime = FixedTime;
+        var commitTime = FixedTime.AddMinutes(25);
+        var stagedId = Guid.CreateVersion7();
+
+        var ingestor = Substitute.For<ITemplateAssetIngestor>();
+        ingestor.UtcNow.Returns(commitTime);
+        ingestor.GetStagedAsync(tenantId.Value, stagedId, Arg.Any<CancellationToken>())
+            .Returns(new StagedTemplateRecord
+            {
+                StagedId = stagedId,
+                TenantId = tenantId.Value,
+                FileName = "quote.html",
+                Format = TemplateFormat.Html.ToString(),
+                FileExtension = "html",
+                ContentType = "text/html; charset=utf-8",
+                TempStorageKey = "tenants/t/staged/s/template.html",
+                FileSizeBytes = 32,
+                Sha256Hex = new string('e', 64),
+                DiscoveredVariables = [],
+                SuggestedVariableSchema = """{"type":"object"}""",
+                CreatedAt = stagedTime,
+                ExpiresAt = stagedTime.AddMinutes(30),
+            });
+        ingestor.PromoteStagedAsync(Arg.Any<StagedTemplateRecord>(), Arg.Any<Guid>(), 1, Arg.Any<CancellationToken>())
+            .Returns("tenants/t/templates/tpl/v1/template.html");
+
+        var handler = new CommitStagedTemplateCommandHandler(
+            tenantContext,
+            repo,
+            policy,
+            ingestor,
+            Substitute.For<IUnitOfWork>());
+
+        var dto = await handler.Handle(
+            new CommitStagedTemplateCommand
+            {
+                StagedId = stagedId,
+                Slug = "fresh-commit",
+                Name = "Fresh Commit",
+            },
+            CancellationToken.None);
+
+        Assert.Equal(commitTime, dto.CreatedAt);
+        Assert.Equal(commitTime, dto.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task ListTemplateVersions_Should_Throw_NotFoundException_When_Template_Does_Not_Exist()
+    {
+        var readModel = Substitute.For<ITemplateReadModel>();
+        readModel.ListVersionsAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<TemplateVersionDto>?)null);
+
+        var handler = new ListTemplateVersionsQueryHandler(readModel);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            handler.Handle(new ListTemplateVersionsQuery(Guid.CreateVersion7()), CancellationToken.None));
     }
 }

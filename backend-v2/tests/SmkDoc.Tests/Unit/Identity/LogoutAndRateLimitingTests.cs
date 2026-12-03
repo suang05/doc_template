@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -88,6 +89,45 @@ public sealed class LogoutAndRateLimitingTests
         context.Response.Body.Position = 0;
         using var doc = await JsonDocument.ParseAsync(context.Response.Body);
         Assert.Equal("RATE_LIMIT_EXCEEDED", doc.RootElement.GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task RateLimitingMiddleware_Should_Partition_Authenticated_DataPlane_By_Tenant_And_Ignore_TenantHeader_On_Anonymous()
+    {
+        var middleware = new RateLimitingMiddleware(
+            _ => Task.CompletedTask,
+            NullLogger<RateLimitingMiddleware>.Instance);
+
+        var evaluator = new StubRateLimitEvaluator(new RateLimitDecision(Allowed: true, RetryAfterSeconds: 0));
+        var tenantId = Guid.CreateVersion7();
+
+        // 1. Authenticated Data-Plane upload behind shared BFF IP -> partitioned per tenant + IP
+        var authContext = new DefaultHttpContext();
+        authContext.Request.Path = "/api/v1/templates";
+        authContext.Request.Headers["Tenant-Id"] = tenantId.ToString("D");
+        authContext.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.10");
+        authContext.SetEndpoint(new Endpoint(
+            _ => Task.CompletedTask,
+            new EndpointMetadataCollection(new RateLimitPolicyAttribute("authoring-upload", 30, 60)),
+            "Authoring_CreateTemplate"));
+
+        await middleware.InvokeAsync(authContext, evaluator);
+        Assert.Equal($"tenant:{tenantId:D}:ip:10.0.0.10", evaluator.LastPartitionKey);
+
+        // 2. Anonymous login endpoint with spoofed Tenant-Id header -> strictly IP-only (no bypass)
+        var anonContext = new DefaultHttpContext();
+        anonContext.Request.Path = "/api/v1/auth/login";
+        anonContext.Request.Headers["Tenant-Id"] = Guid.CreateVersion7().ToString("D");
+        anonContext.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.9");
+        anonContext.SetEndpoint(new Endpoint(
+            _ => Task.CompletedTask,
+            new EndpointMetadataCollection(
+                new AllowAnonymousAttribute(),
+                new RateLimitPolicyAttribute(RateLimitPolicies.AuthLogin, 10, 60)),
+            "Identity_Login"));
+
+        await middleware.InvokeAsync(anonContext, evaluator);
+        Assert.Equal("203.0.113.9", evaluator.LastPartitionKey);
     }
 
     private sealed class StubRateLimitEvaluator(RateLimitDecision decision) : IRateLimitPolicyEvaluator

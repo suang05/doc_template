@@ -154,4 +154,35 @@ public sealed class SsrfAndSqlGuardTests
         await repo.DidNotReceive().ConnectionExistsAsync(Arg.Any<DataConnectionId>(), Arg.Any<CancellationToken>());
         sqlGuard.DidNotReceive().EnsureReadOnlySelect(Arg.Any<string>());
     }
+
+    [Fact]
+    public void DataConnection_Update_Should_Require_New_ConnectionString_When_Changing_Provider()
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+        var conn = DataConnection.Create(TenantId.New(), "ERP PG", DatabaseProvider.PostgreSql, "v1:pg-cipher", now);
+
+        Assert.Throws<DomainValidationException>(() =>
+            conn.Update(
+                new DataConnectionUpdateInput
+                {
+                    Name = "ERP SQL Server",
+                    Provider = DatabaseProvider.SqlServer,
+                    EncryptedConnectionString = null,
+                    ExpectedVersion = 1,
+                },
+                now.AddMinutes(1)));
+
+        conn.Update(
+            new DataConnectionUpdateInput
+            {
+                Name = "ERP SQL Server",
+                Provider = DatabaseProvider.SqlServer,
+                EncryptedConnectionString = "v1:mssql-cipher",
+                ExpectedVersion = 1,
+            },
+            now.AddMinutes(1));
+
+        Assert.Equal(DatabaseProvider.SqlServer, conn.Provider);
+        Assert.Equal("v1:mssql-cipher", conn.EncryptedConnectionString);
+    }
 }

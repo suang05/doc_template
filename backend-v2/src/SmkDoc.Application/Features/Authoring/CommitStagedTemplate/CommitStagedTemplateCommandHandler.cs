@@ -59,7 +59,7 @@ public sealed class CommitStagedTemplateCommandHandler(
                     Category = ctx.Request.Category,
                     InitialVersion = BuildVersionInput(ctx, permanentKey),
                 },
-                ctx.Staged.CreatedAt);
+                assetIngestor.UtcNow);
 
             templateRepository.Add(entity);
             await unitOfWork.CommitAsync(ct);
@@ -82,7 +82,7 @@ public sealed class CommitStagedTemplateCommandHandler(
         var permanentKey = await assetIngestor.PromoteStagedAsync(ctx.Staged, entity.Id.Value, nextVersion, ct);
         try
         {
-            entity.AddDraftVersion(BuildVersionInput(ctx, permanentKey), ctx.Staged.CreatedAt);
+            entity.AddDraftVersion(BuildVersionInput(ctx, permanentKey), assetIngestor.UtcNow);
             await unitOfWork.CommitAsync(ct);
             await assetIngestor.TryCleanupStagedAsync(entity.TenantId.Value, ctx.Staged, CancellationToken.None);
             return entity.ToDto();

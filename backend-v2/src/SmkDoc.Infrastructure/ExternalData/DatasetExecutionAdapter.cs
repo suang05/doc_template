@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Integration.Abstractions;
+using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Integration;
 using SmkDoc.Infrastructure.Configuration;
@@ -31,6 +32,13 @@ public sealed class DatasetExecutionAdapter(
             connection = await dbContext.DataConnections.AsNoTracking().SingleOrDefaultAsync(c => c.Id == dataset.DataConnectionId, ct)
                 ?? throw NotFoundException.For<DataConnection>(dataset.DataConnectionId.Value);
             await tx.CommitAsync(ct);
+        }
+
+        if (!connection.IsActive)
+        {
+            throw new BusinessRuleViolationException(
+                $"Data connection '{connection.Name}' is inactive and cannot execute queries.",
+                ErrorCodes.ResourceConflict);
         }
 
         var plainConnectionString = secretEncryptor.Decrypt(connection.EncryptedConnectionString);

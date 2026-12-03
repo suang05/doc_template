@@ -54,6 +54,11 @@ public sealed class DataConnection : AggregateRoot<DataConnectionId>, IMustHaveT
             throw DomainValidationException.Required(nameof(DatabaseProvider));
         }
 
+        if (input.Provider != Provider && string.IsNullOrWhiteSpace(input.EncryptedConnectionString))
+        {
+            throw DomainValidationException.Required(nameof(input.EncryptedConnectionString));
+        }
+
         Name = Guard.NotNullOrWhiteSpace(input.Name, 120);
         Provider = input.Provider;
         if (!string.IsNullOrWhiteSpace(input.EncryptedConnectionString))

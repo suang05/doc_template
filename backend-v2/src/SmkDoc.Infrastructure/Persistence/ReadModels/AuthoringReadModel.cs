@@ -73,10 +73,16 @@ public sealed class AuthoringReadModel(AppDbContext dbContext) : ITemplateReadMo
         return entity?.ToDto();
     }
 
-    public async Task<IReadOnlyList<TemplateVersionDto>> ListVersionsAsync(Guid templateId, CancellationToken ct)
+    public async Task<IReadOnlyList<TemplateVersionDto>?> ListVersionsAsync(Guid templateId, CancellationToken ct)
     {
         var id = (TemplateId)templateId;
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        if (!await dbContext.Templates.AsNoTracking().AnyAsync(t => t.Id == id, ct))
+        {
+            await tx.CommitAsync(ct);
+            return null;
+        }
+
         var versions = await dbContext.TemplateVersions
             .AsNoTracking()
             .Where(v => v.TemplateId == id)

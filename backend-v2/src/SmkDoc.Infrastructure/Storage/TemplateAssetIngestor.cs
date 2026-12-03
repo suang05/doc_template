@@ -19,6 +19,8 @@ public sealed class TemplateAssetIngestor(
     private const long MaxTemplateBytes = 20L * 1024 * 1024;
     private static readonly TimeSpan StagedTtl = TimeSpan.FromMinutes(30);
 
+    public DateTimeOffset UtcNow => timeProvider.GetUtcNow();
+
     public async Task<StoredTemplateAsset> ScanHashAndUploadAsync(TemplateAssetUploadInput input, CancellationToken ct)
     {
         var (format, ext, contentType) = ResolveFormat(input.FileName, input.ExpectedFormat);

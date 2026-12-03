@@ -93,7 +93,17 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
             fontAId = fontA.Id.Value;
         }
 
-        // Tenant B queries via AuthoringReadModel & Repositories -> zero visibility into Tenant A
+        // Tenant A sees its own template versions
+        using (tenantContext.BeginTenantScope(tenantA.Id, "user:a@authoring-a.local", ActorType.User, Guid.CreateVersion7()))
+        {
+            await using var db = fixture.CreateAppDbContext(tenantContext);
+            var readModel = new AuthoringReadModel(db);
+            var versionsA = await readModel.ListVersionsAsync(templateAId, CancellationToken.None);
+            Assert.NotNull(versionsA);
+            Assert.Single(versionsA!);
+        }
+
+        // Tenant B queries via AuthoringReadModel & Repositories -> zero visibility (incl. null for ListVersionsAsync -> 404)
         using (tenantContext.BeginTenantScope(tenantB.Id, "user:b@authoring-b.local", ActorType.User, Guid.CreateVersion7()))
         {
             await using var db = fixture.CreateAppDbContext(tenantContext);
@@ -101,6 +111,7 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
             IFontReadModel fontReadModel = readModel;
 
             Assert.Null(await readModel.GetByIdAsync(templateAId, CancellationToken.None));
+            Assert.Null(await readModel.ListVersionsAsync(templateAId, CancellationToken.None));
             Assert.Null(await fontReadModel.GetByIdAsync(fontAId, CancellationToken.None));
 
             var tplPage = await readModel.ListAsync(new TemplateListFilter(1, 20, null, null, null), CancellationToken.None);
