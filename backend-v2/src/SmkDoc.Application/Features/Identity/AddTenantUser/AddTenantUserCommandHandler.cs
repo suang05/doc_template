@@ -22,30 +22,9 @@ public sealed class AddTenantUserCommandHandler(
             throw DomainValidationException.InvalidFormat(nameof(request.TenantRole), request.TenantRole);
         }
 
-        var now = timeProvider.GetUtcNow();
-        var existing = await userRepository.FindByEmailAsync(email, cancellationToken);
-        User user;
-
-        if (existing is not null)
-        {
-            user = await userRepository.FindByIdWithTenantMembershipAsync(existing.Id, tenantId, cancellationToken)
-                ?? existing;
-            user.AssignToTenant(tenantId, role, now);
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(request.InitialPassword))
-            {
-                throw DomainValidationException.Required(nameof(request.InitialPassword));
-            }
-
-            var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? email.Value : request.DisplayName;
-            user = User.Create(email, passwordHasher.Hash(request.InitialPassword), displayName, SystemRole.User, now);
-            user.AssignToTenant(tenantId, role, now);
-            userRepository.Add(user);
-        }
-
+        var user = await ResolveOrCreateUserAsync(request, tenantId, email, role, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
+
         var membership = user.Memberships.Single(m => m.TenantId == tenantId);
         return new TenantMemberDto
         {
@@ -56,5 +35,33 @@ public sealed class AddTenantUserCommandHandler(
             IsActive = user.IsActive,
             JoinedAt = membership.JoinedAt,
         };
+    }
+
+    private async Task<User> ResolveOrCreateUserAsync(
+        AddTenantUserCommand request,
+        Domain.Common.TenantId tenantId,
+        EmailAddress email,
+        TenantRole role,
+        CancellationToken ct)
+    {
+        var now = timeProvider.GetUtcNow();
+        var existing = await userRepository.FindByEmailAsync(email, ct);
+        if (existing is not null)
+        {
+            var user = await userRepository.FindByIdWithTenantMembershipAsync(existing.Id, tenantId, ct) ?? existing;
+            user.AssignToTenant(tenantId, role, now);
+            return user;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.InitialPassword))
+        {
+            throw DomainValidationException.Required(nameof(request.InitialPassword));
+        }
+
+        var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? email.Value : request.DisplayName;
+        var created = User.Create(email, passwordHasher.Hash(request.InitialPassword), displayName, SystemRole.User, now);
+        created.AssignToTenant(tenantId, role, now);
+        userRepository.Add(created);
+        return created;
     }
 }

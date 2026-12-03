@@ -1,14 +1,24 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using ClosedXML.Excel;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using Minio;
+using Minio.DataModel.Args;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
+using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Storage;
 using Xunit;
 
@@ -227,6 +237,200 @@ public sealed class TemplateIngestionSecurityTests
                 ingestor.ValidateAndUploadAsync(Guid.CreateVersion7(), "fake-font", "fake.ttf", invalidStream, CancellationToken.None));
             Assert.Equal(ErrorCodes.UnsupportedFormat, ex.ErrorCode);
         }
+    }
+
+    [Fact]
+    public async Task TemplateAssetIngestor_Should_Extract_Scriban_For_Loop_Across_Docx_Paragraphs_And_Reject_Unclosed_Block()
+    {
+        var storage = Substitute.For<IStoragePort>();
+        var ingestor = CreateIngestor(storage);
+
+        await using var validDocx = BuildDocxStream(
+            "{{ customer.name }}",
+            "{{ for item in items }}",
+            "{{ item.sku }} - {{ item.amount }}",
+            "{{ end }}");
+
+        var result = await ingestor.ScanHashAndUploadAsync(
+            new TemplateAssetUploadInput
+            {
+                TenantId = Guid.CreateVersion7(),
+                TemplateId = Guid.CreateVersion7(),
+                VersionNumber = 1,
+                FileName = "invoice.docx",
+                FileContent = validDocx,
+            },
+            CancellationToken.None);
+
+        Assert.Equal(TemplateFormat.Docx, result.Format);
+        Assert.Contains("customer.name", result.DiscoveredVariables);
+        Assert.Contains("items", result.DiscoveredVariables);
+        Assert.DoesNotContain("item.sku", result.DiscoveredVariables);
+
+        await using var brokenDocx = BuildDocxStream("{{ for item in items }}", "{{ item.sku }}");
+        await Assert.ThrowsAsync<DomainValidationException>(() => ingestor.ScanHashAndUploadAsync(
+            new TemplateAssetUploadInput
+            {
+                TenantId = Guid.CreateVersion7(),
+                TemplateId = Guid.CreateVersion7(),
+                VersionNumber = 1,
+                FileName = "broken.docx",
+                FileContent = brokenDocx,
+            },
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TemplateAssetIngestor_Should_Extract_Scriban_For_Loop_Across_Xlsx_Cells_And_Reject_Unclosed_Block()
+    {
+        var storage = Substitute.For<IStoragePort>();
+        var ingestor = CreateIngestor(storage);
+
+        await using var validXlsx = BuildXlsxStream(
+            (1, 1, "{{ customer.name }}"),
+            (2, 1, "{{ for item in items }}"),
+            (2, 2, "{{ item.price }}"),
+            (3, 1, "{{ end }}"));
+
+        var result = await ingestor.ScanHashAndUploadAsync(
+            new TemplateAssetUploadInput
+            {
+                TenantId = Guid.CreateVersion7(),
+                TemplateId = Guid.CreateVersion7(),
+                VersionNumber = 1,
+                FileName = "report.xlsx",
+                FileContent = validXlsx,
+            },
+            CancellationToken.None);
+
+        Assert.Equal(TemplateFormat.Xlsx, result.Format);
+        Assert.Contains("customer.name", result.DiscoveredVariables);
+        Assert.Contains("items", result.DiscoveredVariables);
+        Assert.DoesNotContain("item.price", result.DiscoveredVariables);
+
+        await using var brokenXlsx = BuildXlsxStream((1, 1, "{{ for item in items }}"), (1, 2, "{{ item.price }}"));
+        await Assert.ThrowsAsync<DomainValidationException>(() => ingestor.ScanHashAndUploadAsync(
+            new TemplateAssetUploadInput
+            {
+                TenantId = Guid.CreateVersion7(),
+                TemplateId = Guid.CreateVersion7(),
+                VersionNumber = 1,
+                FileName = "broken.xlsx",
+                FileContent = brokenXlsx,
+            },
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AuditStoredTemplateAsync_Should_Support_Draft_2020_12_Refs_Combinators_And_Array_Items()
+    {
+        const string html = "<p>{{ customer.address.city }} / {{ invoice.taxId }} / {{ items.sku }}</p>";
+        var storage = Substitute.For<IStoragePort>();
+        storage.DownloadAsync("k-ref", Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(html))));
+
+        const string schema =
+            """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$defs": {
+                "addressDef": {
+                  "type": "object",
+                  "properties": { "city": { "type": "string" } }
+                },
+                "taxDef": {
+                  "type": "object",
+                  "properties": { "taxId": { "type": "string" } }
+                }
+              },
+              "type": "object",
+              "properties": {
+                "customer": {
+                  "type": "object",
+                  "properties": {
+                    "address": { "$ref": "#/$defs/addressDef" }
+                  }
+                },
+                "invoice": {
+                  "allOf": [{ "$ref": "#/$defs/taxDef" }]
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": { "sku": { "type": "string" } }
+                  }
+                }
+              }
+            }
+            """;
+
+        var ingestor = CreateIngestor(storage);
+        var ex = await Record.ExceptionAsync(() => ingestor.AuditStoredTemplateAsync(
+            new TemplatePublishAuditInput
+            {
+                StorageKey = "k-ref",
+                Format = TemplateFormat.Html,
+                VariableSchemaJson = schema,
+                DatasetBindings = [],
+            },
+            CancellationToken.None));
+
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public async Task MinioStorageAdapter_ExistsAsync_Should_Translate_HttpRequestException_To_ExternalServiceException()
+    {
+        var minioClient = Substitute.For<IMinioClient>();
+        minioClient.StatObjectAsync(Arg.Any<StatObjectArgs>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("MinIO unreachable"));
+
+        using var adapter = new MinioStorageAdapter(
+            minioClient,
+            Options.Create(new MinioOptions { BucketName = "smk-docs", Endpoint = "127.0.0.1:9000", AccessKey = "a", SecretKey = "b" }),
+            NullLogger<MinioStorageAdapter>.Instance);
+
+        await Assert.ThrowsAsync<ExternalServiceException>(() =>
+            adapter.ExistsAsync("tenants/t/templates/x/v1.html", CancellationToken.None));
+    }
+
+    private static MemoryStream BuildDocxStream(params string[] paragraphs)
+    {
+        var ms = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(ms, WordprocessingDocumentType.Document, autoSave: true))
+        {
+            var mainPart = doc.AddMainDocumentPart();
+            var body = new Body();
+            foreach (var text in paragraphs)
+            {
+                body.AppendChild(new Paragraph(new Run(new Text(text))));
+            }
+
+            mainPart.Document = new Document(body);
+            mainPart.Document.Save();
+        }
+
+        ms.Position = 0;
+        return ms;
+    }
+
+    private static MemoryStream BuildXlsxStream(params (int Row, int Col, string Text)[] cells)
+    {
+        var ms = new MemoryStream();
+        using (var wb = new XLWorkbook())
+        {
+            var ws = wb.Worksheets.Add("Sheet1");
+            foreach (var (row, col, text) in cells)
+            {
+                ws.Cell(row, col).Value = text;
+            }
+
+            wb.SaveAs(ms);
+        }
+
+        ms.Position = 0;
+        return ms;
     }
 
     private static TemplateAssetIngestor CreateIngestor(IStoragePort storage) =>

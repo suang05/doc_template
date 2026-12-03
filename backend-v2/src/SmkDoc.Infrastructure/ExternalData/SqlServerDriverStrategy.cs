@@ -14,10 +14,31 @@ public sealed class SqlServerDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISql
     private const string RoleCheckSql =
         """
         SELECT
-            CAST(COALESCE(IS_MEMBER('db_datawriter'), 0) AS int),
-            CAST(COALESCE(IS_MEMBER('db_owner'), 0) AS int),
-            CAST(COALESCE(IS_SRVROLEMEMBER('sysadmin'), 0) AS int),
-            @@VERSION;
+            CAST(COALESCE(IS_MEMBER('db_datareader'), 0) AS int) AS IsDataReader,
+            CASE WHEN
+                COALESCE(IS_MEMBER('db_datawriter'), 0) = 1
+                OR COALESCE(IS_MEMBER('db_owner'), 0) = 1
+                OR COALESCE(IS_MEMBER('db_ddladmin'), 0) = 1
+                OR COALESCE(IS_MEMBER('db_securityadmin'), 0) = 1
+                OR COALESCE(IS_MEMBER('db_accessadmin'), 0) = 1
+                OR COALESCE(IS_MEMBER('db_backupoperator'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('sysadmin'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('securityadmin'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('serveradmin'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('setupadmin'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('processadmin'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('diskadmin'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('dbcreator'), 0) = 1
+                OR COALESCE(IS_SRVROLEMEMBER('bulkadmin'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'INSERT'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'UPDATE'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'DELETE'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'ALTER'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CONTROL'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'EXECUTE'), 0) = 1
+                OR COALESCE(HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'TAKE OWNERSHIP'), 0) = 1
+            THEN 1 ELSE 0 END AS HasElevatedPrivileges,
+            @@VERSION AS ServerVersion;
         """;
 
     public DatabaseProvider Provider => DatabaseProvider.SqlServer;
@@ -69,12 +90,11 @@ public sealed class SqlServerDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISql
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             await reader.ReadAsync(ct);
 
-            var isDataWriter = reader.GetInt32(0) == 1;
-            var isDbOwner = reader.GetInt32(1) == 1;
-            var isSysAdmin = reader.GetInt32(2) == 1;
-            var version = await reader.IsDBNullAsync(3, ct) ? null : reader.GetString(3);
+            var isDataReader = reader.GetInt32(0) == 1;
+            var hasElevatedPrivileges = reader.GetInt32(1) == 1;
+            var version = await reader.IsDBNullAsync(2, ct) ? null : reader.GetString(2);
 
-            var readOnlyVerified = !isDataWriter && !isDbOwner && !isSysAdmin;
+            var readOnlyVerified = isDataReader && !hasElevatedPrivileges;
             return new ConnectivityCheckDto
             {
                 Reachable = true,
@@ -84,7 +104,7 @@ public sealed class SqlServerDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISql
                 ErrorCode = readOnlyVerified ? null : ErrorCodes.Forbidden,
                 Message = readOnlyVerified
                     ? null
-                    : "SQL Server login must be restricted to db_datareader only (write or admin roles detected).",
+                    : "SQL Server login must be restricted to db_datareader only (missing db_datareader or elevated write/admin permissions detected).",
             };
         }
         catch (SqlException ex)
@@ -138,13 +158,14 @@ public sealed class SqlServerDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISql
         return new DatasetExecutionResult(rows);
     }
 
-    private static string BuildPinnedConnectionString(string plainConnectionString, ValidatedEndpoint endpoint)
+    internal static string BuildPinnedConnectionString(string plainConnectionString, ValidatedEndpoint endpoint)
     {
         var csb = new SqlConnectionStringBuilder(plainConnectionString)
         {
             DataSource = string.Create(CultureInfo.InvariantCulture, $"tcp:{endpoint.PinnedIp},{endpoint.Port}"),
             HostNameInCertificate = endpoint.OriginalHost,
             ApplicationIntent = ApplicationIntent.ReadOnly,
+            IntegratedSecurity = false,
             Pooling = false,
             ConnectTimeout = 5,
         };

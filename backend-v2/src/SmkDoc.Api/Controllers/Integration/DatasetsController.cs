@@ -16,11 +16,11 @@ namespace SmkDoc.Api.Controllers.Integration;
 
 [ApiController]
 [Route("api/v1/datasets")]
+[Authorize(Policy = AuthorizationPolicies.CanManageDatasets)]
 public sealed class DatasetsController(ISender sender) : ControllerBase
 {
     /// <summary>Lists parameterized read-only SQL datasets belonging to the active tenant.</summary>
     [HttpGet(Name = "Integration_ListDatasets")]
-    [Authorize(Policy = AuthorizationPolicies.CanGenerateDocuments)]
     [ProducesResponseType<PagedApiResponse<DatasetDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] int page = 1,
@@ -34,7 +34,6 @@ public sealed class DatasetsController(ISender sender) : ControllerBase
 
     /// <summary>Creates a new parameterized read-only SQL dataset after AST security validation.</summary>
     [HttpPost(Name = "Integration_CreateDataset")]
-    [Authorize(Policy = AuthorizationPolicies.CanManageDatasets)]
     [ProducesResponseType<ApiResponse<DatasetDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateDatasetRequest request, CancellationToken ct)
     {
@@ -55,7 +54,6 @@ public sealed class DatasetsController(ISender sender) : ControllerBase
 
     /// <summary>Retrieves a single dataset definition by identifier.</summary>
     [HttpGet("{id:guid}", Name = "Integration_GetDatasetById")]
-    [Authorize(Policy = AuthorizationPolicies.CanGenerateDocuments)]
     [ProducesResponseType<ApiResponse<DatasetDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
@@ -65,7 +63,6 @@ public sealed class DatasetsController(ISender sender) : ControllerBase
 
     /// <summary>Updates a dataset's query, connection, or cache policy using optimistic concurrency (If-Match).</summary>
     [HttpPut("{id:guid}", Name = "Integration_UpdateDataset")]
-    [Authorize(Policy = AuthorizationPolicies.CanManageDatasets)]
     [ProducesResponseType<ApiResponse<DatasetDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(
         Guid id,
@@ -91,7 +88,6 @@ public sealed class DatasetsController(ISender sender) : ControllerBase
 
     /// <summary>Deletes a dataset belonging to the active tenant.</summary>
     [HttpDelete("{id:guid}", Name = "Integration_DeleteDataset")]
-    [Authorize(Policy = AuthorizationPolicies.CanManageDatasets)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

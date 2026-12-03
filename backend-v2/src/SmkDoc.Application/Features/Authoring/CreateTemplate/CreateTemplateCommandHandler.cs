@@ -25,7 +25,6 @@ public sealed class CreateTemplateCommandHandler(
 
         var activeCount = await templateRepository.CountActiveAsync(cancellationToken);
         await authoringPolicy.EnsureTemplateQuotaAvailableAsync(tenantId.Value, activeCount, cancellationToken);
-        var bindings = await authoringPolicy.ParseAndVerifyBindingsAsync(request.DatasetBindings, cancellationToken);
 
         var templateId = TemplateId.New();
         var stored = await assetIngestor.ScanHashAndUploadAsync(
@@ -39,38 +38,50 @@ public sealed class CreateTemplateCommandHandler(
             },
             cancellationToken);
 
+        return await CommitOrCompensateAsync(
+            new CommitInput(tenantId, templateId, slug, request, stored),
+            cancellationToken);
+    }
+
+    private async Task<TemplateDto> CommitOrCompensateAsync(CommitInput input, CancellationToken ct)
+    {
         try
         {
             var entity = Template.CreateWithId(
-                templateId,
+                input.TemplateId,
                 new TemplateCreationInput
                 {
-                    TenantId = tenantId,
-                    Slug = slug,
-                    Name = request.Name,
-                    Category = request.Category,
+                    TenantId = input.TenantId,
+                    Slug = input.Slug,
+                    Name = input.Request.Name,
+                    Category = input.Request.Category,
                     InitialVersion = new TemplateVersionCreationInput
                     {
-                        Format = stored.Format,
-                        StorageKey = stored.StorageKey,
-                        Sha256 = Sha256Hash.Create(stored.Sha256Hex),
-                        VariableSchemaJson = string.IsNullOrWhiteSpace(request.VariableSchemaJson)
-                            ? stored.SuggestedVariableSchemaJson
-                            : request.VariableSchemaJson,
-                        RenderProfile = request.RenderProfile?.ToDomain(),
-                        DatasetBindings = bindings,
+                        Format = input.Stored.Format,
+                        StorageKey = input.Stored.StorageKey,
+                        Sha256 = Sha256Hash.Create(input.Stored.Sha256Hex),
+                        VariableSchemaJson = string.IsNullOrWhiteSpace(input.Request.VariableSchemaJson)
+                            ? input.Stored.SuggestedVariableSchemaJson
+                            : input.Request.VariableSchemaJson,
                     },
                 },
-                stored.UploadedAt);
+                input.Stored.UploadedAt);
 
             templateRepository.Add(entity);
-            await unitOfWork.CommitAsync(cancellationToken);
+            await unitOfWork.CommitAsync(ct);
             return entity.ToDto();
         }
         catch
         {
-            await assetIngestor.TryDeleteOrphanAsync(stored.StorageKey, CancellationToken.None);
+            await assetIngestor.TryDeleteOrphanAsync(input.Stored.StorageKey, CancellationToken.None);
             throw;
         }
     }
+
+    private sealed record CommitInput(
+        TenantId TenantId,
+        TemplateId TemplateId,
+        TemplateSlug Slug,
+        CreateTemplateCommand Request,
+        StoredTemplateAsset Stored);
 }

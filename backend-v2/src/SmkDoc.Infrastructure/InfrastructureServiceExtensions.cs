@@ -110,6 +110,16 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton(sp =>
         {
             var opts = sp.GetRequiredService<IOptions<MinioOptions>>().Value;
+            var missingConfig = string.IsNullOrWhiteSpace(opts.Endpoint)
+                || string.IsNullOrWhiteSpace(opts.AccessKey)
+                || string.IsNullOrWhiteSpace(opts.SecretKey);
+
+            if (missingConfig && !allowMissingConnectionString)
+            {
+                throw new InvalidOperationException(
+                    "Required MinIO configuration ('Minio:Endpoint', 'Minio:AccessKey', 'Minio:SecretKey') is not configured.");
+            }
+
             var endpoint = string.IsNullOrWhiteSpace(opts.Endpoint) ? "127.0.0.1:9000" : opts.Endpoint;
             var accessKey = string.IsNullOrWhiteSpace(opts.AccessKey) ? "placeholder" : opts.AccessKey;
             var secretKey = string.IsNullOrWhiteSpace(opts.SecretKey) ? "placeholder" : opts.SecretKey;

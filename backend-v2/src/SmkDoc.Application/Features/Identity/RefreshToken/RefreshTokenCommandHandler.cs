@@ -14,20 +14,7 @@ public sealed class RefreshTokenCommandHandler(
     public async Task<AuthTokensDto> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var hash = tokenIssuer.HashRefreshToken(request.RefreshToken);
-        var existing = await refreshTokenStore.FindByTokenHashAsync(hash, cancellationToken)
-            ?? throw new UnauthorizedAccessException("Refresh token is invalid.");
-
-        if (existing.RevokedAt is not null)
-        {
-            await refreshTokenStore.RevokeFamilyAsync(existing.FamilyId, now, cancellationToken);
-            throw new UnauthorizedAccessException("Refresh token reuse detected; session family revoked.");
-        }
-
-        if (existing.ExpiresAt <= now)
-        {
-            throw new UnauthorizedAccessException("Refresh token has expired.");
-        }
+        var existing = await ResolveValidTokenAsync(request.RefreshToken, now, cancellationToken);
 
         var user = await userRepository.FindByIdAsync((UserId)existing.UserId, cancellationToken);
         if (user is null || !user.IsActive)
@@ -39,20 +26,41 @@ public sealed class RefreshTokenCommandHandler(
         var nextRefresh = tokenIssuer.GenerateRefreshToken();
         var newTokenId = await refreshTokenStore.CreateAsync(
             user.Id.Value, existing.FamilyId, nextRefresh.TokenHashHex, nextRefresh.ExpiresAt, cancellationToken);
-        var replaced = await refreshTokenStore.MarkReplacedAsync(existing.Id, newTokenId, now, cancellationToken);
-        if (!replaced)
+        if (!await refreshTokenStore.MarkReplacedAsync(existing.Id, newTokenId, now, cancellationToken))
         {
             await refreshTokenStore.RevokeFamilyAsync(existing.FamilyId, now, cancellationToken);
             throw new UnauthorizedAccessException("Refresh token reuse detected; session family revoked.");
         }
 
         var subject = new UserTokenSubject(user.Id.Value, user.Email.Value, user.DisplayName, user.SystemRole.ToString());
-        var access = tokenIssuer.IssueAccessToken(subject);
+        return BuildAuthTokensDto(tokenIssuer.IssueAccessToken(subject), nextRefresh.RawToken, user);
+    }
 
-        return new AuthTokensDto
+    private async Task<RefreshTokenRecord> ResolveValidTokenAsync(string rawToken, DateTimeOffset now, CancellationToken ct)
+    {
+        var hash = tokenIssuer.HashRefreshToken(rawToken);
+        var existing = await refreshTokenStore.FindByTokenHashAsync(hash, ct)
+            ?? throw new UnauthorizedAccessException("Refresh token is invalid.");
+
+        if (existing.RevokedAt is not null)
+        {
+            await refreshTokenStore.RevokeFamilyAsync(existing.FamilyId, now, ct);
+            throw new UnauthorizedAccessException("Refresh token reuse detected; session family revoked.");
+        }
+
+        if (existing.ExpiresAt <= now)
+        {
+            throw new UnauthorizedAccessException("Refresh token has expired.");
+        }
+
+        return existing;
+    }
+
+    private static AuthTokensDto BuildAuthTokensDto(IssuedAccessToken access, string rawRefreshToken, User user) =>
+        new()
         {
             AccessToken = access.AccessToken,
-            RefreshToken = nextRefresh.RawToken,
+            RefreshToken = rawRefreshToken,
             ExpiresInSeconds = access.ExpiresInSeconds,
             User = new CurrentUserDto
             {
@@ -63,5 +71,4 @@ public sealed class RefreshTokenCommandHandler(
                 IsActive = user.IsActive,
             },
         };
-    }
 }

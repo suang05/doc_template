@@ -134,7 +134,13 @@ public sealed class MinioStorageAdapter(
         }
         catch (MinioException ex)
         {
+            StorageLogEvents.StorageOperationFailed(logger, "Exists", objectKey, ex);
             throw new ExternalServiceException($"Object storage existence check failed for '{objectKey}'.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            StorageLogEvents.StorageOperationFailed(logger, "Exists", objectKey, ex);
+            throw new ExternalServiceException($"Object storage is unreachable during existence check for '{objectKey}'.", ex);
         }
     }
 

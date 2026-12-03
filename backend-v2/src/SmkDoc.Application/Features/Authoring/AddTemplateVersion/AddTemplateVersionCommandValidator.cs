@@ -1,6 +1,5 @@
 using FluentValidation;
 using SmkDoc.Application.Common.Models;
-using SmkDoc.Application.Features.Authoring.Abstractions;
 
 namespace SmkDoc.Application.Features.Authoring.AddTemplateVersion;
 
@@ -15,7 +14,5 @@ public sealed class AddTemplateVersionCommandValidator : AbstractValidator<AddTe
             .Must(JsonObjectValidation.IsValidJsonObject)
             .WithMessage("VariableSchemaJson must be a valid JSON object.")
             .When(x => !string.IsNullOrWhiteSpace(x.VariableSchemaJson));
-        When(x => x.RenderProfile is not null, () => RuleFor(x => x.RenderProfile!).SetValidator(new RenderProfileDtoValidator()));
-        When(x => x.DatasetBindings is not null, () => RuleForEach(x => x.DatasetBindings!).SetValidator(new DatasetBindingDtoValidator()));
     }
 }

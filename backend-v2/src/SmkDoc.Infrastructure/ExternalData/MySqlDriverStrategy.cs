@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using MySqlConnector;
 using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Domain.Common;
@@ -42,8 +45,8 @@ public sealed class MySqlDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISqlDriv
         var sw = Stopwatch.StartNew();
         try
         {
-            await using var conn = new MySqlConnection(BuildPinnedConnectionString(plainConnectionString, endpoint));
-            await conn.OpenAsync(ct);
+            await using var dataSource = BuildPinnedDataSource(plainConnectionString, endpoint);
+            await using var conn = await dataSource.OpenConnectionAsync(ct);
             await using (var roCmd = new MySqlCommand("START TRANSACTION READ ONLY;", conn) { CommandTimeout = 5 })
             {
                 await roCmd.ExecuteNonQueryAsync(ct);
@@ -82,8 +85,8 @@ public sealed class MySqlDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISqlDriv
     {
         sqlQueryGuard.EnsureReadOnlySelect(input.Sql);
 
-        await using var conn = new MySqlConnection(BuildPinnedConnectionString(input.PlainConnectionString, input.Endpoint));
-        await conn.OpenAsync(ct);
+        await using var dataSource = BuildPinnedDataSource(input.PlainConnectionString, input.Endpoint);
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
 
         await using (var roCmd = new MySqlCommand("START TRANSACTION READ ONLY;", conn) { CommandTimeout = 5 })
         {
@@ -110,13 +113,7 @@ public sealed class MySqlDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISqlDriv
                             ErrorCodes.DatasetRowLimitExceeded);
                     }
 
-                    var row = new Dictionary<string, object?>(reader.FieldCount, StringComparer.Ordinal);
-                    for (var i = 0; i < reader.FieldCount; i++)
-                    {
-                        row[reader.GetName(i)] = await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i);
-                    }
-
-                    rows.Add(row);
+                    rows.Add(await ReadCurrentRowAsync(reader, ct));
                 }
             }
 
@@ -129,16 +126,77 @@ public sealed class MySqlDriverStrategy(ISqlQueryGuard sqlQueryGuard) : ISqlDriv
         }
     }
 
-    private static string BuildPinnedConnectionString(string plainConnectionString, ValidatedEndpoint endpoint)
+    internal static MySqlDataSource BuildPinnedDataSource(string plainConnectionString, ValidatedEndpoint endpoint)
     {
-        var csb = new MySqlConnectionStringBuilder(plainConnectionString)
+        var csb = new MySqlConnectionStringBuilder(plainConnectionString);
+        var originalSslMode = csb.SslMode;
+        var hasHostnameToPin = !IPAddress.TryParse(endpoint.OriginalHost, out _);
+        var enforcePinnedHostname = hasHostnameToPin
+            && originalSslMode is MySqlSslMode.VerifyFull or MySqlSslMode.VerifyCA;
+
+        csb.Server = endpoint.PinnedIp.ToString();
+        csb.Port = (uint)endpoint.Port;
+        csb.Pooling = false;
+        csb.ConnectionTimeout = 5;
+        csb.DefaultCommandTimeout = 15;
+
+        if (enforcePinnedHostname)
         {
-            Server = endpoint.PinnedIp.ToString(),
-            Port = (uint)endpoint.Port,
-            Pooling = false,
-            ConnectionTimeout = 5,
-            DefaultCommandTimeout = 15,
-        };
-        return csb.ConnectionString;
+            // MySqlConnector ignores RemoteCertificateValidationCallback under VerifyFull/VerifyCA;
+            // keep TLS mandatory (Required) and enforce strict chain + originalHost SAN/CN verification in our callback.
+            csb.SslMode = MySqlSslMode.Required;
+        }
+
+        var builder = new MySqlDataSourceBuilder(csb.ConnectionString);
+        if (enforcePinnedHostname)
+        {
+            var verifyHostname = originalSslMode == MySqlSslMode.VerifyFull;
+            builder.UseRemoteCertificateValidationCallback((_, certificate, _, sslPolicyErrors) =>
+                ValidatePinnedTlsCertificate(certificate, sslPolicyErrors, endpoint.OriginalHost, verifyHostname));
+        }
+
+        return builder.Build();
+    }
+
+    internal static bool ValidatePinnedTlsCertificate(
+        X509Certificate? certificate,
+        SslPolicyErrors sslPolicyErrors,
+        string originalHost,
+        bool verifyHostname)
+    {
+        if (certificate is null)
+        {
+            return false;
+        }
+
+        var nonHostnameErrors = sslPolicyErrors & ~SslPolicyErrors.RemoteCertificateNameMismatch;
+        if (nonHostnameErrors != SslPolicyErrors.None)
+        {
+            return false;
+        }
+
+        if (!verifyHostname)
+        {
+            return true;
+        }
+
+        if (certificate is X509Certificate2 cert2)
+        {
+            return cert2.MatchesHostname(originalHost, allowWildcards: true, allowCommonName: true);
+        }
+
+        using var copy = new X509Certificate2(certificate);
+        return copy.MatchesHostname(originalHost, allowWildcards: true, allowCommonName: true);
+    }
+
+    private static async Task<Dictionary<string, object?>> ReadCurrentRowAsync(MySqlDataReader reader, CancellationToken ct)
+    {
+        var row = new Dictionary<string, object?>(reader.FieldCount, StringComparer.Ordinal);
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            row[reader.GetName(i)] = await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i);
+        }
+
+        return row;
     }
 }

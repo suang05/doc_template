@@ -69,15 +69,15 @@ internal static partial class TemplateVariableExtractor
             return collected;
         }
 
-        CollectTagsFromText(mainPart.Document?.Body?.InnerText ?? string.Empty, collected);
+        CollectTagsFromPart(mainPart.Document?.Body?.InnerText ?? string.Empty, collected);
         foreach (var header in mainPart.HeaderParts)
         {
-            CollectTagsFromText(header.Header?.InnerText ?? string.Empty, collected);
+            CollectTagsFromPart(header.Header?.InnerText ?? string.Empty, collected);
         }
 
         foreach (var footer in mainPart.FooterParts)
         {
-            CollectTagsFromText(footer.Footer?.InnerText ?? string.Empty, collected);
+            CollectTagsFromPart(footer.Footer?.InnerText ?? string.Empty, collected);
         }
 
         return collected;
@@ -89,19 +89,36 @@ internal static partial class TemplateVariableExtractor
         using var workbook = new XLWorkbook(spool);
         foreach (var worksheet in workbook.Worksheets)
         {
-            foreach (var cell in worksheet.CellsUsed())
-            {
-                if (cell.Value.IsText)
-                {
-                    CollectTagsFromText(cell.GetString(), collected);
-                }
-            }
+            var tagBuffer = new StringBuilder();
+            CollectWorksheetTags(worksheet, tagBuffer);
+            ParseCollectedBuffer(tagBuffer, collected);
         }
 
         return collected;
     }
 
-    private static void CollectTagsFromText(string text, HashSet<string> target)
+    private static void CollectWorksheetTags(IXLWorksheet worksheet, StringBuilder tagBuffer)
+    {
+        foreach (var row in worksheet.RowsUsed().OrderBy(r => r.RowNumber()))
+        {
+            foreach (var cell in row.CellsUsed().OrderBy(c => c.Address.ColumnNumber))
+            {
+                if (cell.Value.IsText)
+                {
+                    AppendTagsFromText(cell.GetString(), tagBuffer);
+                }
+            }
+        }
+    }
+
+    private static void CollectTagsFromPart(string text, HashSet<string> target)
+    {
+        var tagBuffer = new StringBuilder();
+        AppendTagsFromText(text, tagBuffer);
+        ParseCollectedBuffer(tagBuffer, target);
+    }
+
+    private static void AppendTagsFromText(string text, StringBuilder tagBuffer)
     {
         if (string.IsNullOrEmpty(text) || !text.Contains("{{", StringComparison.Ordinal))
         {
@@ -110,10 +127,20 @@ internal static partial class TemplateVariableExtractor
 
         foreach (Match match in ScribanTagRegex().Matches(text))
         {
-            foreach (var variable in ParseScribanVariables(match.Value))
-            {
-                target.Add(variable);
-            }
+            tagBuffer.AppendLine(match.Value);
+        }
+    }
+
+    private static void ParseCollectedBuffer(StringBuilder tagBuffer, HashSet<string> target)
+    {
+        if (tagBuffer.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var variable in ParseScribanVariables(tagBuffer.ToString()))
+        {
+            target.Add(variable);
         }
     }
 

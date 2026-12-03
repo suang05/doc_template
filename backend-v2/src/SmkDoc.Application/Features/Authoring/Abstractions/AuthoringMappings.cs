@@ -102,4 +102,14 @@ public static class AuthoringMappings
             DefaultLocale = dto.DefaultLocale,
             DefaultTimeZone = dto.DefaultTimeZone,
         };
+
+    public static TemplatePublishAuditInput ToPublishAuditInput(this TemplateVersion version) =>
+        new()
+        {
+            StorageKey = version.StorageKey,
+            Format = version.Format,
+            VariableSchemaJson = version.VariableSchema,
+            DatasetBindings = [.. version.DatasetBindings
+                .Select(b => new DatasetBindingDto { Alias = b.Alias, ParameterMap = b.ParameterMap })],
+        };
 }

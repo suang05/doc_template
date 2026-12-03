@@ -16,8 +16,4 @@ public sealed record CreateTemplateCommand : IRequest<TemplateDto>
     public required Stream FileContent { get; init; }
 
     public string? VariableSchemaJson { get; init; }
-
-    public RenderProfileDto? RenderProfile { get; init; }
-
-    public IReadOnlyList<DatasetBindingDto>? DatasetBindings { get; init; }
 }

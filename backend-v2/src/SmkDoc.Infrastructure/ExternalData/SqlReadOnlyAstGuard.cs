@@ -13,6 +13,12 @@ public sealed partial class SqlReadOnlyAstGuard : ISqlQueryGuard
         "INSERT", "UPDATE", "DELETE", "MERGE", "DROP", "ALTER", "CREATE", "TRUNCATE",
         "EXEC", "EXECUTE", "GRANT", "REVOKE", "INTO", "CALL", "COPY", "SET", "USE",
         "PRAGMA", "ATTACH", "DETACH", "VACUUM", "REINDEX", "LOCK",
+        "OPENROWSET", "OPENDATASOURCE", "OPENQUERY", "OPENXML", "WAITFOR", "DBCC",
+        "SHUTDOWN", "RECONFIGURE", "BULK", "WRITETEXT", "UPDATETEXT", "READTEXT",
+        "PG_READ_FILE", "PG_READ_BINARY_FILE", "PG_LS_DIR", "PG_STAT_FILE", "PG_SLEEP",
+        "PG_TERMINATE_BACKEND", "PG_CANCEL_BACKEND", "LO_IMPORT", "LO_EXPORT", "LO_FROM_BYTEA",
+        "DBLINK", "DBLINK_EXEC", "DBLINK_CONNECT",
+        "LOAD_FILE", "BENCHMARK", "SLEEP", "OUTFILE", "DUMPFILE", "HANDLER",
     };
 
     public void EnsureReadOnlySelect(string sql)

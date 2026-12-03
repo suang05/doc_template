@@ -175,7 +175,36 @@ public sealed partial class ArchitectureFirewallTests
             }
         }
 
+        ValidateRepositoryModuleIsolation(violations);
+
         Assert.Empty(violations);
+    }
+
+    private static void ValidateRepositoryModuleIsolation(List<string> violations)
+    {
+        var repositories = InfrastructureAssembly.GetTypes()
+            .Where(t => t.IsClass
+                && !t.IsAbstract
+                && t.Namespace == "SmkDoc.Infrastructure.Persistence.Repositories"
+                && t.Name.EndsWith("Repository", StringComparison.Ordinal));
+
+        foreach (var repo in repositories)
+        {
+            var referencedModules = Modules
+                .Where(module => !Types.InAssembly(InfrastructureAssembly)
+                    .That()
+                    .HaveName(repo.Name)
+                    .ShouldNot()
+                    .HaveDependencyOn($"SmkDoc.Domain.{module}")
+                    .GetResult()
+                    .IsSuccessful)
+                .ToList();
+
+            if (referencedModules.Count > 1)
+            {
+                violations.Add($"Infrastructure repository {repo.Name} references multiple domain modules: {string.Join(", ", referencedModules)}");
+            }
+        }
     }
 
     [Fact]
@@ -476,6 +505,67 @@ public sealed partial class ArchitectureFirewallTests
             $"Unexpected SmkDoc.Infrastructure top-level folders (must use canonical technical capabilities, not domain modules): {string.Join(", ", unexpected)}");
     }
 
+    [Fact]
+    public void Rule15_Handler_Handle_Methods_Should_Not_Exceed_40_Lines()
+    {
+        var appRoot = Path.Combine(LocateBackendSrcDirectory(), "SmkDoc.Application");
+        var violations = new List<string>();
+
+        foreach (var filePath in Directory.EnumerateFiles(appRoot, "*Handler.cs", SearchOption.AllDirectories))
+        {
+            var normalized = filePath.Replace('\\', '/');
+            if (normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var lines = File.ReadAllLines(filePath);
+            var handleLines = MeasureHandleMethodLines(lines);
+            if (handleLines > 40)
+            {
+                violations.Add($"{Path.GetFileName(filePath)}: Handle() is {handleLines} LOC (max 40 LOC)");
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    private static int MeasureHandleMethodLines(string[] lines)
+    {
+        var start = Array.FindIndex(lines, line => HandleMethodSignatureRegex().IsMatch(line));
+        if (start < 0)
+        {
+            return 0;
+        }
+
+        var depth = 0;
+        var blockStarted = false;
+        for (var i = start; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var opens = line.Count(c => c == '{');
+            var closes = line.Count(c => c == '}');
+            if (opens > 0)
+            {
+                blockStarted = true;
+            }
+
+            depth += opens - closes;
+            if (blockStarted && depth == 0)
+            {
+                return i - start + 1;
+            }
+
+            if (!blockStarted && line.Contains("=>", StringComparison.Ordinal) && line.TrimEnd().EndsWith(';'))
+            {
+                return i - start + 1;
+            }
+        }
+
+        return lines.Length - start;
+    }
+
     private static string LocateBackendSrcDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -495,6 +585,9 @@ public sealed partial class ArchitectureFirewallTests
 
     [GeneratedRegex(@"^\s*public\s+(?:sealed\s+|static\s+|abstract\s+|readonly\s+|partial\s+)*(?:class|record|struct|interface|enum)\s+\w+", RegexOptions.Compiled)]
     private static partial Regex PublicTypeDeclarationRegex();
+
+    [GeneratedRegex(@"\bHandle\s*\(", RegexOptions.Compiled)]
+    private static partial Regex HandleMethodSignatureRegex();
 
     private static string FormatViolations(TestResult result) =>
         $"Violations: {string.Join(", ", result.FailingTypeNames ?? [])}";

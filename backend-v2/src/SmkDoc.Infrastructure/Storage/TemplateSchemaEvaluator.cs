@@ -27,7 +27,7 @@ internal static class TemplateSchemaEvaluator
         foreach (var variablePath in discoveredVariables)
         {
             if (IsDeclaredInDatasets(variablePath, declaredAliases)
-                || IsDeclaredInJsonSchema(schemaDoc.RootElement, variablePath))
+                || JsonSchemaPathMatcher.IsDeclared(schemaDoc.RootElement, variablePath))
             {
                 continue;
             }
@@ -138,37 +138,5 @@ internal static class TemplateSchemaEvaluator
 
         var parts = variablePath.Split('.', StringSplitOptions.RemoveEmptyEntries);
         return parts.Length >= 2 && declaredAliases.Contains(parts[1]);
-    }
-
-    private static bool IsDeclaredInJsonSchema(JsonElement root, string variablePath)
-    {
-        var segments = variablePath.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var current = root;
-
-        foreach (var segment in segments)
-        {
-            if (current.ValueKind != JsonValueKind.Object)
-            {
-                return false;
-            }
-
-            if (current.TryGetProperty("properties", out var props)
-                && props.ValueKind == JsonValueKind.Object
-                && props.TryGetProperty(segment, out var next))
-            {
-                current = next;
-                continue;
-            }
-
-            if (current.TryGetProperty("additionalProperties", out var addProps)
-                && (addProps.ValueKind == JsonValueKind.True || addProps.ValueKind == JsonValueKind.Object))
-            {
-                return true;
-            }
-
-            return false;
-        }
-
-        return true;
     }
 }

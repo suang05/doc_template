@@ -10,7 +10,6 @@ namespace SmkDoc.Application.Features.Authoring.AddTemplateVersion;
 public sealed class AddTemplateVersionCommandHandler(
     ITenantContext tenantContext,
     ITemplateRepository templateRepository,
-    ITemplateAuthoringPolicy authoringPolicy,
     ITemplateAssetIngestor assetIngestor,
     IUnitOfWork unitOfWork) : IRequestHandler<AddTemplateVersionCommand, TemplateVersionDto>
 {
@@ -20,9 +19,7 @@ public sealed class AddTemplateVersionCommandHandler(
         var entity = await templateRepository.FindByIdWithVersionsAsync((TemplateId)request.TemplateId, cancellationToken)
             ?? throw NotFoundException.For<Template>(request.TemplateId);
 
-        var bindings = await authoringPolicy.ParseAndVerifyBindingsAsync(request.DatasetBindings, cancellationToken);
         var nextVersion = entity.Versions.Count == 0 ? 1 : entity.Versions.Max(v => v.VersionNumber) + 1;
-
         var stored = await assetIngestor.ScanHashAndUploadAsync(
             new TemplateAssetUploadInput
             {
@@ -34,6 +31,15 @@ public sealed class AddTemplateVersionCommandHandler(
             },
             cancellationToken);
 
+        return await CommitOrCompensateAsync(entity, request, stored, cancellationToken);
+    }
+
+    private async Task<TemplateVersionDto> CommitOrCompensateAsync(
+        Template entity,
+        AddTemplateVersionCommand request,
+        StoredTemplateAsset stored,
+        CancellationToken ct)
+    {
         try
         {
             var draft = entity.AddDraftVersion(
@@ -45,12 +51,10 @@ public sealed class AddTemplateVersionCommandHandler(
                     VariableSchemaJson = string.IsNullOrWhiteSpace(request.VariableSchemaJson)
                         ? stored.SuggestedVariableSchemaJson
                         : request.VariableSchemaJson,
-                    RenderProfile = request.RenderProfile?.ToDomain(),
-                    DatasetBindings = bindings,
                 },
                 stored.UploadedAt);
 
-            await unitOfWork.CommitAsync(cancellationToken);
+            await unitOfWork.CommitAsync(ct);
             return draft.ToDto();
         }
         catch

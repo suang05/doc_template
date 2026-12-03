@@ -14,13 +14,13 @@ namespace SmkDoc.Api.Controllers.Authoring;
 
 [ApiController]
 [Route("api/v1/fonts")]
+[Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
 public sealed class FontsController(ISender sender) : ControllerBase
 {
     private const long MaxFontMultipartBytes = 11L * 1024 * 1024;
 
     /// <summary>Lists custom fonts registered for the active tenant.</summary>
     [HttpGet(Name = "Authoring_ListFonts")]
-    [Authorize(Policy = AuthorizationPolicies.CanGenerateDocuments)]
     [ProducesResponseType<PagedApiResponse<FontDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] int page = 1,
@@ -34,7 +34,6 @@ public sealed class FontsController(ISender sender) : ControllerBase
 
     /// <summary>Uploads and registers a custom TTF, OTF, or WOFF2 font for the active tenant.</summary>
     [HttpPost(Name = "Authoring_UploadFont")]
-    [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
     [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxFontMultipartBytes)]
@@ -60,7 +59,6 @@ public sealed class FontsController(ISender sender) : ControllerBase
 
     /// <summary>Retrieves metadata for a single registered tenant font.</summary>
     [HttpGet("{id:guid}", Name = "Authoring_GetFontById")]
-    [Authorize(Policy = AuthorizationPolicies.CanGenerateDocuments)]
     [ProducesResponseType<ApiResponse<FontDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
@@ -70,7 +68,6 @@ public sealed class FontsController(ISender sender) : ControllerBase
 
     /// <summary>Deletes a registered tenant font and removes its file from object storage.</summary>
     [HttpDelete("{id:guid}", Name = "Authoring_DeleteFont")]
-    [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {

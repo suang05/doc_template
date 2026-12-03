@@ -19,24 +19,10 @@ public sealed class PublishTemplateVersionCommandHandler(
             ?? throw NotFoundException.For<Template>(request.TemplateId);
 
         entity.EnsureVersionMatches(request.ExpectedVersion);
-
         var targetVersion = entity.Versions.SingleOrDefault(v => v.VersionNumber == request.VersionNumber)
             ?? throw NotFoundException.For<TemplateVersion>(request.VersionNumber);
 
-        var bindings = targetVersion.DatasetBindings
-            .Select(b => new DatasetBindingDto { Alias = b.Alias, ParameterMap = b.ParameterMap })
-            .ToList();
-
-        await assetIngestor.AuditStoredTemplateAsync(
-            new TemplatePublishAuditInput
-            {
-                StorageKey = targetVersion.StorageKey,
-                Format = targetVersion.Format,
-                VariableSchemaJson = targetVersion.VariableSchema,
-                DatasetBindings = bindings,
-            },
-            cancellationToken);
-
+        await assetIngestor.AuditStoredTemplateAsync(targetVersion.ToPublishAuditInput(), cancellationToken);
         entity.PublishVersion(request.VersionNumber, request.ExpectedVersion, timeProvider.GetUtcNow());
         await unitOfWork.CommitAsync(cancellationToken);
         await cacheInvalidator.InvalidateTemplateAsync(entity.TenantId.Value, entity.Slug.Value, cancellationToken);

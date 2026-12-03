@@ -31,12 +31,18 @@ public sealed class UploadFontCommandHandler(
         }
 
         var stored = await fontIngestor.ValidateAndUploadAsync(
-            tenantId.Value,
-            slug.Value,
-            request.FileName,
-            request.FileContent,
-            cancellationToken);
+            tenantId.Value, slug.Value, request.FileName, request.FileContent, cancellationToken);
 
+        return await CommitOrCompensateAsync(tenantId, slug, request, stored, cancellationToken);
+    }
+
+    private async Task<FontDto> CommitOrCompensateAsync(
+        TenantId tenantId,
+        FontSlug slug,
+        UploadFontCommand request,
+        StoredFontAsset stored,
+        CancellationToken ct)
+    {
         try
         {
             var font = Font.CreateWithId(
@@ -55,8 +61,8 @@ public sealed class UploadFontCommandHandler(
                 stored.UploadedAt);
 
             fontRepository.Add(font);
-            await unitOfWork.CommitAsync(cancellationToken);
-            await cacheInvalidator.InvalidateFontCatalogAsync(tenantId.Value, cancellationToken);
+            await unitOfWork.CommitAsync(ct);
+            await cacheInvalidator.InvalidateFontCatalogAsync(tenantId.Value, ct);
             return font.ToDto();
         }
         catch

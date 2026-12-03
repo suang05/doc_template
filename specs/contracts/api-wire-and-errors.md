@@ -39,7 +39,7 @@ Role: Authoritative lookup SSoT for the full REST route catalog, auth/token life
 | `RequireSuperAdmin` | Control | `SystemRole.SuperAdmin` | None | `/api/v1/management/**` |
 | `RequireTenantAdmin` | Data | `TenantRole.Admin`, `SuperAdmin` | None | `/api/v1/data-connections/**`, `/api/v1/api-keys/**`, `/api/v1/users/**`, `/api/v1/logs/{id}/payload`, `/api/v1/audit-logs` |
 | `CanManageTemplates` | Data | `Admin`, `Author`, `SuperAdmin` | `ReadWrite` | `POST/PUT/DELETE /api/v1/templates/**`, `/api/v1/staged-templates/**`, `/api/v1/fonts/**` |
-| `CanManageDatasets` | Data | `Admin`, `Author`, `SuperAdmin` | `ReadWrite` | `POST/PUT/DELETE /api/v1/datasets/**` |
+| `CanManageDatasets` | Data | `Admin`, `Author`, `SuperAdmin` | `ReadWrite` | `/api/v1/datasets/**` |
 | `CanGenerateDocuments` | Data | `Admin`, `Author`, `Viewer`, `SuperAdmin` | `ReadWrite` (`ReadOnly` for `GET`, `/preview`, `/validate*`) | `/api/v1/documents/**`, `/api/v1/document-jobs/**`, `GET /api/v1/templates/**`, `GET /api/v1/logs` |
 
 ---
