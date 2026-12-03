@@ -1,3 +1,5 @@
+using SmkDoc.Domain.Common;
+
 namespace SmkDoc.Domain.Authoring;
 
 public sealed record TemplateVersionCreationInput

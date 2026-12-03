@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using SmkDoc.Application.Common.Behaviors;
+using SmkDoc.Application.Features.Authoring.Abstractions;
 
 namespace SmkDoc.Application;
 
@@ -12,6 +13,7 @@ public static class ApplicationServiceExtensions
     {
         var assembly = typeof(ApplicationServiceExtensions).Assembly;
 
+        services.AddScoped<ITemplateAuthoringPolicy, TemplateAuthoringPolicy>();
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddMediatR(cfg =>
         {

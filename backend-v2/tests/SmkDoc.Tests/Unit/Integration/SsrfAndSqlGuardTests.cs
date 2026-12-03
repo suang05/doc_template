@@ -1,12 +1,18 @@
 using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using SmkDoc.Application.Common.Exceptions;
+using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Features.Integration.Abstractions;
+using SmkDoc.Application.Features.Integration.UpdateDataset;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Integration;
 using SmkDoc.Infrastructure.Configuration;
-using SmkDoc.Infrastructure.Integration;
+using SmkDoc.Infrastructure.ExternalData;
+using SmkDoc.Infrastructure.Security;
 using Xunit;
 
 namespace SmkDoc.Tests.Unit.Integration;
@@ -32,9 +38,10 @@ public sealed class SsrfAndSqlGuardTests
     [InlineData("SELECT * FROM orders; DROP TABLE orders")]
     [InlineData("SELECT * INTO hacked_table FROM orders")]
     [InlineData("EXEC xp_cmdshell 'whoami'")]
-    [InlineData("SELECT * FROM users UNION SELECT * FROM pg_shadow; UPDATE users SET is_active = false")]
+    [InlineData("SELECT * FROM users /*!50000 ; DROP TABLE users */")]
+    [InlineData("SELECT $$DROP TABLE users$$ FROM orders")]
     [InlineData("   ")]
-    public void SqlReadOnlyAstGuard_Should_Reject_Mutations_And_MultiStatement_Sql(string sql)
+    public void SqlReadOnlyAstGuard_Should_Reject_Mutations_Executable_Comments_And_Dollar_Quoting(string sql)
     {
         var ex = Assert.Throws<DomainValidationException>(() => _sqlGuard.EnsureReadOnlySelect(sql));
         Assert.Equal(ErrorCodes.InvalidSqlQuery, ex.ErrorCode);
@@ -61,7 +68,8 @@ public sealed class SsrfAndSqlGuardTests
         var validator = new ConnectionHostValidator(
             cidrReader,
             dns,
-            Options.Create(new EgressPolicyOptions { AllowPrivateNetworkInDev = false }));
+            Options.Create(new EgressPolicyOptions { AllowPrivateNetworkInDev = false }),
+            NullLogger<ConnectionHostValidator>.Instance);
 
         var ex = await Assert.ThrowsAsync<SecurityViolationException>(() =>
             validator.ResolveAndPinAsync(Guid.CreateVersion7(), "evil.example", 5432, CancellationToken.None));
@@ -81,7 +89,8 @@ public sealed class SsrfAndSqlGuardTests
         var validator = new ConnectionHostValidator(
             cidrReader,
             dns,
-            Options.Create(new EgressPolicyOptions { AllowPrivateNetworkInDev = false }));
+            Options.Create(new EgressPolicyOptions { AllowPrivateNetworkInDev = false }),
+            NullLogger<ConnectionHostValidator>.Instance);
 
         var endpoint = await validator.ResolveAndPinAsync(Guid.CreateVersion7(), "db.example.com", 5432, CancellationToken.None);
 
@@ -92,46 +101,57 @@ public sealed class SsrfAndSqlGuardTests
     }
 
     [Fact]
-    public void DataConnection_And_Dataset_Should_Enforce_Optimistic_Concurrency_Version()
+    public void DataConnectionTester_ValidateAndEncrypt_Should_Reject_Malformed_Connection_String_Before_Encrypting()
+    {
+        var registry = new SqlDriverStrategyRegistry([new PostgreSqlDriverStrategy(_sqlGuard)]);
+        var encryptor = Substitute.For<ISecretEncryptor>();
+        var tester = new DataConnectionTester(registry, Substitute.For<IConnectionHostValidator>(), encryptor);
+
+        Assert.Throws<DomainValidationException>(() =>
+            tester.ValidateAndEncrypt(DatabaseProvider.PostgreSql, "not_a_valid_key_value_connection_string"));
+
+        Assert.Throws<DomainValidationException>(() =>
+            tester.ValidateAndEncrypt(DatabaseProvider.PostgreSql, "Database=erp;Username=ro"));
+
+        encryptor.DidNotReceive().Encrypt(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task UpdateDataset_Should_FailFast_With_PreconditionFailed_Before_Checking_Connection_Or_Sql()
     {
         var now = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
-        var tenantId = TenantId.New();
-
-        var conn = DataConnection.Create(tenantId, "ERP DB", DatabaseProvider.PostgreSql, "v1:cipher", now);
-        Assert.Throws<ConcurrencyVersionMismatchException>(() =>
-            conn.Update(
-                new DataConnectionUpdateInput
-                {
-                    Name = "ERP DB 2",
-                    Provider = DatabaseProvider.PostgreSql,
-                    ExpectedVersion = 99,
-                },
-                now.AddMinutes(1)));
-
         var dataset = Dataset.Create(
             new DatasetCreationInput
             {
-                TenantId = tenantId,
-                DataConnectionId = conn.Id,
+                TenantId = TenantId.New(),
+                DataConnectionId = DataConnectionId.New(),
                 Alias = DatasetAlias.Create("sales_summary"),
-                Name = "Sales Summary",
+                Name = "Sales",
                 SqlQueryTemplate = "SELECT 1",
                 ParameterSchemaJson = "{}",
                 CacheTtlSeconds = 60,
             },
             now);
 
-        Assert.Throws<ConcurrencyVersionMismatchException>(() =>
-            dataset.Update(
-                new DatasetUpdateInput
-                {
-                    DataConnectionId = conn.Id,
-                    Name = "Updated",
-                    SqlQueryTemplate = "SELECT 2",
-                    ParameterSchemaJson = "{}",
-                    CacheTtlSeconds = 30,
-                    ExpectedVersion = 99,
-                },
-                now.AddMinutes(1)));
+        var repo = Substitute.For<IDatasetRepository>();
+        repo.FindByIdAsync(dataset.Id, Arg.Any<CancellationToken>()).Returns(dataset);
+        var sqlGuard = Substitute.For<ISqlQueryGuard>();
+
+        var handler = new UpdateDatasetCommandHandler(repo, sqlGuard, Substitute.For<IUnitOfWork>(), new FakeTimeProvider(now));
+
+        await Assert.ThrowsAsync<ConcurrencyVersionMismatchException>(() => handler.Handle(
+            new UpdateDatasetCommand
+            {
+                DatasetId = dataset.Id.Value,
+                DataConnectionId = dataset.DataConnectionId.Value,
+                Name = "Stale",
+                SqlQueryTemplate = "SELECT 2",
+                CacheTtlSeconds = 30,
+                ExpectedVersion = 99,
+            },
+            CancellationToken.None));
+
+        await repo.DidNotReceive().ConnectionExistsAsync(Arg.Any<DataConnectionId>(), Arg.Any<CancellationToken>());
+        sqlGuard.DidNotReceive().EnsureReadOnlySelect(Arg.Any<string>());
     }
 }

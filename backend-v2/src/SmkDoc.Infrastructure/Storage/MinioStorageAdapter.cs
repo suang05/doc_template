@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Minio;
 using Minio.DataModel.Args;
@@ -10,7 +11,8 @@ namespace SmkDoc.Infrastructure.Storage;
 
 public sealed class MinioStorageAdapter(
     IMinioClient minioClient,
-    IOptions<MinioOptions> options) : IStoragePort, IDisposable
+    IOptions<MinioOptions> options,
+    ILogger<MinioStorageAdapter> logger) : IStoragePort, IDisposable
 {
     private const int CopyBufferSize = 65_536;
     private readonly SemaphoreSlim _bucketLock = new(1, 1);
@@ -47,10 +49,12 @@ public sealed class MinioStorageAdapter(
         }
         catch (MinioException ex)
         {
+            StorageLogEvents.StorageOperationFailed(logger, "Upload", objectKey, ex);
             throw new ExternalServiceException($"Object storage upload failed for '{objectKey}'.", ex);
         }
         catch (HttpRequestException ex)
         {
+            StorageLogEvents.StorageOperationFailed(logger, "Upload", objectKey, ex);
             throw new ExternalServiceException($"Object storage is unreachable during upload for '{objectKey}'.", ex);
         }
     }
@@ -72,11 +76,13 @@ public sealed class MinioStorageAdapter(
         catch (MinioException ex)
         {
             await spool.DisposeAsync();
+            StorageLogEvents.StorageOperationFailed(logger, "Download", objectKey, ex);
             throw new ExternalServiceException($"Object storage download failed for '{objectKey}'.", ex);
         }
         catch (HttpRequestException ex)
         {
             await spool.DisposeAsync();
+            StorageLogEvents.StorageOperationFailed(logger, "Download", objectKey, ex);
             throw new ExternalServiceException($"Object storage is unreachable during download for '{objectKey}'.", ex);
         }
     }
@@ -97,10 +103,12 @@ public sealed class MinioStorageAdapter(
         }
         catch (MinioException ex)
         {
+            StorageLogEvents.StorageOperationFailed(logger, "Delete", objectKey, ex);
             throw new ExternalServiceException($"Object storage delete failed for '{objectKey}'.", ex);
         }
         catch (HttpRequestException ex)
         {
+            StorageLogEvents.StorageOperationFailed(logger, "Delete", objectKey, ex);
             throw new ExternalServiceException($"Object storage is unreachable during delete for '{objectKey}'.", ex);
         }
     }

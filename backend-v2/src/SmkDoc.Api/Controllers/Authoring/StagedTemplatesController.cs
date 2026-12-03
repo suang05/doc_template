@@ -21,6 +21,7 @@ public sealed class StagedTemplatesController(ISender sender) : ControllerBase
 
     /// <summary>Uploads a template file to an ephemeral 30-minute staging session and extracts discovered variables.</summary>
     [HttpPost(Name = "Authoring_StageTemplate")]
+    [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxTemplateMultipartBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxTemplateMultipartBytes)]

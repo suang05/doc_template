@@ -31,11 +31,11 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.CanGenerateDocuments)]
     [ProducesResponseType<PagedApiResponse<TemplateSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
-        [FromQuery] TemplateListQueryParameters query,
+        [FromQuery] ListTemplatesRequest request,
         CancellationToken ct = default)
     {
         var result = await sender.Send(
-            new ListTemplatesQuery(query.Page, query.PageSize, query.Search, query.Category, query.Sort),
+            new ListTemplatesQuery(request.Page, request.PageSize, request.Search, request.Category, request.Sort),
             ct);
         return Ok(PagedApiResponse<TemplateSummaryDto>.From(result));
     }
@@ -43,6 +43,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     /// <summary>Creates a new template with its initial Draft version from a direct multipart upload.</summary>
     [HttpPost(Name = "Authoring_CreateTemplate")]
     [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
+    [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxTemplateMultipartBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxTemplateMultipartBytes)]
@@ -125,6 +126,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     /// <summary>Uploads a new Draft version to an existing template.</summary>
     [HttpPost("{id:guid}/versions", Name = "Authoring_AddTemplateVersion")]
     [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
+    [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxTemplateMultipartBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxTemplateMultipartBytes)]
@@ -146,7 +148,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
             ct);
 
         return Created(
-            new Uri($"/api/v1/templates/{id}/versions/{dto.VersionNumber}", UriKind.Relative),
+            new Uri($"/api/v1/templates/{id}/versions", UriKind.Relative),
             new ApiResponse<TemplateVersionDto>(dto));
     }
 

@@ -10,12 +10,3 @@ public sealed record ListTemplatesQuery(
     string? Search,
     string? Category,
     string? Sort) : IRequest<PagedResult<TemplateSummaryDto>>;
-
-public sealed class ListTemplatesQueryHandler(ITemplateReadModel readModel)
-    : IRequestHandler<ListTemplatesQuery, PagedResult<TemplateSummaryDto>>
-{
-    public Task<PagedResult<TemplateSummaryDto>> Handle(ListTemplatesQuery request, CancellationToken cancellationToken) =>
-        readModel.ListAsync(
-            new TemplateListFilter(request.Page, request.PageSize, request.Search, request.Category, request.Sort),
-            cancellationToken);
-}

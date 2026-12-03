@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace SmkDoc.Tests.Architecture;
 
-public sealed class ArchitectureFirewallTests
+public sealed partial class ArchitectureFirewallTests
 {
     private static readonly Assembly DomainAssembly = typeof(Entity<>).Assembly;
     private static readonly Assembly ApplicationAssembly = typeof(Application.ApplicationServiceExtensions).Assembly;
@@ -410,6 +411,90 @@ public sealed class ArchitectureFirewallTests
 
         return type.IsGenericType && type.GetGenericArguments().Any(ContainsByteArray);
     }
+
+    [Fact]
+    public void Rule13_Source_Files_Should_Enforce_One_Public_Type_Per_File_And_Max_300_Lines()
+    {
+        var srcRoot = LocateBackendSrcDirectory();
+        var violations = new List<string>();
+
+        foreach (var filePath in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            var normalized = filePath.Replace('\\', '/');
+            if (normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                || normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                || normalized.Contains("/Migrations/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var lines = File.ReadAllLines(filePath);
+            var relativePath = Path.GetRelativePath(srcRoot, filePath);
+            if (lines.Length > 300)
+            {
+                violations.Add($"{relativePath}: {lines.Length} LOC exceeds max 300 LOC ceiling");
+            }
+
+            var publicTypeCount = lines.Count(line => PublicTypeDeclarationRegex().IsMatch(line));
+            if (publicTypeCount > 1)
+            {
+                violations.Add($"{relativePath}: declares {publicTypeCount} public types (must be 1 Public Type = 1 File)");
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    [Fact]
+    public void Rule14_Infrastructure_TopLevel_Folders_Should_Match_Canonical_Technical_Capabilities()
+    {
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Caching",
+            "Configuration",
+            "ExternalData",
+            "Health",
+            "Messaging",
+            "Notifications",
+            "Observability",
+            "Persistence",
+            "Rendering",
+            "Security",
+            "Storage",
+            "bin",
+            "obj",
+        };
+
+        var infraRoot = Path.Combine(LocateBackendSrcDirectory(), "SmkDoc.Infrastructure");
+        var unexpected = Directory.EnumerateDirectories(infraRoot)
+            .Select(Path.GetFileName)
+            .Where(name => name is not null && !allowed.Contains(name))
+            .ToList();
+
+        Assert.True(
+            unexpected.Count == 0,
+            $"Unexpected SmkDoc.Infrastructure top-level folders (must use canonical technical capabilities, not domain modules): {string.Join(", ", unexpected)}");
+    }
+
+    private static string LocateBackendSrcDirectory()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "src", "SmkDoc.Infrastructure");
+            if (Directory.Exists(candidate))
+            {
+                return Path.Combine(dir.FullName, "src");
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate backend-v2/src directory from test base path.");
+    }
+
+    [GeneratedRegex(@"^\s*public\s+(?:sealed\s+|static\s+|abstract\s+|readonly\s+|partial\s+)*(?:class|record|struct|interface|enum)\s+\w+", RegexOptions.Compiled)]
+    private static partial Regex PublicTypeDeclarationRegex();
 
     private static string FormatViolations(TestResult result) =>
         $"Violations: {string.Join(", ", result.FailingTypeNames ?? [])}";

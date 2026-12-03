@@ -10,10 +10,3 @@ public interface ITemplateReadModel
 
     Task<IReadOnlyList<TemplateVersionDto>> ListVersionsAsync(Guid templateId, CancellationToken ct);
 }
-
-public sealed record TemplateListFilter(
-    int Page,
-    int PageSize,
-    string? Search,
-    string? Category,
-    string? Sort);

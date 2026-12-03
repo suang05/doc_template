@@ -35,6 +35,7 @@ public sealed class FontsController(ISender sender) : ControllerBase
     /// <summary>Uploads and registers a custom TTF, OTF, or WOFF2 font for the active tenant.</summary>
     [HttpPost(Name = "Authoring_UploadFont")]
     [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
+    [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxFontMultipartBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxFontMultipartBytes)]

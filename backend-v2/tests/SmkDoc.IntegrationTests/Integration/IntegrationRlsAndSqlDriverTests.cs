@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using SmkDoc.Application.Common.Exceptions;
@@ -8,7 +9,7 @@ using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Integration;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Configuration;
-using SmkDoc.Infrastructure.Integration;
+using SmkDoc.Infrastructure.ExternalData;
 using SmkDoc.Infrastructure.Persistence;
 using SmkDoc.Infrastructure.Persistence.ReadModels;
 using SmkDoc.Infrastructure.Persistence.Repositories;
@@ -172,7 +173,8 @@ public sealed class IntegrationRlsAndSqlDriverTests(PostgresIntegrationFixture f
         var validator = new ConnectionHostValidator(
             new PostgresTenantEgressCidrReader(fixture.AppDataSource),
             dns,
-            Options.Create(new EgressPolicyOptions { AllowPrivateNetworkInDev = false }));
+            Options.Create(new EgressPolicyOptions { AllowPrivateNetworkInDev = false }),
+            NullLogger<ConnectionHostValidator>.Instance);
 
         var pinned = await validator.ResolveAndPinAsync(tenant.Id.Value, "erp.internal", 5432, CancellationToken.None);
         Assert.Equal(allowedIp, pinned.PinnedIp);

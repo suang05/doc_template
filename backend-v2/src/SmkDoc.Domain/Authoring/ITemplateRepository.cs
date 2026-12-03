@@ -10,8 +10,6 @@ public interface ITemplateRepository
 
     Task<int> CountActiveAsync(CancellationToken ct);
 
-    Task<int> GetTenantMaxTemplatesLimitAsync(CancellationToken ct);
-
     void Add(Template entity);
 
     void Remove(Template entity);

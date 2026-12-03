@@ -3,6 +3,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -12,11 +13,12 @@ using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Tenancy;
-using SmkDoc.Infrastructure.Authoring;
+using SmkDoc.Infrastructure.Caching;
 using SmkDoc.Infrastructure.Persistence;
 using SmkDoc.Infrastructure.Persistence.ReadModels;
 using SmkDoc.Infrastructure.Persistence.Repositories;
 using SmkDoc.Infrastructure.Security;
+using SmkDoc.Infrastructure.Storage;
 using SmkDoc.IntegrationTests.Fixtures;
 using Xunit;
 
@@ -111,7 +113,11 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
     [Fact]
     public async Task TemplateAssetIngestor_Should_Extract_Scriban_Variables_From_Real_Docx_And_Xlsx_Archives()
     {
-        var ingestor = new TemplateAssetIngestor(Substitute.For<IStoragePort>(), new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var ingestor = new TemplateAssetIngestor(
+            Substitute.For<IStoragePort>(),
+            Substitute.For<IStagedTemplateStore>(),
+            new FakeTimeProvider(DateTimeOffset.UtcNow),
+            NullLogger<TemplateAssetIngestor>.Instance);
 
         // 1. Real DOCX via OpenXML SDK
         await using (var docxMem = new MemoryStream())
@@ -127,7 +133,16 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
             }
 
             docxMem.Position = 0;
-            await using var docxResult = await ingestor.InspectAndSpoolAsync(docxMem, "letter.docx", null, CancellationToken.None);
+            var docxResult = await ingestor.ScanHashAndUploadAsync(
+                new TemplateAssetUploadInput
+                {
+                    TenantId = Guid.CreateVersion7(),
+                    TemplateId = Guid.CreateVersion7(),
+                    VersionNumber = 1,
+                    FileName = "letter.docx",
+                    FileContent = docxMem,
+                },
+                CancellationToken.None);
             Assert.Equal(TemplateFormat.Docx, docxResult.Format);
             Assert.Contains("customer.fullName", docxResult.DiscoveredVariables);
             Assert.Contains("invoice.grandTotal", docxResult.DiscoveredVariables);
@@ -145,7 +160,16 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
             }
 
             xlsxMem.Position = 0;
-            await using var xlsxResult = await ingestor.InspectAndSpoolAsync(xlsxMem, "summary.xlsx", null, CancellationToken.None);
+            var xlsxResult = await ingestor.ScanHashAndUploadAsync(
+                new TemplateAssetUploadInput
+                {
+                    TenantId = Guid.CreateVersion7(),
+                    TemplateId = Guid.CreateVersion7(),
+                    VersionNumber = 1,
+                    FileName = "summary.xlsx",
+                    FileContent = xlsxMem,
+                },
+                CancellationToken.None);
             Assert.Equal(TemplateFormat.Xlsx, xlsxResult.Format);
             Assert.Contains("report.period", xlsxResult.DiscoveredVariables);
             Assert.Contains("datasets.revenue.total", xlsxResult.DiscoveredVariables);
