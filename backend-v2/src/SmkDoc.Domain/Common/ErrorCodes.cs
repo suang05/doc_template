@@ -30,4 +30,7 @@ public static class ErrorCodes
     public const string GatewayTimeout = "GATEWAY_TIMEOUT";
     public const string TemplateInactive = "TEMPLATE_INACTIVE";
     public const string UndeclaredTemplateVariable = "UNDECLARED_TEMPLATE_VARIABLE";
+    public const string DatasetRowLimitExceeded = "DATASET_ROW_LIMIT_EXCEEDED";
+    public const string InvalidSqlQuery = "INVALID_SQL_QUERY";
+    public const string QuotaExceeded = "QUOTA_EXCEEDED";
 }

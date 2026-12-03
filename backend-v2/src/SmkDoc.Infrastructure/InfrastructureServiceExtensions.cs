@@ -2,15 +2,23 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Minio;
 using Npgsql;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Application.Features.Identity.Abstractions;
+using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Application.Features.Tenancy.Abstractions;
+using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Identity;
+using SmkDoc.Domain.Integration;
 using SmkDoc.Domain.Tenancy;
+using SmkDoc.Infrastructure.Authoring;
 using SmkDoc.Infrastructure.Caching;
 using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Health;
+using SmkDoc.Infrastructure.Integration;
 using SmkDoc.Infrastructure.Persistence;
 using SmkDoc.Infrastructure.Persistence.Auth;
 using SmkDoc.Infrastructure.Persistence.Idempotency;
@@ -18,6 +26,7 @@ using SmkDoc.Infrastructure.Persistence.Interceptors;
 using SmkDoc.Infrastructure.Persistence.ReadModels;
 using SmkDoc.Infrastructure.Persistence.Repositories;
 using SmkDoc.Infrastructure.Security;
+using SmkDoc.Infrastructure.Storage;
 
 namespace SmkDoc.Infrastructure;
 
@@ -87,7 +96,9 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
-        services.AddScoped<ITenantReadModel, TenantReadModel>();
+        services.AddScoped<TenantReadModel>();
+        services.AddScoped<ITenantReadModel>(sp => sp.GetRequiredService<TenantReadModel>());
+        services.AddScoped<ITenantQuotaReader>(sp => sp.GetRequiredService<TenantReadModel>());
         services.AddScoped<IAuditLogReadModel, AuditLogReadModel>();
         services.AddScoped<IIdentityReadModel, IdentityReadModel>();
         services.AddScoped<ITenantStatusReader, CachedTenantStatusReader>();
@@ -95,6 +106,56 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IApiKeyAuthenticator, PostgresApiKeyAuthenticator>();
         services.AddScoped<IUserMembershipReader, PostgresUserMembershipReader>();
         services.AddScoped<IRefreshTokenStore, PostgresRefreshTokenStore>();
+
+        // Object Storage & Local Font Cache
+        services.AddSingleton(sp =>
+        {
+            var opts = sp.GetRequiredService<IOptions<MinioOptions>>().Value;
+            var endpoint = string.IsNullOrWhiteSpace(opts.Endpoint) ? "127.0.0.1:9000" : opts.Endpoint;
+            var accessKey = string.IsNullOrWhiteSpace(opts.AccessKey) ? "placeholder" : opts.AccessKey;
+            var secretKey = string.IsNullOrWhiteSpace(opts.SecretKey) ? "placeholder" : opts.SecretKey;
+
+            var client = new MinioClient()
+                .WithEndpoint(endpoint)
+                .WithCredentials(accessKey, secretKey);
+
+            if (opts.UseSsl)
+            {
+                client = client.WithSSL();
+            }
+
+            return client.Build();
+        });
+        services.AddSingleton<IStoragePort, MinioStorageAdapter>();
+        services.AddSingleton<LocalFontCache>();
+
+        // Authoring Persistence & Asset Services
+        services.AddScoped<ITemplateRepository, TemplateRepository>();
+        services.AddScoped<IFontRepository, FontRepository>();
+        services.AddScoped<AuthoringReadModel>();
+        services.AddScoped<ITemplateReadModel>(sp => sp.GetRequiredService<AuthoringReadModel>());
+        services.AddScoped<IFontReadModel>(sp => sp.GetRequiredService<AuthoringReadModel>());
+        services.AddScoped<ITemplateAssetIngestor, TemplateAssetIngestor>();
+        services.AddScoped<IFontAssetIngestor, FontAssetIngestor>();
+        services.AddScoped<IStagedTemplateStore, RedisStagedTemplateStore>();
+        services.AddScoped<IAuthoringCacheInvalidator, AuthoringCacheInvalidator>();
+
+        // Integration Persistence, SSRF Pinning & Multi-DB Read-Only Drivers
+        services.AddScoped<IDataConnectionRepository, DataConnectionRepository>();
+        services.AddScoped<IDatasetRepository, DatasetRepository>();
+        services.AddScoped<IntegrationReadModel>();
+        services.AddScoped<IIntegrationReadModel>(sp => sp.GetRequiredService<IntegrationReadModel>());
+        services.AddScoped<IDatasetAliasLookup>(sp => sp.GetRequiredService<IntegrationReadModel>());
+        services.AddSingleton<ISqlQueryGuard, SqlReadOnlyAstGuard>();
+        services.AddSingleton<IDnsAddressResolver, SystemDnsAddressResolver>();
+        services.AddSingleton<ITenantEgressCidrReader, PostgresTenantEgressCidrReader>();
+        services.AddSingleton<IConnectionHostValidator, ConnectionHostValidator>();
+        services.AddSingleton<ISqlDriverStrategy, PostgreSqlDriverStrategy>();
+        services.AddSingleton<ISqlDriverStrategy, MySqlDriverStrategy>();
+        services.AddSingleton<ISqlDriverStrategy, SqlServerDriverStrategy>();
+        services.AddSingleton<SqlDriverStrategyRegistry>();
+        services.AddScoped<IDataConnectionTester, DataConnectionTester>();
+        services.AddScoped<IDatasetExecutionPort, DatasetExecutionAdapter>();
 
         services.AddDbContext<AppDbContext>((sp, options) =>
         {

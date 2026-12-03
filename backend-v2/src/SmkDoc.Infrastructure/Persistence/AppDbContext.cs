@@ -1,8 +1,10 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Identity;
+using SmkDoc.Domain.Integration;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Persistence.Entities;
 
@@ -28,6 +30,16 @@ public sealed class AppDbContext : DbContext
     public DbSet<TenantMember> TenantMembers => Set<TenantMember>();
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
+    public DbSet<Template> Templates => Set<Template>();
+
+    public DbSet<TemplateVersion> TemplateVersions => Set<TemplateVersion>();
+
+    public DbSet<Font> Fonts => Set<Font>();
+
+    public DbSet<DataConnection> DataConnections => Set<DataConnection>();
+
+    public DbSet<Dataset> Datasets => Set<Dataset>();
 
     public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
 

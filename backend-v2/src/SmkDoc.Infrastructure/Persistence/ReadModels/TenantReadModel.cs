@@ -5,8 +5,18 @@ using SmkDoc.Domain.Common;
 
 namespace SmkDoc.Infrastructure.Persistence.ReadModels;
 
-public sealed class TenantReadModel(AppDbContext dbContext) : ITenantReadModel
+public sealed class TenantReadModel(AppDbContext dbContext) : ITenantReadModel, ITenantQuotaReader
 {
+    public async Task<TenantQuotaDto?> GetQuotaAsync(Guid tenantId, CancellationToken ct)
+    {
+        var id = (TenantId)tenantId;
+        var entity = await dbContext.Tenants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == id, ct);
+
+        return entity?.ToDto().Quota;
+    }
+
     public async Task<TenantDto?> GetByIdAsync(Guid tenantId, CancellationToken ct)
     {
         var id = (TenantId)tenantId;

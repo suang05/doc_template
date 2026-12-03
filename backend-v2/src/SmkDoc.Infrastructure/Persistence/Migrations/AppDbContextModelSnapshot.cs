@@ -22,6 +22,215 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.Font", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FamilyName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("family_name");
+
+                    b.Property<string>("FileExt")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("file_ext");
+
+                    b.Property<string>("Sha256Hex")
+                        .IsRequired()
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256_hex");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<string>("Style")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("style");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fonts");
+
+                    b.HasIndex("TenantId", "Slug")
+                        .IsUnique()
+                        .HasDatabaseName("uq_fonts_tenant_id_slug");
+
+                    b.HasIndex("TenantId", "FamilyName", "Weight", "Style")
+                        .IsUnique()
+                        .HasDatabaseName("uq_fonts_tenant_id_family_weight_style");
+
+                    b.ToTable("fonts", (string)null);
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.Template", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("PublishedVersionNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("published_version_number");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("slug");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_templates");
+
+                    b.HasIndex("TenantId", "Slug")
+                        .IsUnique()
+                        .HasDatabaseName("uq_templates_tenant_id_slug");
+
+                    b.ToTable("templates", (string)null);
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.TemplateVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("format");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Sha256Hex")
+                        .IsRequired()
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256_hex");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("VariableSchema")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("variable_schema");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("version_number");
+
+                    b.Property<string>("_datasetBindings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("dataset_bindings");
+
+                    b.HasKey("Id")
+                        .HasName("pk_template_versions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_template_versions_tenant_id");
+
+                    b.HasIndex("TemplateId", "Status")
+                        .HasDatabaseName("ix_template_versions_template_id_status");
+
+                    b.HasIndex("TemplateId", "VersionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("uq_template_versions_template_id_version_number");
+
+                    b.ToTable("template_versions", (string)null);
+                });
+
             modelBuilder.Entity("SmkDoc.Domain.Identity.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -173,6 +382,127 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_users_email");
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Integration.DataConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("EncryptedConnectionString")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("encrypted_connection_string");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_data_connections");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("uq_data_connections_tenant_id_name");
+
+                    b.ToTable("data_connections", (string)null);
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Integration.Dataset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Alias")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("alias");
+
+                    b.Property<int>("CacheTtlSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("cache_ttl_seconds");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DataConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("data_connection_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ParameterSchema")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameter_schema");
+
+                    b.Property<string>("SqlQueryTemplate")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sql_query_template");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_datasets");
+
+                    b.HasIndex("DataConnectionId")
+                        .HasDatabaseName("ix_datasets_data_connection_id");
+
+                    b.HasIndex("TenantId", "Alias")
+                        .IsUnique()
+                        .HasDatabaseName("uq_datasets_tenant_id_alias");
+
+                    b.ToTable("datasets", (string)null);
                 });
 
             modelBuilder.Entity("SmkDoc.Domain.Tenancy.AuditLog", b =>
@@ -469,6 +799,91 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.Font", b =>
+                {
+                    b.HasOne("SmkDoc.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fonts_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.Template", b =>
+                {
+                    b.HasOne("SmkDoc.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_templates_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.TemplateVersion", b =>
+                {
+                    b.HasOne("SmkDoc.Domain.Authoring.Template", null)
+                        .WithMany("Versions")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_template_versions_templates_template_id");
+
+                    b.HasOne("SmkDoc.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_template_versions_tenants_tenant_id");
+
+                    b.OwnsOne("SmkDoc.Domain.Authoring.RenderProfile", "RenderProfile", b1 =>
+                        {
+                            b1.Property<Guid>("TemplateVersionId");
+
+                            b1.Property<decimal?>("CustomHeightMm");
+
+                            b1.Property<decimal?>("CustomWidthMm");
+
+                            b1.Property<string>("DefaultLocale")
+                                .IsRequired();
+
+                            b1.Property<string>("DefaultTimeZone")
+                                .IsRequired();
+
+                            b1.Property<string>("FooterHtml");
+
+                            b1.Property<string>("HeaderHtml");
+
+                            b1.Property<decimal>("MarginBottomMm");
+
+                            b1.Property<decimal>("MarginLeftMm");
+
+                            b1.Property<decimal>("MarginRightMm");
+
+                            b1.Property<decimal>("MarginTopMm");
+
+                            b1.Property<string>("Orientation")
+                                .IsRequired();
+
+                            b1.Property<string>("PageSize")
+                                .IsRequired();
+
+                            b1.HasKey("TemplateVersionId");
+
+                            b1.ToTable("template_versions");
+
+                            b1
+                                .ToJson("render_profile")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TemplateVersionId")
+                                .HasConstraintName("fk_template_versions_template_versions_id");
+                        });
+
+                    b.Navigation("RenderProfile")
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SmkDoc.Domain.Identity.ApiKey", b =>
                 {
                     b.HasOne("SmkDoc.Domain.Tenancy.Tenant", null)
@@ -494,6 +909,33 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_tenant_members_users_user_id");
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Integration.DataConnection", b =>
+                {
+                    b.HasOne("SmkDoc.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_data_connections_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Integration.Dataset", b =>
+                {
+                    b.HasOne("SmkDoc.Domain.Integration.DataConnection", null)
+                        .WithMany()
+                        .HasForeignKey("DataConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_datasets_data_connections_data_connection_id");
+
+                    b.HasOne("SmkDoc.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_datasets_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("SmkDoc.Domain.Tenancy.Tenant", b =>
@@ -570,6 +1012,11 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("SmkDoc.Domain.Authoring.Template", b =>
+                {
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("SmkDoc.Domain.Identity.User", b =>

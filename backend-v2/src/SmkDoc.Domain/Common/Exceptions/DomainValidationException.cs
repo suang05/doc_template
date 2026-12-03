@@ -13,6 +13,11 @@ public sealed class DomainValidationException : DomainException
         Errors = errors;
     }
 
+    public DomainValidationException(string message, string errorCode)
+        : this(message, errorCode, [new FieldValidationError("/", errorCode, message)])
+    {
+    }
+
     public IReadOnlyList<FieldValidationError> Errors { get; }
 
     public static DomainValidationException Required(string fieldName)
