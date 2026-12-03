@@ -33,4 +33,6 @@ public static class ErrorCodes
     public const string DatasetRowLimitExceeded = "DATASET_ROW_LIMIT_EXCEEDED";
     public const string InvalidSqlQuery = "INVALID_SQL_QUERY";
     public const string QuotaExceeded = "QUOTA_EXCEEDED";
+    public const string UndefinedVariableInPreview = "UNDEFINED_VARIABLE_IN_PREVIEW";
+    public const string RenderEngineUnavailable = "RENDER_ENGINE_UNAVAILABLE";
 }

@@ -81,6 +81,16 @@ public sealed class HybridSpoolStream : Stream
 
     public void Rewind() => Seek(0, SeekOrigin.Begin);
 
+    public async Task<string> ComputeSha256Async(CancellationToken ct)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Rewind();
+        var hash = await SHA256.HashDataAsync(this, ct);
+        Sha256Hex = Convert.ToHexStringLower(hash);
+        Rewind();
+        return Sha256Hex;
+    }
+
     public override int Read(byte[] buffer, int offset, int count)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

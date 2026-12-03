@@ -24,6 +24,7 @@ using SmkDoc.Infrastructure.Persistence.Idempotency;
 using SmkDoc.Infrastructure.Persistence.Interceptors;
 using SmkDoc.Infrastructure.Persistence.ReadModels;
 using SmkDoc.Infrastructure.Persistence.Repositories;
+using SmkDoc.Infrastructure.Rendering;
 using SmkDoc.Infrastructure.Security;
 using SmkDoc.Infrastructure.Storage;
 
@@ -165,6 +166,8 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<SqlDriverStrategyRegistry>();
         services.AddScoped<IDataConnectionTester, DataConnectionTester>();
         services.AddScoped<IDatasetExecutionPort, DatasetExecutionAdapter>();
+
+        services.AddRenderingAndWorkerServices(allowMissingConnectionString);
 
         services.AddDbContext<AppDbContext>((sp, options) =>
         {

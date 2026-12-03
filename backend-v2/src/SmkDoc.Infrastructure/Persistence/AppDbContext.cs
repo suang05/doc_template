@@ -5,6 +5,7 @@ using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Identity;
 using SmkDoc.Domain.Integration;
+using SmkDoc.Domain.Rendering;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Persistence.Entities;
 
@@ -40,6 +41,16 @@ public sealed class AppDbContext : DbContext
     public DbSet<DataConnection> DataConnections => Set<DataConnection>();
 
     public DbSet<Dataset> Datasets => Set<Dataset>();
+
+    public DbSet<Document> Documents => Set<Document>();
+
+    public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
+
+    public DbSet<DocumentJob> DocumentJobs => Set<DocumentJob>();
+
+    public DbSet<DocumentJobItem> DocumentJobItems => Set<DocumentJobItem>();
+
+    public DbSet<GenerationLog> GenerationLogs => Set<GenerationLog>();
 
     public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
 

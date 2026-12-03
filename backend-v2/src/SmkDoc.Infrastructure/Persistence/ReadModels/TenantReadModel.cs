@@ -5,7 +5,8 @@ using SmkDoc.Domain.Common;
 
 namespace SmkDoc.Infrastructure.Persistence.ReadModels;
 
-public sealed class TenantReadModel(AppDbContext dbContext) : ITenantReadModel, ITenantQuotaReader
+public sealed class TenantReadModel(AppDbContext dbContext)
+    : ITenantReadModel, ITenantQuotaReader, ITenantWebhookReader, ITenantRetentionReader
 {
     public async Task<TenantQuotaDto?> GetQuotaAsync(Guid tenantId, CancellationToken ct)
     {
@@ -15,6 +16,35 @@ public sealed class TenantReadModel(AppDbContext dbContext) : ITenantReadModel, 
             .SingleOrDefaultAsync(t => t.Id == id, ct);
 
         return entity?.ToDto().Quota;
+    }
+
+    public async Task<TenantWebhookTarget?> GetWebhookTargetAsync(Guid tenantId, CancellationToken ct)
+    {
+        var id = (TenantId)tenantId;
+        var entity = await dbContext.Tenants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == id, ct);
+
+        if (entity?.WebhookConfig is null || string.IsNullOrWhiteSpace(entity.WebhookConfig.CallbackUrl))
+        {
+            return null;
+        }
+
+        return new TenantWebhookTarget
+        {
+            CallbackUrl = new Uri(entity.WebhookConfig.CallbackUrl, UriKind.Absolute),
+            EncryptedHmacSecret = entity.WebhookConfig.EncryptedHmacSecret,
+            AllowedEgressCidrs = entity.AllowedEgressCidrs,
+        };
+    }
+
+    public async Task<IReadOnlyList<TenantRetentionPolicy>> ListActiveRetentionPoliciesAsync(CancellationToken ct)
+    {
+        var tenants = await dbContext.Tenants
+            .AsNoTracking()
+            .ToListAsync(ct);
+
+        return [.. tenants.Select(t => new TenantRetentionPolicy(t.Id.Value, t.Quota.RetentionDays))];
     }
 
     public async Task<TenantDto?> GetByIdAsync(Guid tenantId, CancellationToken ct)

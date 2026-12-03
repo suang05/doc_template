@@ -82,6 +82,15 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
                 null);
         }
 
+        if (UsesIdempotencyKeyBinder(context))
+        {
+            EnsureHeaderParameter(
+                operation,
+                IdempotencyKeyModelBinder.HeaderName,
+                "Caller-supplied idempotency key (1..128 printable ASCII chars) deduplicating retries for 24 hours.",
+                null);
+        }
+
         AttachETagResponseHeaderIfVersioned(operation, context);
         return Task.CompletedTask;
     }
@@ -115,6 +124,10 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
     private static bool UsesIfMatchBinder(OpenApiOperationTransformerContext context) =>
         context.Description.ParameterDescriptions.Any(p =>
             p.BindingInfo?.BinderType == typeof(IfMatchVersionModelBinder));
+
+    private static bool UsesIdempotencyKeyBinder(OpenApiOperationTransformerContext context) =>
+        context.Description.ParameterDescriptions.Any(p =>
+            p.BindingInfo?.BinderType == typeof(IdempotencyKeyModelBinder));
 
     private static void AttachETagResponseHeaderIfVersioned(
         OpenApiOperation operation,

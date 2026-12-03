@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using SmkDoc.Application.Common.Behaviors;
 using SmkDoc.Application.Features.Authoring.Abstractions;
+using SmkDoc.Application.Features.Rendering.Abstractions;
 
 namespace SmkDoc.Application;
 
@@ -14,6 +15,8 @@ public static class ApplicationServiceExtensions
         var assembly = typeof(ApplicationServiceExtensions).Assembly;
 
         services.AddScoped<ITemplateAuthoringPolicy, TemplateAuthoringPolicy>();
+        services.AddScoped<IRenderingPolicy, RenderingPolicy>();
+        services.AddScoped<IBatchJobProcessor, BatchJobProcessor>();
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddMediatR(cfg =>
         {

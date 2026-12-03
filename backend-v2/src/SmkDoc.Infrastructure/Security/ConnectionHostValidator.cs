@@ -68,6 +68,59 @@ public sealed class ConnectionHostValidator(
         return new ValidatedEndpoint(trimmedHost, pinned!, port);
     }
 
+    public async Task<IPAddress> ResolveAndPinWebhookHostAsync(
+        string host,
+        int port,
+        IReadOnlyList<string> allowedEgressCidrs,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(host) || port is <= 0 or > 65535)
+        {
+            SecurityLogEvents.EgressDenied(logger, Guid.Empty, host ?? string.Empty, port, "webhook_invalid_host_or_port");
+            throw new SecurityViolationException("Webhook target host or port is invalid.");
+        }
+
+        var trimmedHost = host.Trim();
+        var addresses = await ResolveAddressesAsync(Guid.Empty, trimmedHost, port, ct);
+        if (addresses.Length == 0)
+        {
+            SecurityLogEvents.EgressDenied(logger, Guid.Empty, trimmedHost, port, "webhook_empty_dns_result");
+            throw new SecurityViolationException("Webhook host did not resolve to any IP address.");
+        }
+
+        var allowPrivateInDev = egressOptions.Value.AllowPrivateNetworkInDev;
+        var parsedCidrs = ParseCidrs(allowedEgressCidrs);
+
+        IPAddress? pinned = null;
+        foreach (var rawIp in addresses)
+        {
+            var ip = NormalizeIp(rawIp);
+            if (!IsPermittedIp(ip, parsedCidrs, allowPrivateInDev))
+            {
+                SecurityLogEvents.EgressDenied(logger, Guid.Empty, trimmedHost, port, "webhook_ip_range_blocked");
+                throw new SecurityViolationException("Resolved webhook endpoint is denied by egress security policy.");
+            }
+
+            pinned ??= ip;
+        }
+
+        return pinned!;
+    }
+
+    private static List<IPNetwork> ParseCidrs(IReadOnlyList<string> rawCidrs)
+    {
+        var list = new List<IPNetwork>(rawCidrs.Count);
+        foreach (var raw in rawCidrs)
+        {
+            if (IPNetwork.TryParse(raw, out var network))
+            {
+                list.Add(network);
+            }
+        }
+
+        return list;
+    }
+
     internal static bool IsPermittedIp(
         IPAddress ip,
         IReadOnlyList<IPNetwork> tenantAllowedCidrs,
