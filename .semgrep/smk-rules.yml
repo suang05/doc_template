@@ -114,3 +114,50 @@ rules:
     metavariable-regex:
       metavariable: $KEY
       regex: (?i).*key.*|.*token.*|.*secret.*|.*auth.*
+
+  # Playbook 04 §3: Prevent double 'smk:' cache key prefix (Redis InstanceName already adds 'smk:')
+  - id: smk.no-hardcoded-smk-cache-prefix
+    languages: [csharp]
+    severity: ERROR
+    message: >
+      Playbook 04 §3: Never hardcode 'smk:' in cache keys — RedisCacheOptions.InstanceName already prepends 'smk:'.
+      Always build cache keys via CacheKeys.* so invalidation and reads share the exact same key.
+    paths:
+      include:
+        - backend-v2/src/**
+      exclude:
+        - backend-v2/src/SmkDoc.Infrastructure/Caching/CachingServiceExtensions.cs
+        - backend-v2/src/SmkDoc.Infrastructure/Configuration/RedisOptions.cs
+        - backend-v2/src/SmkDoc.Infrastructure/Caching/RedisRateLimitPolicyEvaluator.cs
+    pattern-regex: '"smk:(?:tpl|font|ds|auth|tenant|staged|rl):'
+
+  # Playbook 04 §5: SemaphoreSlim.WaitAsync in Workers must release safely on fault before handoff
+  - id: smk.semaphore-wait-release-safety
+    languages: [csharp]
+    severity: WARNING
+    message: >
+      Playbook 04 §5: Ensure every SemaphoreSlim.WaitAsync() permit acquired in a worker loop is released
+      in a catch/finally block if claiming or dispatching fails before handoff, preventing permanent worker deadlock.
+    paths:
+      include:
+        - backend-v2/src/SmkDoc.Worker/**
+    patterns:
+      - pattern: |
+          await $SEM.WaitAsync(...);
+      - pattern-not-inside: |
+          var $ACQUIRED = false;
+          try { ... } catch (...) { ... }
+
+  # Playbook 06 §2: Frontend Client Components must call Next.js BFF proxy (/api/proxy/v1/*), never backend directly
+  - id: smk.frontend-no-direct-backend-fetch
+    languages: [typescript, tsx]
+    severity: ERROR
+    message: >
+      Playbook 06 §2: Client components must route API calls strictly through the Next.js BFF (/api/proxy/v1/*),
+      never directly to backend host/ports.
+    paths:
+      include:
+        - frontend-v2/src/**
+      exclude:
+        - frontend-v2/src/app/api/**
+    pattern-regex: 'fetch\s*\(\s*[`''"]https?://(?:localhost|127\.0\.0\.1|doc-api|smk-api)'

@@ -3,7 +3,10 @@ using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.Formatters;
 using NetArchTest.Rules;
+using SmkDoc.Api.Binders;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Domain.Common;
 using Xunit;
@@ -583,11 +586,200 @@ public sealed partial class ArchitectureFirewallTests
         throw new DirectoryNotFoundException("Could not locate backend-v2/src directory from test base path.");
     }
 
+    [Fact]
+    public void Rule16_Infrastructure_Cache_Operations_Must_Use_CacheKeys_Without_Smk_Prefix()
+    {
+        var infraRoot = Path.Combine(LocateBackendSrcDirectory(), "SmkDoc.Infrastructure");
+        var violations = new List<string>();
+        var configExceptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "CachingServiceExtensions.cs",
+            "RedisOptions.cs",
+            "RedisRateLimitPolicyEvaluator.cs",
+        };
+
+        foreach (var filePath in EnumerateProductionCSharpFiles(infraRoot))
+        {
+            if (configExceptions.Contains(Path.GetFileName(filePath)))
+            {
+                continue;
+            }
+
+            var content = File.ReadAllText(filePath);
+            var usesCache = content.Contains("hybridCache.", StringComparison.Ordinal)
+                || content.Contains("distributedCache.", StringComparison.Ordinal);
+            if (!usesCache)
+            {
+                continue;
+            }
+
+            var relativePath = Path.GetRelativePath(infraRoot, filePath);
+            if (DoubleSmkCachePrefixRegex().IsMatch(content))
+            {
+                violations.Add($"{relativePath}: hardcodes 'smk:' cache prefix (Redis InstanceName already prepends 'smk:')");
+            }
+
+            if (!content.Contains("CacheKeys.", StringComparison.Ordinal))
+            {
+                violations.Add($"{relativePath}: must build cache keys via CacheKeys.* single source of truth");
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    [Fact]
+    public void Rule17_ForceRls_Entity_Queries_Must_Run_Inside_RlsQueryRunner_Or_Explicit_Transaction()
+    {
+        var infraRoot = Path.Combine(LocateBackendSrcDirectory(), "SmkDoc.Infrastructure");
+        var targetDirs = new[]
+        {
+            Path.Combine(infraRoot, "Persistence", "Repositories"),
+            Path.Combine(infraRoot, "Persistence", "ReadModels"),
+            Path.Combine(infraRoot, "Caching"),
+            Path.Combine(infraRoot, "ExternalData"),
+        };
+
+        var violations = new List<string>();
+        foreach (var dir in targetDirs.Where(Directory.Exists))
+        {
+            foreach (var filePath in EnumerateProductionCSharpFiles(dir))
+            {
+                CollectUnwrappedRlsQueryViolations(infraRoot, filePath, violations);
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    [Fact]
+    public void Rule18_Api_Binary_And_Idempotent_Endpoints_Must_Declare_Strict_OpenApi_Contracts()
+    {
+        var controllers = ApiAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && typeof(ControllerBase).IsAssignableFrom(t));
+        var violations = new List<string>();
+
+        foreach (var controller in controllers)
+        {
+            var actions = controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            foreach (var action in actions)
+            {
+                ValidateOpenApiActionContract(controller.Name, action, violations);
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    private static void CollectUnwrappedRlsQueryViolations(string infraRoot, string filePath, List<string> violations)
+    {
+        var lines = File.ReadAllLines(filePath);
+        var relativePath = Path.GetRelativePath(infraRoot, filePath);
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!MethodSignatureRegex().IsMatch(lines[i]))
+            {
+                continue;
+            }
+
+            var block = ExtractMethodBlock(lines, i, out var endIndex);
+            if (RlsDbSetRegex().IsMatch(block)
+                && EfAsyncQueryRegex().IsMatch(block)
+                && !block.Contains("RlsQueryRunner.RunAsync", StringComparison.Ordinal)
+                && !block.Contains("BeginTransactionAsync", StringComparison.Ordinal))
+            {
+                violations.Add($"{relativePath}:L{i + 1}: FORCE RLS DbSet query must execute inside RlsQueryRunner.RunAsync or explicit BeginTransactionAsync");
+            }
+
+            i = endIndex;
+        }
+    }
+
+    private static string ExtractMethodBlock(string[] lines, int startIndex, out int endIndex)
+    {
+        var depth = 0;
+        var blockStarted = false;
+        for (var i = startIndex; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var opens = line.Count(c => c == '{');
+            var closes = line.Count(c => c == '}');
+            if (opens > 0)
+            {
+                blockStarted = true;
+            }
+
+            depth += opens - closes;
+            if ((blockStarted && depth == 0)
+                || (!blockStarted && line.Contains("=>", StringComparison.Ordinal) && line.TrimEnd().EndsWith(';')))
+            {
+                endIndex = i;
+                return string.Join('\n', lines[startIndex..(i + 1)]);
+            }
+        }
+
+        endIndex = lines.Length - 1;
+        return string.Join('\n', lines[startIndex..]);
+    }
+
+    private static void ValidateOpenApiActionContract(string controllerName, MethodInfo action, List<string> violations)
+    {
+        var hasIdempotency = action.GetParameters().Any(p => p.GetCustomAttribute<FromIdempotencyKeyAttribute>() is not null);
+        if (hasIdempotency && action.GetCustomAttribute<RequestSizeLimitAttribute>() is null)
+        {
+            violations.Add($"{controllerName}.{action.Name}: [FromIdempotencyKey] endpoint must declare [RequestSizeLimit]");
+        }
+
+        var responseAttrs = action.GetCustomAttributes<ProducesResponseTypeAttribute>().ToList();
+        var hasUntyped200 = responseAttrs.Any(a => a.StatusCode == 200 && a.Type == typeof(void));
+        var declaredContentTypes = new MediaTypeCollection();
+        foreach (var provider in action.GetCustomAttributes().OfType<IApiResponseMetadataProvider>())
+        {
+            if (provider.StatusCode == 200)
+            {
+                provider.SetContentTypes(declaredContentTypes);
+            }
+        }
+
+        action.GetCustomAttribute<ProducesAttribute>()?.SetContentTypes(declaredContentTypes);
+        var hasBinaryMediaType = declaredContentTypes.Any(ct =>
+            ct.StartsWith("application/", StringComparison.OrdinalIgnoreCase)
+            && !ct.Contains("json", StringComparison.OrdinalIgnoreCase));
+
+        if (hasUntyped200 && !hasBinaryMediaType)
+        {
+            violations.Add($"{controllerName}.{action.Name}: untyped 200 response must declare explicit binary media type for OpenAPI 3.1 codegen");
+        }
+    }
+
+    private static IEnumerable<string> EnumerateProductionCSharpFiles(string root) =>
+        Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Where(path =>
+            {
+                var normalized = path.Replace('\\', '/');
+                return !normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    && !normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    && !normalized.Contains("/Migrations/", StringComparison.OrdinalIgnoreCase);
+            });
+
     [GeneratedRegex(@"^\s*public\s+(?:sealed\s+|static\s+|abstract\s+|readonly\s+|partial\s+)*(?:class|record|struct|interface|enum)\s+\w+", RegexOptions.Compiled)]
     private static partial Regex PublicTypeDeclarationRegex();
 
     [GeneratedRegex(@"\bHandle\s*\(", RegexOptions.Compiled)]
     private static partial Regex HandleMethodSignatureRegex();
+
+    [GeneratedRegex(@"""smk:(?:tpl|font|ds|auth|tenant|staged|rl):", RegexOptions.Compiled)]
+    private static partial Regex DoubleSmkCachePrefixRegex();
+
+    [GeneratedRegex(@"\bdbContext\.(?:Templates|TemplateVersions|Fonts|DataConnections|Datasets|Documents|DocumentVersions|DocumentJobs|DocumentJobItems|GenerationLogs|ApiKeys|AuditLogs)\b", RegexOptions.Compiled)]
+    private static partial Regex RlsDbSetRegex();
+
+    [GeneratedRegex(@"\.(?:SingleOrDefaultAsync|FirstOrDefaultAsync|ToListAsync|AnyAsync|CountAsync|SingleAsync|FirstAsync)\s*\(", RegexOptions.Compiled)]
+    private static partial Regex EfAsyncQueryRegex();
+
+    [GeneratedRegex(@"^\s*(?:public|private|internal|protected|async)\s+.*(?:Task|ValueTask).*\(", RegexOptions.Compiled)]
+    private static partial Regex MethodSignatureRegex();
 
     private static string FormatViolations(TestResult result) =>
         $"Violations: {string.Join(", ", result.FailingTypeNames ?? [])}";

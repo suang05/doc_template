@@ -52,7 +52,10 @@ public sealed class OutboxRelayWorker(
 
     private async Task DispatchSingleAsync(OutboxClaimRecord message, CancellationToken ct)
     {
-        using var activity = PlatformTelemetry.ActivitySource.StartActivity("OutboxRelay.Dispatch", ActivityKind.Consumer);
+        var hasParent = ActivityContext.TryParse(message.TraceId, traceState: null, out var parentContext);
+        using var activity = hasParent
+            ? PlatformTelemetry.ActivitySource.StartActivity("OutboxRelay.Dispatch", ActivityKind.Consumer, parentContext)
+            : PlatformTelemetry.ActivitySource.StartActivity("OutboxRelay.Dispatch", ActivityKind.Consumer);
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();

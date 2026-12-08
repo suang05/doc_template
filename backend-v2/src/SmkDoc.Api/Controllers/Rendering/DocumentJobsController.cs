@@ -24,6 +24,7 @@ namespace SmkDoc.Api.Controllers.Rendering;
 public sealed class DocumentJobsController(ISender sender) : ControllerBase
 {
     private const long MaxJsonBodyBytes = 5L * 1024 * 1024;
+    private static readonly JsonSerializerOptions FingerprintJsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>Lists asynchronous batch document jobs for the active tenant using cursor pagination.</summary>
     [HttpGet(Name = "Rendering_ListDocumentJobs")]
@@ -44,7 +45,7 @@ public sealed class DocumentJobsController(ISender sender) : ControllerBase
         [FromBody] EnqueueDocumentJobRequest request,
         CancellationToken ct)
     {
-        var fingerprint = PayloadFingerprintHasher.Compute("POST:/api/v1/document-jobs", JsonSerializer.SerializeToUtf8Bytes(request));
+        var fingerprint = PayloadFingerprintHasher.Compute("POST:/api/v1/document-jobs", JsonSerializer.SerializeToUtf8Bytes(request, FingerprintJsonOptions));
         var dto = await sender.Send(
             new EnqueueDocumentJobCommand
             {
@@ -84,7 +85,7 @@ public sealed class DocumentJobsController(ISender sender) : ControllerBase
 
     /// <summary>Streams the completed ZIP archive containing rendered documents and manifest.json.</summary>
     [HttpGet("{id:guid}/archive", Name = "Rendering_DownloadDocumentJobArchive")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "application/zip", "application/octet-stream")]
     public async Task<IActionResult> DownloadArchive(Guid id, CancellationToken ct)
     {
         var binary = await sender.Send(new DownloadDocumentJobArchiveQuery(id), ct);

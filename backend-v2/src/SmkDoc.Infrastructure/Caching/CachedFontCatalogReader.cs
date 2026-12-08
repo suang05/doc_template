@@ -18,7 +18,7 @@ public sealed class CachedFontCatalogReader(
 
     public async Task<IReadOnlyList<TenantFontAsset>> ListTenantFontsAsync(Guid tenantId, CancellationToken ct)
     {
-        var cacheKey = $"smk:font:cat:{tenantId:D}";
+        var cacheKey = CacheKeys.FontCatalog(tenantId);
         var list = await hybridCache.GetOrCreateAsync(
             cacheKey,
             async token => await RlsQueryRunner.RunAsync(

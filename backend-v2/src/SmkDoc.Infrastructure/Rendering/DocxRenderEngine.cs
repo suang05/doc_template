@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
@@ -258,16 +257,8 @@ public sealed partial class DocxRenderEngine : IRenderEngine
         }
     }
 
-    private static List<object?> EvaluateCollection(string expression, TemplateContext context, bool isPreview)
-    {
-        var val = ScribanSandboxRunner.EvaluateExpression(expression, context, isPreview);
-        if (val is IEnumerable enumerable and not string)
-        {
-            return [.. enumerable.Cast<object?>()];
-        }
-
-        return [];
-    }
+    private static List<object?> EvaluateCollection(string expression, TemplateContext context, bool isPreview) =>
+        ScribanSandboxRunner.EvaluateBoundedCollection(expression, context, isPreview);
 
     [GeneratedRegex(@"\{\{\s*for\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>.+?)\s*\}\}", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex ForTagRegex();

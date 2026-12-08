@@ -25,6 +25,9 @@ public sealed class DocumentSynthesizer(
     {
         RenderingMappings.EnsureConversionSupported(input.Manifest.Format, input.OutputFormat);
         using var activity = PlatformTelemetry.ActivitySource.StartActivity("DocumentSynthesizer.SynthesizeAndUpload");
+        activity?.SetTag("tenant.id", input.TenantId.ToString("D"));
+        activity?.SetTag("template.slug", input.Manifest.Slug);
+        activity?.SetTag("output.format", input.OutputFormat.ToString());
         var sw = Stopwatch.StartNew();
 
         var effectiveProfile = MergeRenderProfile(input.Manifest.RenderProfile, input.RenderProfileOverride);

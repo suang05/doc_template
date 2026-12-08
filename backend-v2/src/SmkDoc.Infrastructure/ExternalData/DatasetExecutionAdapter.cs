@@ -8,6 +8,7 @@ using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Integration;
 using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Persistence;
+using SmkDoc.Infrastructure.Persistence.Repositories;
 using SmkDoc.Infrastructure.Security;
 
 namespace SmkDoc.Infrastructure.ExternalData;
@@ -56,6 +57,22 @@ public sealed class DatasetExecutionAdapter(
         }
 
         return await ExecuteResolvedAsync(tenantId, dataset, connection, parameters, ct);
+    }
+
+    public Task<DatasetCacheDescriptor?> FindDescriptorByAliasAsync(
+        Guid tenantId,
+        string datasetAlias,
+        CancellationToken ct)
+    {
+        var alias = DatasetAlias.Create(datasetAlias);
+        return RlsQueryRunner.RunAsync(
+            dbContext,
+            () => dbContext.Datasets
+                .AsNoTracking()
+                .Where(d => d.Alias == alias)
+                .Select(d => new DatasetCacheDescriptor(d.Id.Value, d.CacheTtlSeconds))
+                .SingleOrDefaultAsync(ct),
+            ct);
     }
 
     private async Task<DatasetExecutionResult> ExecuteResolvedAsync(

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using MediatR;
+using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
@@ -25,24 +27,90 @@ public sealed class GenerateDocumentCommandHandler(
         var existing = await EnsureQuotaAndResolveExistingAsync(request, now, cancellationToken);
         var documentId = existing?.Id ?? DocumentId.New();
 
-        var artifact = await synthesizer.SynthesizeAndUploadAsync(
-            new SynthesisUploadInput
-            {
-                TenantId = policy.CurrentTenantId.Value,
-                DocumentId = documentId.Value,
-                Manifest = manifest,
-                VariablesUtf8 = request.VariablesUtf8,
-                DatasetParamsUtf8 = request.DatasetParamsUtf8,
-                OutputFormat = outputFormat,
-                RenderProfileOverride = request.RenderProfileOverride,
-                Timestamp = now,
-            },
-            cancellationToken);
-
+        var synthCtx = new SynthesisContext(request, manifest, documentId, outputFormat, now);
+        var artifact = await SynthesizeOrRecordFailureAsync(synthCtx, cancellationToken);
         return await CommitWithAuditOrCompensateAsync(
             new CommitSpec { Request = request, Manifest = manifest, Existing = existing, DocumentId = documentId, OutputFormat = outputFormat, Artifact = artifact, Now = now },
             cancellationToken);
     }
+
+    private async Task<SynthesizedArtifact> SynthesizeOrRecordFailureAsync(SynthesisContext ctx, CancellationToken ct)
+    {
+        try
+        {
+            return await synthesizer.SynthesizeAndUploadAsync(
+                new SynthesisUploadInput
+                {
+                    TenantId = policy.CurrentTenantId.Value,
+                    DocumentId = ctx.DocumentId.Value,
+                    Manifest = ctx.Manifest,
+                    VariablesUtf8 = ctx.Request.VariablesUtf8,
+                    DatasetParamsUtf8 = ctx.Request.DatasetParamsUtf8,
+                    OutputFormat = ctx.OutputFormat,
+                    RenderProfileOverride = ctx.Request.RenderProfileOverride,
+                    Timestamp = ctx.Now,
+                },
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var classified = ExceptionClassifier.Classify(ex);
+            await TryPersistFailureLogAsync(ctx, classified.ErrorCode);
+            throw;
+        }
+    }
+
+    private async Task TryPersistFailureLogAsync(SynthesisContext ctx, string errorCode)
+    {
+        AuditPayloadPreparation? audit = null;
+        try
+        {
+            var logId = GenerationLogId.New();
+            audit = await synthesizer.PrepareAuditPayloadAsync(
+                policy.CurrentTenantId.Value, logId.Value, ctx.Request.VariablesUtf8, ctx.Now, CancellationToken.None);
+
+            logRepository.Add(GenerationLog.Create(
+                new GenerationLogCreationInput
+                {
+                    Id = logId,
+                    TenantId = policy.CurrentTenantId,
+                    TemplateSlug = ctx.Manifest.Slug,
+                    TemplateVersionNumber = ctx.Manifest.VersionNumber,
+                    Pipeline = ExecutionPipeline.SyncSingle,
+                    OutputFormat = ctx.OutputFormat,
+                    Status = GenerationLogStatus.Failed,
+                    CallerIdentity = policy.CallerIdentity,
+                    PayloadSha256 = Sha256Hash.Create(audit.PayloadSha256Hex),
+                    PayloadSizeBytes = audit.PayloadSizeBytes,
+                    PayloadInlineJson = audit.PayloadInlineJson,
+                    PayloadStorageKey = audit.PayloadStorageKey,
+                    RenderDurationMs = 0,
+                    ErrorCode = errorCode,
+                },
+                ctx.Now));
+
+            await unitOfWork.CommitAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Activity.Current?.AddEvent(new ActivityEvent("failed_log_persist_error", tags: new ActivityTagsCollection
+            {
+                ["error"] = ex.GetType().Name,
+            }));
+
+            if (!string.IsNullOrWhiteSpace(audit?.PayloadStorageKey))
+            {
+                await synthesizer.TryDeleteOrphanAsync(audit.PayloadStorageKey, CancellationToken.None);
+            }
+        }
+    }
+
+    private readonly record struct SynthesisContext(
+        GenerateDocumentCommand Request,
+        PublishedTemplateManifest Manifest,
+        DocumentId DocumentId,
+        OutputFormat OutputFormat,
+        DateTimeOffset Now);
 
     private async Task<Document?> EnsureQuotaAndResolveExistingAsync(GenerateDocumentCommand request, DateTimeOffset now, CancellationToken ct)
     {

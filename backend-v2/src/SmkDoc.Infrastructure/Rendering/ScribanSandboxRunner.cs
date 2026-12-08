@@ -1,3 +1,4 @@
+using System.Collections;
 using Scriban;
 using Scriban.Parsing;
 using Scriban.Syntax;
@@ -10,6 +11,7 @@ namespace SmkDoc.Infrastructure.Rendering;
 
 internal static class ScribanSandboxRunner
 {
+    public const int MaxLoopIterations = 10_000;
     private static readonly LexerOptions ScriptOnlyLexerOptions = new() { Mode = ScriptMode.ScriptOnly };
 
     public static TemplateContext CreateContext(BoundDataContext boundData, RenderProfileDto profile)
@@ -75,6 +77,30 @@ internal static class ScribanSandboxRunner
                 : ErrorCodes.ValidationFailed;
             throw new DomainValidationException(ex.Message, code);
         }
+    }
+
+    public static List<object?> EvaluateBoundedCollection(string expressionText, TemplateContext context, bool isPreviewMode)
+    {
+        var val = EvaluateExpression(expressionText, context, isPreviewMode);
+        if (val is not IEnumerable enumerable || val is string)
+        {
+            return [];
+        }
+
+        var items = new List<object?>();
+        foreach (var entry in enumerable)
+        {
+            if (items.Count >= MaxLoopIterations)
+            {
+                throw new DomainValidationException(
+                    $"Template loop exceeds the maximum iteration limit of {MaxLoopIterations}.",
+                    ErrorCodes.ValidationFailed);
+            }
+
+            items.Add(entry);
+        }
+
+        return items;
     }
 
     private static bool IsUndefinedVariableError(ScriptRuntimeException ex) =>

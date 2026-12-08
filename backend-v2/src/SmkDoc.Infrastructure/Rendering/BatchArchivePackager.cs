@@ -43,7 +43,7 @@ internal static class BatchArchivePackager
         await using (var manifestSpool = new HybridSpoolStream())
         {
             await manifestSpool.WriteAsync(manifestBytes, ct);
-            manifestSpool.Rewind();
+            await manifestSpool.ComputeSha256Async(ct);
             await storagePort.UploadAsync(manifestKey, manifestSpool, "application/json", ct);
         }
 
@@ -71,7 +71,7 @@ internal static class BatchArchivePackager
             }
         }
 
-        zipSpool.Rewind();
+        await zipSpool.ComputeSha256Async(ct);
         await storagePort.UploadAsync(archiveKey, zipSpool, "application/zip", ct);
         return new BatchArchiveResult(archiveKey, manifestKey);
     }

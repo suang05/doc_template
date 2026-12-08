@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -243,13 +242,8 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
         return $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 
-    private static List<object?> EvaluateCollection(string expression, TemplateContext context, bool isPreview)
-    {
-        var val = ScribanSandboxRunner.EvaluateExpression(expression, context, isPreview);
-        return val is IEnumerable enumerable and not string
-            ? [.. enumerable.Cast<object?>()]
-            : [];
-    }
+    private static List<object?> EvaluateCollection(string expression, TemplateContext context, bool isPreview) =>
+        ScribanSandboxRunner.EvaluateBoundedCollection(expression, context, isPreview);
 
     [GeneratedRegex(@"\{\{\s*for\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>.+?)\s*\}\}", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex ForTagRegex();

@@ -9,4 +9,9 @@ public interface IDatasetExecutionPort
         string datasetAlias,
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken ct);
+
+    Task<DatasetCacheDescriptor?> FindDescriptorByAliasAsync(
+        Guid tenantId,
+        string datasetAlias,
+        CancellationToken ct);
 }

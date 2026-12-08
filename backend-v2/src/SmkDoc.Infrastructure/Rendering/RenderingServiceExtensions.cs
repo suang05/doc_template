@@ -100,7 +100,7 @@ internal static class RenderingServiceExtensions
             pipeline.AddTimeout(TimeSpan.FromSeconds(15));
         });
 
-        // Outbound SSRF-Pinned Webhook Client (ConnectCallback + AllowAutoRedirect = false + Polly v8)
+        // Outbound SSRF-Pinned Webhook Client (ConnectCallback + AllowAutoRedirect = false + Per-Host Polly v8 Circuit Breaker)
         services.AddHttpClient<IWebhookDispatcher, HttpWebhookDispatcher>()
             .ConfigurePrimaryHttpMessageHandler(sp =>
             {
@@ -156,7 +156,8 @@ internal static class RenderingServiceExtensions
                     BreakDuration = TimeSpan.FromSeconds(60),
                 });
                 pipeline.AddTimeout(TimeSpan.FromSeconds(5));
-            });
+            })
+            .SelectPipelineByAuthority();
 
         // Async TLS SMTP Email Sender
         services.AddSingleton<IEmailSender, SmtpEmailSender>();

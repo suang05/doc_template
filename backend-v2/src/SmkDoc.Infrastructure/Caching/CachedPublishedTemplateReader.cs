@@ -29,7 +29,7 @@ public sealed class CachedPublishedTemplateReader(
             return await LoadFromDbBySlugAsync(normalizedSlug, targetVersion, ct);
         }
 
-        var cacheKey = $"smk:tpl:pub:{tenantId:D}:{normalizedSlug}";
+        var cacheKey = CacheKeys.PublishedTemplate(tenantId, normalizedSlug);
         return await hybridCache.GetOrCreateAsync(
             cacheKey,
             async token => await LoadFromDbBySlugAsync(normalizedSlug, explicitVersion: null, token),

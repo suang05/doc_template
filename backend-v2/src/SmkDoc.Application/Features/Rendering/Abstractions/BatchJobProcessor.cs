@@ -8,6 +8,7 @@ namespace SmkDoc.Application.Features.Rendering.Abstractions;
 public sealed class BatchJobProcessor(
     IRenderingPolicy policy,
     IDocumentRepository documentRepository,
+    IDocumentReadModel documentReadModel,
     IGenerationLogRepository logRepository,
     IDocumentSynthesizer synthesizer) : IBatchJobProcessor
 {
@@ -94,6 +95,69 @@ public sealed class BatchJobProcessor(
             Sha256Hex = artifact.Sha256Hex,
             RenderDurationMs = artifact.RenderDurationMs,
         };
+    }
+
+    public async Task<BatchArchiveEntrySpec?> LoadSucceededEntryAsync(
+        DocumentJobItem item,
+        string archiveEntryPath,
+        CancellationToken ct)
+    {
+        if (item.DocumentId is not { } documentId)
+        {
+            return null;
+        }
+
+        var target = await documentReadModel.FindDownloadTargetAsync(documentId, versionNumber: null, ct);
+        if (target is null)
+        {
+            return null;
+        }
+
+        return new BatchArchiveEntrySpec
+        {
+            ItemIndex = item.ItemIndex,
+            DocumentRef = item.DocumentRef,
+            DocumentId = documentId,
+            StorageKey = target.StorageKey,
+            ArchiveEntryPath = archiveEntryPath,
+            FileSizeBytes = target.FileSizeBytes,
+            Sha256Hex = target.Sha256Hex,
+        };
+    }
+
+    public async Task RecordFailedItemLogAsync(
+        DocumentJob job,
+        DocumentJobItem item,
+        PublishedTemplateManifest manifest,
+        string errorCode,
+        CancellationToken ct)
+    {
+        var tenantId = policy.CurrentTenantId;
+        var now = policy.UtcNow;
+        var logId = GenerationLogId.New();
+        var payloadBytes = Encoding.UTF8.GetBytes(item.VariablesJson);
+        var audit = await synthesizer.PrepareAuditPayloadAsync(tenantId.Value, logId.Value, payloadBytes, now, ct);
+
+        logRepository.Add(GenerationLog.Create(
+            new GenerationLogCreationInput
+            {
+                Id = logId,
+                TenantId = tenantId,
+                DocumentJobId = job.Id.Value,
+                TemplateSlug = manifest.Slug,
+                TemplateVersionNumber = manifest.VersionNumber,
+                Pipeline = ExecutionPipeline.AsyncBatch,
+                OutputFormat = job.OutputFormat,
+                Status = GenerationLogStatus.Failed,
+                CallerIdentity = policy.CallerIdentity,
+                PayloadSha256 = Sha256Hash.Create(audit.PayloadSha256Hex),
+                PayloadSizeBytes = audit.PayloadSizeBytes,
+                PayloadInlineJson = audit.PayloadInlineJson,
+                PayloadStorageKey = audit.PayloadStorageKey,
+                RenderDurationMs = 0,
+                ErrorCode = errorCode,
+            },
+            now));
     }
 
     public Task<BatchArchiveResult> PackageArchiveAsync(BatchArchiveInput input, CancellationToken ct) =>

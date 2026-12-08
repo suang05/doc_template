@@ -30,6 +30,15 @@ public sealed class PostgresDocumentJobQueue(
     private const string CheckCancelSql =
         "SELECT cancel_requested FROM document_jobs WHERE id = @JobId;";
 
+    private const string RequestCancelSignalSql =
+        """
+        UPDATE document_jobs
+        SET cancel_requested = true,
+            updated_at = NOW()
+        WHERE id = @JobId
+          AND status = 'Running';
+        """;
+
     public Task EnqueueAsync(Guid jobId, Guid tenantId, CancellationToken ct) =>
         Task.CompletedTask;
 
@@ -71,6 +80,18 @@ public sealed class PostgresDocumentJobQueue(
 
         await tx.CommitAsync(ct);
         return canceled;
+    }
+
+    public async Task RequestCancelSignalAsync(Guid jobId, CancellationToken ct)
+    {
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await BindTenantRlsAsync(conn, tx, ct);
+
+        await conn.ExecuteAsync(
+            new CommandDefinition(RequestCancelSignalSql, new { JobId = jobId }, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
     }
 
     private Task<int> BindTenantRlsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct) =>

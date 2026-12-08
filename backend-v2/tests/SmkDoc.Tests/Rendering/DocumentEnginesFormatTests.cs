@@ -166,6 +166,52 @@ public sealed class DocumentEnginesFormatTests
         Assert.Contains("SMKDOC-PDF-OK", pdf.GetPage(1).Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task DocxAndXlsx_Should_Enforce_MaxLoopIterations_10000()
+    {
+        var hugeItems = Enumerable.Range(1, 10_001)
+            .Select(i => (object?)new Dictionary<string, object?> { ["sku"] = $"SKU-{i}", ["amount"] = 1m })
+            .ToList();
+        var bound = new BoundDataContext
+        {
+            RootVariables = new Dictionary<string, object?>
+            {
+                ["customer"] = new Dictionary<string, object?> { ["name"] = "OverLimit" },
+                ["items"] = hugeItems,
+            },
+            Datasets = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, object?>>>(),
+            StrictVariables = false,
+        };
+
+        await using var docxTemplate = BuildDocxTableTemplate();
+        await using var docxOut = new MemoryStream();
+        await Assert.ThrowsAsync<DomainValidationException>(() => new DocxRenderEngine().RenderAsync(
+            new RenderEngineInput
+            {
+                TemplateStream = docxTemplate,
+                BoundData = bound,
+                EffectiveProfile = new RenderProfileDto(),
+                OutputFormat = OutputFormat.Docx,
+                TenantFonts = [],
+            },
+            docxOut,
+            CancellationToken.None));
+
+        await using var xlsxTemplate = BuildXlsxLoopTemplate();
+        await using var xlsxOut = new MemoryStream();
+        await Assert.ThrowsAsync<DomainValidationException>(() => new XlsxRenderEngine().RenderAsync(
+            new RenderEngineInput
+            {
+                TemplateStream = xlsxTemplate,
+                BoundData = bound,
+                EffectiveProfile = new RenderProfileDto(),
+                OutputFormat = OutputFormat.Xlsx,
+                TenantFonts = [],
+            },
+            xlsxOut,
+            CancellationToken.None));
+    }
+
     private static BoundDataContext CreateBoundContext() =>
         new()
         {

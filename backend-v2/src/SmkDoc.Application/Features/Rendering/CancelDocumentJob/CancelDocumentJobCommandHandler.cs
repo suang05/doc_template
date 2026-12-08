@@ -8,6 +8,7 @@ namespace SmkDoc.Application.Features.Rendering.CancelDocumentJob;
 
 public sealed class CancelDocumentJobCommandHandler(
     IDocumentJobRepository jobRepository,
+    IDocumentJobLeaseController leaseController,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IRequestHandler<CancelDocumentJobCommand, DocumentJobStatusDto>
 {
@@ -15,6 +16,12 @@ public sealed class CancelDocumentJobCommandHandler(
     {
         var job = await jobRepository.FindByIdWithItemsAsync((DocumentJobId)request.JobId, cancellationToken)
             ?? throw NotFoundException.For<DocumentJob>(request.JobId);
+
+        if (job.Status == DocumentJobStatus.Running)
+        {
+            await leaseController.RequestCancelSignalAsync(job.Id.Value, cancellationToken);
+            return job.ToStatusDto() with { CancelRequested = true };
+        }
 
         job.RequestCancel(timeProvider.GetUtcNow());
         await unitOfWork.CommitAsync(cancellationToken);

@@ -144,4 +144,79 @@ public sealed class DataBindingAndThaiFilterTests
 
         Assert.Equal(ErrorCodes.UndefinedVariableInPreview, ex.ErrorCode);
     }
+
+    [Fact]
+    public async Task DataBindingEngine_PreviewMode_Should_Still_Apply_Schema_Defaults()
+    {
+        var services = new ServiceCollection();
+        services.AddFusionCache().AsHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var cache = provider.GetRequiredService<HybridCache>();
+
+        var engine = new DataBindingEngine(Substitute.For<IDatasetExecutionPort>(), cache);
+        const string schema =
+            """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "required": ["taxId"],
+              "properties": {
+                "taxId": { "type": "string" },
+                "branch": { "type": "string", "default": "สำนักงานใหญ่" }
+              }
+            }
+            """;
+
+        var bound = await engine.BindAsync(
+            new DataBindingInput
+            {
+                TenantId = Guid.CreateVersion7(),
+                VariablesUtf8 = "{}"u8.ToArray(),
+                VariableSchemaJson = schema,
+                IsPreviewMode = true,
+            },
+            CancellationToken.None);
+
+        Assert.True(bound.StrictVariables);
+        Assert.Equal("สำนักงานใหญ่", bound.RootVariables["branch"]);
+    }
+
+    [Fact]
+    public async Task DataBindingEngine_Should_Respect_Dataset_CacheTtlSeconds_Zero_And_NonZero()
+    {
+        var services = new ServiceCollection();
+        services.AddFusionCache().AsHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var cache = provider.GetRequiredService<HybridCache>();
+
+        var tenantId = Guid.CreateVersion7();
+        var port = Substitute.For<IDatasetExecutionPort>();
+        port.FindDescriptorByAliasAsync(tenantId, "live_ds", Arg.Any<CancellationToken>())
+            .Returns(new DatasetCacheDescriptor(Guid.CreateVersion7(), CacheTtlSeconds: 0));
+        port.FindDescriptorByAliasAsync(tenantId, "cached_ds", Arg.Any<CancellationToken>())
+            .Returns(new DatasetCacheDescriptor(Guid.CreateVersion7(), CacheTtlSeconds: 60));
+
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> sampleRows = [new Dictionary<string, object?> { ["v"] = 1 }];
+        port.ExecuteByAliasAsync(tenantId, Arg.Any<string>(), Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>())
+            .Returns(new DatasetExecutionResult(sampleRows));
+
+        var engine = new DataBindingEngine(port, cache);
+        var input = new DataBindingInput
+        {
+            TenantId = tenantId,
+            VariablesUtf8 = "{}"u8.ToArray(),
+            DatasetBindings =
+            [
+                new DatasetBindingDto { Alias = "live_ds" },
+                new DatasetBindingDto { Alias = "cached_ds" },
+            ],
+            IsPreviewMode = false,
+        };
+
+        await engine.BindAsync(input, CancellationToken.None);
+        await engine.BindAsync(input, CancellationToken.None);
+
+        await port.Received(2).ExecuteByAliasAsync(tenantId, "live_ds", Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>());
+        await port.Received(1).ExecuteByAliasAsync(tenantId, "cached_ds", Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>());
+    }
 }

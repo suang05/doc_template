@@ -5,6 +5,7 @@ using NSubstitute.ExceptionExtensions;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
+using SmkDoc.Application.Features.Rendering.CancelDocumentJob;
 using SmkDoc.Application.Features.Rendering.EnqueueDocumentJob;
 using SmkDoc.Application.Features.Rendering.GenerateDocument;
 using SmkDoc.Application.Features.Rendering.GetGenerationLogPayload;
@@ -179,6 +180,36 @@ public sealed class RenderingHandlersTests
         var dto = await handler.Handle(new GetGenerationLogPayloadQuery(logId), CancellationToken.None);
 
         Assert.Equal(expectedJson, dto.PayloadJson);
+    }
+
+    [Fact]
+    public async Task CancelDocumentJob_WhenRunning_Should_Signal_LeaseController_Without_Committing_VersionBump()
+    {
+        var tenantId = TenantId.New();
+        var job = DocumentJob.Create(
+            new DocumentJobCreationInput
+            {
+                TenantId = tenantId,
+                TemplateId = Guid.CreateVersion7(),
+                TemplateVersionNumber = 1,
+                OutputFormat = OutputFormat.Html,
+                BundleAsZip = true,
+                Items = [new DocumentJobItemSpec { ItemIndex = 0, DocumentRef = "INV-1", VariablesJson = "{}" }],
+            },
+            FixedTime);
+        typeof(DocumentJob).GetProperty(nameof(DocumentJob.Status))!.SetValue(job, DocumentJobStatus.Running);
+
+        var jobRepo = Substitute.For<IDocumentJobRepository>();
+        jobRepo.FindByIdWithItemsAsync(job.Id, Arg.Any<CancellationToken>()).Returns(job);
+        var leaseController = Substitute.For<IDocumentJobLeaseController>();
+        var uow = Substitute.For<IUnitOfWork>();
+
+        var handler = new CancelDocumentJobCommandHandler(jobRepo, leaseController, uow, TimeProvider.System);
+        var dto = await handler.Handle(new CancelDocumentJobCommand(job.Id.Value), CancellationToken.None);
+
+        Assert.True(dto.CancelRequested);
+        await leaseController.Received(1).RequestCancelSignalAsync(job.Id.Value, CancellationToken.None);
+        await uow.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
     }
 
     private static PublishedTemplateManifest CreateHtmlManifest(Guid tenantId) =>

@@ -4,13 +4,17 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using NSubstitute;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
+using SmkDoc.Application.Features.Rendering.CancelDocumentJob;
 using SmkDoc.Application.Features.Rendering.ProcessClaimedDocumentJob;
 using SmkDoc.Application.Features.Rendering.RetryDocumentJob;
+using SmkDoc.Application.Features.Tenancy.Abstractions;
 using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Rendering;
@@ -64,7 +68,6 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
             jobId = job.Id.Value;
         }
 
-        // Two concurrent workers race to claim the single queued job (SKIP LOCKED -> strictly 1 wins)
         var q1 = new PostgresDocumentJobQueue(fixture.AppDataSource, new AsyncLocalTenantContext());
         var q2 = new PostgresDocumentJobQueue(fixture.AppDataSource, new AsyncLocalTenantContext());
 
@@ -77,8 +80,7 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         Assert.Equal(jobId, winners[0]!.JobId);
         Assert.Equal(tenantId.Value, winners[0]!.TenantId);
 
-        // Expire lease in DB and verify another worker reclaims cleanly
-        await using (var migConn = new Npgsql.NpgsqlConnection(fixture.MigratorConnectionString))
+        await using (var migConn = new NpgsqlConnection(fixture.MigratorConnectionString))
         {
             await migConn.OpenAsync();
             await using var expireCmd = migConn.CreateCommand();
@@ -93,7 +95,7 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
     }
 
     [Fact]
-    public async Task ProcessClaimedDocumentJob_With_TwoValid_And_OneInvalid_Should_Produce_PartiallySucceeded_Zip_Manifest_And_Retry_Failed_Only()
+    public async Task ProcessClaimedDocumentJob_Should_Preserve_Run1_Files_In_Archive_After_Retry_Run2()
     {
         var (tenantId, templateId, templateKey) = await SeedTenantAndTemplateAsync();
         var storage = new InMemoryStoragePort();
@@ -140,74 +142,264 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         var hybridCache = sp.GetRequiredService<HybridCache>();
         var fakeClock = new FakeTimeProvider(FixedTime.AddSeconds(10));
 
+        // Run #1: 2 succeeded, 1 failed -> PartiallySucceeded + Failed GenerationLog recorded
         using (ctx.BeginTenantScope(tenantId, "worker:e2e", ActorType.System))
         {
             await using var db = fixture.CreateAppDbContext(ctx, fakeClock);
-            var templateReader = new CachedPublishedTemplateReader(db, hybridCache);
-            var fontReader = new CachedFontCatalogReader(db, hybridCache);
-            var tenantReadModel = new TenantReadModel(db);
-            var policy = new RenderingPolicy(ctx, templateReader, tenantReadModel, new IdempotencyScope(PlatformJsonOptions.Default), fakeClock);
-            var dataBinding = new DataBindingEngine(Substitute.For<IDatasetExecutionPort>(), hybridCache);
-            var engineFactory = new RenderEngineFactory([new HtmlRenderEngine()]);
-            var synthesizer = new DocumentSynthesizer(dataBinding, engineFactory, Substitute.For<IPdfRenderer>(), storage, fontReader);
-            var batchProcessor = new BatchJobProcessor(policy, new DocumentRepository(db), new GenerationLogRepository(db), synthesizer);
-
-            var handler = new ProcessClaimedDocumentJobCommandHandler(
-                policy,
-                new DocumentJobRepository(db),
-                queue,
-                batchProcessor,
-                new UnitOfWork(db));
-
+            var handler = CreateProcessHandler(db, ctx, queue, hybridCache, storage, fakeClock);
             await handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-e2e", TimeSpan.FromSeconds(60)), CancellationToken.None);
 
-            // Verify PartiallySucceeded state + archive.zip containing canonical manifest.json
-            IDocumentJobReadModel readModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
-            var detail = await readModel.FindByIdAsync(jobId, CancellationToken.None);
-            Assert.NotNull(detail);
+            var readModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
+            IDocumentJobReadModel jobReadModel = readModel;
+            var detail = await jobReadModel.FindByIdAsync(jobId, CancellationToken.None);
             Assert.Equal("PartiallySucceeded", detail!.Status);
             Assert.Equal(2, detail.SucceededCount);
             Assert.Equal(1, detail.FailedCount);
-            Assert.True(detail.HasArchive);
 
-            var archiveKey = await readModel.FindArchiveStorageKeyAsync(jobId, CancellationToken.None);
-            Assert.NotNull(archiveKey);
-            await using var zipStream = await storage.DownloadAsync(archiveKey!, CancellationToken.None);
-            using var zip = new ZipArchive(zipStream, ZipArchiveMode.Read);
-            Assert.NotNull(zip.GetEntry("RPT-001.html"));
-            Assert.NotNull(zip.GetEntry("RPT-003.html"));
-            Assert.Null(zip.GetEntry("RPT-002.html"));
+            var failedLogs = await readModel.ListAsync(null, 20, "batch-invoice", "Failed", CancellationToken.None);
+            Assert.Single(failedLogs.Items);
+            Assert.Equal(ErrorCodes.SchemaValidationFailed, failedLogs.Items[0].ErrorCode);
 
-            var manifestEntry = zip.GetEntry("manifest.json");
-            Assert.NotNull(manifestEntry);
-            await using var manifestStream = await manifestEntry!.OpenAsync(CancellationToken.None);
-            using var manifestReader = new StreamReader(manifestStream, Encoding.UTF8);
-            var manifest = JsonSerializer.Deserialize<BatchManifestDocument>(await manifestReader.ReadToEndAsync(), PlatformJsonOptions.Default);
-            Assert.NotNull(manifest);
-            Assert.Equal("PartiallySucceeded", manifest!.Status);
-            Assert.Equal(2, manifest.SucceededCount);
-            Assert.Equal(1, manifest.FailedCount);
-            Assert.Single(manifest.FailedItems);
-            Assert.Equal(ErrorCodes.SchemaValidationFailed, manifest.FailedItems[0].ErrorCode);
-
-            // Verify Outbox captured DocumentJobCompletedDomainEvent atomically
-            var outboxClaim = new PostgresOutboxClaimStore(fixture.AppDataSource);
-            var outboxEvents = await outboxClaim.ClaimDueBatchAsync(10, CancellationToken.None);
+            var outboxEvents = await new PostgresOutboxClaimStore(fixture.AppDataSource).ClaimDueBatchAsync(10, CancellationToken.None);
             Assert.Contains(outboxEvents, e => e.EventType == nameof(DocumentJobCompletedDomainEvent));
 
-            // Verify :retry re-queues strictly the 1 failed item
-            var retryHandler = new RetryDocumentJobCommandHandler(
-                new DocumentJobRepository(db), queue, new UnitOfWork(db), fakeClock);
+            // Trigger :retry -> strictly failed item #1 resets to Pending
+            var retryHandler = new RetryDocumentJobCommandHandler(new DocumentJobRepository(db), queue, new UnitOfWork(db), fakeClock);
             var retried = await retryHandler.Handle(new RetryDocumentJobCommand(jobId), CancellationToken.None);
             Assert.Equal("Queued", retried.Status);
             Assert.Equal(2, retried.SucceededCount);
             Assert.Equal(0, retried.FailedCount);
-
-            var afterRetry = await readModel.FindByIdAsync(jobId, CancellationToken.None);
-            Assert.Equal("Succeeded", afterRetry!.Items.Single(i => i.ItemIndex == 0).Status);
-            Assert.Equal("Pending", afterRetry.Items.Single(i => i.ItemIndex == 1).Status);
-            Assert.Equal("Succeeded", afterRetry.Items.Single(i => i.ItemIndex == 2).Status);
         }
+
+        // Fix item #1 payload, re-claim, and run Worker Run #2 -> archive.zip MUST contain ALL 3 files (RPT-001, RPT-002, RPT-003)
+        await using (var migConn = new NpgsqlConnection(fixture.MigratorConnectionString))
+        {
+            await migConn.OpenAsync();
+            await using var fixCmd = migConn.CreateCommand();
+            fixCmd.CommandText =
+                """
+                UPDATE document_job_items
+                SET variables_json = '{"customer":{"name":"BetaFixed","taxId":"0105550002"}}'::jsonb
+                WHERE document_job_id = @jobId AND item_index = 1;
+                UPDATE document_jobs SET next_available_at = NOW() - interval '1 second' WHERE id = @jobId;
+                """;
+            fixCmd.Parameters.AddWithValue("@jobId", jobId);
+            await fixCmd.ExecuteNonQueryAsync();
+        }
+
+        var claimedRun2 = await queue.TryClaimNextAsync("worker-e2e-run2", TimeSpan.FromSeconds(60), CancellationToken.None);
+        Assert.NotNull(claimedRun2);
+        Assert.Equal(jobId, claimedRun2!.JobId);
+
+        fakeClock.Advance(TimeSpan.FromSeconds(30));
+        using (ctx.BeginTenantScope(tenantId, "worker:e2e-run2", ActorType.System))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx, fakeClock);
+            var handler = CreateProcessHandler(db, ctx, queue, hybridCache, storage, fakeClock);
+            await handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-e2e-run2", TimeSpan.FromSeconds(60)), CancellationToken.None);
+
+            IDocumentJobReadModel jobReadModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
+            var finalDetail = await jobReadModel.FindByIdAsync(jobId, CancellationToken.None);
+            Assert.Equal("Succeeded", finalDetail!.Status);
+            Assert.Equal(3, finalDetail.SucceededCount);
+            Assert.Equal(0, finalDetail.FailedCount);
+
+            var archiveKey = await jobReadModel.FindArchiveStorageKeyAsync(jobId, CancellationToken.None);
+            await using var zipStream = await storage.DownloadAsync(archiveKey!, CancellationToken.None);
+            using var zip = new ZipArchive(zipStream, ZipArchiveMode.Read);
+            Assert.NotNull(zip.GetEntry("RPT-001.html"));
+            Assert.NotNull(zip.GetEntry("RPT-002.html"));
+            Assert.NotNull(zip.GetEntry("RPT-003.html"));
+
+            var manifestEntry = zip.GetEntry("manifest.json");
+            await using var manifestStream = await manifestEntry!.OpenAsync(CancellationToken.None);
+            using var manifestReader = new StreamReader(manifestStream, Encoding.UTF8);
+            var manifest = JsonSerializer.Deserialize<BatchManifestDocument>(await manifestReader.ReadToEndAsync(), PlatformJsonOptions.Default);
+            Assert.Equal("Succeeded", manifest!.Status);
+            Assert.Equal(3, manifest.SucceededItems.Count);
+            Assert.Empty(manifest.FailedItems);
+        }
+    }
+
+    [Fact]
+    public async Task RunningJob_Cancel_Signal_Should_Close_Cleanly_As_Canceled_Without_412_Concurrency_Conflict()
+    {
+        var (tenantId, templateId, templateKey) = await SeedTenantAndTemplateAsync();
+        var storage = new InMemoryStoragePort();
+        await storage.UploadAsync(
+            templateKey,
+            new MemoryStream(Encoding.UTF8.GetBytes("<h1>{{ customer.name }}</h1>")),
+            "text/html",
+            CancellationToken.None);
+
+        var ctx = new AsyncLocalTenantContext();
+        Guid jobId;
+        using (ctx.BeginTenantScope(tenantId, "user:cancel", ActorType.User))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx);
+            var job = DocumentJob.Create(
+                new DocumentJobCreationInput
+                {
+                    TenantId = tenantId,
+                    TemplateId = templateId.Value,
+                    TemplateVersionNumber = 1,
+                    OutputFormat = OutputFormat.Html,
+                    BundleAsZip = true,
+                    Items = [new DocumentJobItemSpec { ItemIndex = 0, DocumentRef = "C-1", VariablesJson = """{"customer":{"name":"A","taxId":"1"}}""" }],
+                },
+                FixedTime);
+            new DocumentJobRepository(db).Add(job);
+            await db.SaveChangesAsync();
+            jobId = job.Id.Value;
+        }
+
+        var queue = new PostgresDocumentJobQueue(fixture.AppDataSource, ctx);
+        var claimed = await queue.TryClaimNextAsync("worker-cancel", TimeSpan.FromSeconds(60), CancellationToken.None);
+        Assert.NotNull(claimed);
+
+        // User sends POST :cancel while job is Running
+        using (ctx.BeginTenantScope(tenantId, "user:cancel", ActorType.User))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx);
+            var cancelHandler = new CancelDocumentJobCommandHandler(
+                new DocumentJobRepository(db), queue, new UnitOfWork(db), new FakeTimeProvider(FixedTime));
+            var status = await cancelHandler.Handle(new CancelDocumentJobCommand(jobId), CancellationToken.None);
+            Assert.True(status.CancelRequested);
+        }
+
+        // Worker detects cancel_requested and closes cleanly as Canceled with zero 412 version conflict
+        var services = new ServiceCollection();
+        services.AddFusionCache().AsHybridCache();
+        using var sp = services.BuildServiceProvider();
+        using (ctx.BeginTenantScope(tenantId, "worker:cancel", ActorType.System))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx);
+            var handler = CreateProcessHandler(db, ctx, queue, sp.GetRequiredService<HybridCache>(), storage, new FakeTimeProvider(FixedTime.AddSeconds(5)));
+            await handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-cancel", TimeSpan.FromSeconds(60)), CancellationToken.None);
+
+            IDocumentJobReadModel readModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
+            var detail = await readModel.FindByIdAsync(jobId, CancellationToken.None);
+            Assert.Equal("Canceled", detail!.Status);
+            Assert.True(detail.CancelRequested);
+        }
+    }
+
+    [Fact]
+    public async Task RetentionPurgeStore_Should_Purge_Expired_Documents_Jobs_Logs_And_Idempotency_With_Storage_Cleanup()
+    {
+        var (tenantId, templateId, _) = await SeedTenantAndTemplateAsync();
+        var storage = new InMemoryStoragePort();
+        var oldTime = FixedTime.AddDays(-45);
+
+        var docKey = $"tenants/{tenantId.Value:D}/documents/2026/10/old.html";
+        var archiveKey = $"tenants/{tenantId.Value:D}/jobs/old/archive.zip";
+        var manifestKey = $"tenants/{tenantId.Value:D}/jobs/old/manifest.json";
+        var auditKey = $"tenants/{tenantId.Value:D}/audit-payloads/2026/10/old.json.gz";
+        foreach (var k in new[] { docKey, archiveKey, manifestKey, auditKey })
+        {
+            await storage.UploadAsync(k, new MemoryStream("old"u8.ToArray()), "application/octet-stream", CancellationToken.None);
+        }
+
+        var ctx = new AsyncLocalTenantContext();
+        using (ctx.BeginTenantScope(tenantId, "user:ret", ActorType.User))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx, new FakeTimeProvider(oldTime));
+            var doc = Document.CreateWithId(
+                DocumentId.New(),
+                new DocumentCreationInput
+                {
+                    TenantId = tenantId,
+                    DocumentRef = "OLD-DOC-1",
+                    TemplateId = templateId.Value,
+                    InitialVersion = new DocumentVersionInput
+                    {
+                        TemplateVersionNumber = 1,
+                        OutputFormat = OutputFormat.Html,
+                        StorageKey = docKey,
+                        FileSizeBytes = 10,
+                        Sha256 = Sha256Hash.Create(new string('a', 64)),
+                    },
+                },
+                oldTime);
+
+            var job = DocumentJob.Create(
+                new DocumentJobCreationInput
+                {
+                    TenantId = tenantId,
+                    TemplateId = templateId.Value,
+                    TemplateVersionNumber = 1,
+                    OutputFormat = OutputFormat.Html,
+                    BundleAsZip = true,
+                    Items = [new DocumentJobItemSpec { ItemIndex = 0, DocumentRef = "OLD-J-1", VariablesJson = "{}" }],
+                },
+                oldTime);
+            job.RecordItemSucceeded(0, doc.Id.Value, 10, oldTime);
+            job.Complete(archiveKey, manifestKey, oldTime);
+
+            var log = GenerationLog.Create(
+                new GenerationLogCreationInput
+                {
+                    Id = GenerationLogId.New(),
+                    TenantId = tenantId,
+                    DocumentId = doc.Id.Value,
+                    TemplateSlug = "batch-invoice",
+                    TemplateVersionNumber = 1,
+                    Pipeline = ExecutionPipeline.SyncSingle,
+                    OutputFormat = OutputFormat.Html,
+                    Status = GenerationLogStatus.Succeeded,
+                    CallerIdentity = "user:ret",
+                    PayloadSha256 = Sha256Hash.Create(new string('b', 64)),
+                    PayloadSizeBytes = 20_000,
+                    PayloadStorageKey = auditKey,
+                    RenderDurationMs = 10,
+                },
+                oldTime);
+
+            new DocumentRepository(db).Add(doc);
+            new DocumentJobRepository(db).Add(job);
+            new GenerationLogRepository(db).Add(log);
+            await db.SaveChangesAsync();
+        }
+
+        var purgeStore = new PostgresRetentionPurgeStore(fixture.AppDataSource, storage, NullLogger<PostgresRetentionPurgeStore>.Instance);
+        var purged = await purgeStore.PurgeTenantExpiredRecordsAsync(new TenantRetentionPolicy(tenantId.Value, 30), FixedTime, CancellationToken.None);
+
+        Assert.Equal(3, purged); // 1 log + 1 document (+version cascade) + 1 job (+item cascade)
+        Assert.False(await storage.ExistsAsync(docKey, CancellationToken.None));
+        Assert.False(await storage.ExistsAsync(archiveKey, CancellationToken.None));
+        Assert.False(await storage.ExistsAsync(manifestKey, CancellationToken.None));
+        Assert.False(await storage.ExistsAsync(auditKey, CancellationToken.None));
+    }
+
+    private ProcessClaimedDocumentJobCommandHandler CreateProcessHandler(
+        AppDbContext db,
+        AsyncLocalTenantContext ctx,
+        PostgresDocumentJobQueue queue,
+        HybridCache hybridCache,
+        InMemoryStoragePort storage,
+        FakeTimeProvider fakeClock)
+    {
+        var policy = new RenderingPolicy(
+            ctx,
+            new CachedPublishedTemplateReader(db, hybridCache),
+            new TenantReadModel(db),
+            new IdempotencyScope(PlatformJsonOptions.Default),
+            fakeClock);
+        var synthesizer = new DocumentSynthesizer(
+            new DataBindingEngine(Substitute.For<IDatasetExecutionPort>(), hybridCache),
+            new RenderEngineFactory([new HtmlRenderEngine()]),
+            Substitute.For<IPdfRenderer>(),
+            storage,
+            new CachedFontCatalogReader(db, hybridCache));
+        var batchProcessor = new BatchJobProcessor(
+            policy,
+            new DocumentRepository(db),
+            new RenderingReadModel(db, fixture.AppDataSource, ctx),
+            new GenerationLogRepository(db),
+            synthesizer);
+
+        return new ProcessClaimedDocumentJobCommandHandler(
+            policy, new DocumentJobRepository(db), queue, batchProcessor, new UnitOfWork(db));
     }
 
     private async Task<(TenantId TenantId, TemplateId TemplateId, string TemplateKey)> SeedTenantAndTemplateAsync()

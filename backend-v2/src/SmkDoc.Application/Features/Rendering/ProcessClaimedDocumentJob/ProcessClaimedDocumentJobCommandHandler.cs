@@ -74,6 +74,13 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
 
             if (item.Status == DocumentJobItemStatus.Succeeded)
             {
+                var entryPath = $"{SanitizeEntryName(item.DocumentRef, item.ItemIndex)}.{state.Extension}";
+                var existingEntry = await batchProcessor.LoadSucceededEntryAsync(item, entryPath, ct);
+                if (existingEntry is not null)
+                {
+                    state.SucceededEntries.Add(existingEntry);
+                }
+
                 continue;
             }
 
@@ -85,6 +92,13 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
                 await unitOfWork.CommitAsync(ct);
                 return;
             }
+        }
+
+        if (await leaseController.IsCancelRequestedAsync(job.Id.Value, ct))
+        {
+            job.MarkCanceled(policy.UtcNow);
+            await unitOfWork.CommitAsync(ct);
+            return;
         }
 
         await FinalizeCompletedJobAsync(state, ct);
@@ -117,6 +131,7 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
             }
 
             state.Job.RecordItemFailed(item.ItemIndex, classified.ErrorCode, classified.Detail, policy.UtcNow);
+            await batchProcessor.RecordFailedItemLogAsync(state.Job, item, state.Manifest, classified.ErrorCode, ct);
             state.FailedItems.Add(new BatchManifestFailedItem
             {
                 ItemIndex = item.ItemIndex,

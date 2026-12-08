@@ -32,13 +32,25 @@ public sealed class SmtpEmailSender(
         {
             EnableSsl = true,
             Timeout = TimeoutMs,
-            Credentials = new NetworkCredential(cfg.Username, cfg.Password),
         };
+
+        if (!string.IsNullOrWhiteSpace(cfg.Username))
+        {
+            client.Credentials = new NetworkCredential(cfg.Username, cfg.Password);
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(TimeoutMs));
 
         try
         {
-            await client.SendMailAsync(mail, ct);
+            await client.SendMailAsync(mail, timeoutCts.Token);
             NotificationLogEvents.EmailSent(logger, message.Subject);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            NotificationLogEvents.EmailDeliveryFailed(logger, message.Subject, ex);
+            throw new TimeoutException("Transactional email delivery timed out.", ex);
         }
         catch (SmtpException ex)
         {

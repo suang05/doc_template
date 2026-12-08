@@ -9,6 +9,7 @@ using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
+using SmkDoc.Infrastructure.Caching;
 
 namespace SmkDoc.Infrastructure.Rendering;
 
@@ -16,20 +17,20 @@ public sealed class DataBindingEngine(
     IDatasetExecutionPort datasetExecutionPort,
     HybridCache hybridCache) : IDataBindingEngine
 {
-    private static readonly HybridCacheEntryOptions DatasetCacheOptions = new()
-    {
-        LocalCacheExpiration = TimeSpan.FromSeconds(30),
-        Expiration = TimeSpan.FromMinutes(5),
-    };
-
     public async Task<BoundDataContext> BindAsync(DataBindingInput input, CancellationToken ct)
     {
         using var variablesDoc = ParseJsonObject(input.VariablesUtf8, "variables");
         var rootVariables = ConvertElementToNormalizedDictionary(variablesDoc.RootElement);
 
-        if (!string.IsNullOrWhiteSpace(input.VariableSchemaJson) && !input.IsPreviewMode)
+        if (!string.IsNullOrWhiteSpace(input.VariableSchemaJson))
         {
-            ValidateAgainstSchemaAndApplyDefaults(input.VariableSchemaJson, input.VariablesUtf8, rootVariables);
+            if (!input.IsPreviewMode)
+            {
+                ValidateAgainstSchema(input.VariableSchemaJson, input.VariablesUtf8);
+            }
+
+            using var schemaDoc = JsonDocument.Parse(input.VariableSchemaJson);
+            ApplySchemaDefaults(schemaDoc.RootElement, rootVariables);
         }
 
         var datasetParams = ParseOptionalParams(input.DatasetParamsUtf8);
@@ -83,10 +84,9 @@ public sealed class DataBindingEngine(
         return ConvertElementToNormalizedDictionary(doc.RootElement);
     }
 
-    private static void ValidateAgainstSchemaAndApplyDefaults(
+    private static void ValidateAgainstSchema(
         string schemaJson,
-        ReadOnlyMemory<byte> payloadUtf8,
-        Dictionary<string, object?> rootVariables)
+        ReadOnlyMemory<byte> payloadUtf8)
     {
         var schema = JsonSchema.FromText(schemaJson);
         var payloadText = payloadUtf8.IsEmpty ? "{}" : Encoding.UTF8.GetString(payloadUtf8.Span);
@@ -101,9 +101,6 @@ public sealed class DataBindingEngine(
                 ErrorCodes.SchemaValidationFailed,
                 errors);
         }
-
-        using var schemaDoc = JsonDocument.Parse(schemaJson);
-        ApplySchemaDefaults(schemaDoc.RootElement, rootVariables);
     }
 
     private static List<FieldValidationError> CollectSchemaErrors(EvaluationResults evaluation)
@@ -185,8 +182,21 @@ public sealed class DataBindingEngine(
         Dictionary<string, object?> parameters,
         CancellationToken ct)
     {
+        var descriptor = await datasetExecutionPort.FindDescriptorByAliasAsync(tenantId, alias, ct);
+        if (descriptor is null || descriptor.CacheTtlSeconds <= 0)
+        {
+            var uncached = await datasetExecutionPort.ExecuteByAliasAsync(tenantId, alias, parameters, ct);
+            return NormalizeRows(uncached.Rows);
+        }
+
         var paramHash = ComputeParamsHash(parameters);
-        var cacheKey = $"smk:ds:{tenantId:D}:{alias}:{paramHash}";
+        var cacheKey = CacheKeys.DatasetResult(tenantId, descriptor.DatasetId, paramHash);
+        var ttlSeconds = Math.Clamp(descriptor.CacheTtlSeconds, 1, 86_400);
+        var cacheOptions = new HybridCacheEntryOptions
+        {
+            LocalCacheExpiration = TimeSpan.FromSeconds(Math.Min(30, ttlSeconds)),
+            Expiration = TimeSpan.FromSeconds(ttlSeconds),
+        };
 
         var rows = await hybridCache.GetOrCreateAsync(
             cacheKey,
@@ -195,7 +205,7 @@ public sealed class DataBindingEngine(
                 var execResult = await datasetExecutionPort.ExecuteByAliasAsync(tenantId, alias, parameters, token);
                 return NormalizeRows(execResult.Rows);
             },
-            DatasetCacheOptions,
+            cacheOptions,
             cancellationToken: ct);
 
         return rows;
