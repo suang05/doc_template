@@ -2,8 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -28,10 +26,15 @@ public static class PresentationServiceExtensions
         services.AddOptions<ForwardedHeadersOptions>()
             .Configure<IOptions<ProxyOptions>>((forwarded, proxyOpts) => ConfigureForwardedHeaders(forwarded, proxyOpts.Value));
 
-        services.ConfigureHttpJsonOptions(options => ConfigureJsonSerializer(options.SerializerOptions));
+        services.ConfigureHttpJsonOptions(options => ApiJsonOptions.Configure(options.SerializerOptions));
 
         services.AddControllers(options => options.Filters.Add<ETagResponseFilter>())
-            .AddJsonOptions(options => ConfigureJsonSerializer(options.JsonSerializerOptions));
+            .AddJsonOptions(options => ApiJsonOptions.Configure(options.JsonSerializerOptions))
+            .ConfigureApiBehaviorOptions(options =>
+            {
+                options.InvalidModelStateResponseFactory = ProblemDetailsWriter.CreateModelStateProblemResult;
+                options.SuppressMapClientErrors = true;
+            });
 
         services.AddAuthentication(options =>
             {
@@ -156,15 +159,5 @@ public static class PresentationServiceExtensions
 
         var scope = principal.FindFirstValue(AuthClaimTypes.ApiKeyScope);
         return scope is not null && scopes.Contains(scope, StringComparer.Ordinal);
-    }
-
-    private static void ConfigureJsonSerializer(JsonSerializerOptions options)
-    {
-        options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-        options.RespectNullableAnnotations = true;
-        options.MaxDepth = 32;
-        options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-        options.NumberHandling = JsonNumberHandling.Strict;
-        options.Converters.Add(new JsonStringEnumConverter());
     }
 }

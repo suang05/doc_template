@@ -3,14 +3,13 @@ using Dapper;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using SmkDoc.Application.Common.Interfaces;
-using SmkDoc.Application.Features.Tenancy.Abstractions;
 
 namespace SmkDoc.Infrastructure.Messaging;
 
 public sealed class PostgresRetentionPurgeStore(
     NpgsqlDataSource dataSource,
     IStoragePort storagePort,
-    ILogger<PostgresRetentionPurgeStore> logger)
+    ILogger<PostgresRetentionPurgeStore> logger) : IRetentionPurgeStore
 {
     public async Task<int> PurgeGlobalOutboxAsync(CancellationToken ct)
     {
@@ -18,9 +17,9 @@ public sealed class PostgresRetentionPurgeStore(
         return await conn.ExecuteAsync(new CommandDefinition(RetentionPurgeQueries.PurgeProcessedOutboxSql, cancellationToken: ct));
     }
 
-    public async Task<int> PurgeTenantExpiredRecordsAsync(TenantRetentionPolicy policy, DateTimeOffset now, CancellationToken ct)
+    public async Task<int> PurgeTenantExpiredRecordsAsync(Guid tenantId, int retentionDays, DateTimeOffset now, CancellationToken ct)
     {
-        var cutoff = now.AddDays(-Math.Max(1, policy.RetentionDays));
+        var cutoff = now.AddDays(-Math.Max(1, retentionDays));
         var keysToDelete = new List<string>();
         int purged;
 
@@ -28,7 +27,7 @@ public sealed class PostgresRetentionPurgeStore(
         await using (var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
         {
             await conn.ExecuteAsync(
-                new CommandDefinition(RetentionPurgeQueries.SetLocalTenantSql, new { Tid = policy.TenantId.ToString("D") }, tx, cancellationToken: ct));
+                new CommandDefinition(RetentionPurgeQueries.SetLocalTenantSql, new { Tid = tenantId.ToString("D") }, tx, cancellationToken: ct));
 
             purged = await conn.ExecuteAsync(new CommandDefinition(RetentionPurgeQueries.PurgeTenantIdempotencySql, transaction: tx, cancellationToken: ct));
             purged += await PurgeExpiredLogsAsync(conn, tx, cutoff, keysToDelete, ct);

@@ -56,8 +56,8 @@ internal static class RenderingServiceExtensions
         services.AddScoped<IDocumentJobQueue>(sp => sp.GetRequiredService<PostgresDocumentJobQueue>());
         services.AddScoped<IDocumentJobLeaseController>(sp => sp.GetRequiredService<PostgresDocumentJobQueue>());
         services.AddScoped<IEventBus, MediatROutboxEventBus>();
-        services.AddSingleton<PostgresOutboxClaimStore>();
-        services.AddSingleton<PostgresRetentionPurgeStore>();
+        services.AddSingleton<IOutboxClaimStore, PostgresOutboxClaimStore>();
+        services.AddSingleton<IRetentionPurgeStore, PostgresRetentionPurgeStore>();
 
         // Outbound Gotenberg 8 HTTP Client (Polly v8 Bulkhead + Timeout + Jittered Retry + Circuit Breaker)
         services.AddHttpClient<IPdfRenderer, GotenbergPdfRenderer>((sp, client) =>
@@ -77,12 +77,14 @@ internal static class RenderingServiceExtensions
         .AddResilienceHandler("gotenberg", (pipeline, context) =>
         {
             var opts = context.ServiceProvider.GetRequiredService<IOptions<GotenbergOptions>>().Value;
+            var totalSeconds = Math.Clamp(opts.TimeoutSeconds, 5, 120);
+            var attemptSeconds = Math.Clamp(totalSeconds / 2, 5, totalSeconds);
             pipeline.AddConcurrencyLimiter(new ConcurrencyLimiterOptions
             {
                 PermitLimit = Math.Clamp(opts.MaxConcurrentRenders, 1, 32),
                 QueueLimit = 16,
             });
-            pipeline.AddTimeout(TimeSpan.FromSeconds(Math.Clamp(opts.TimeoutSeconds, 5, 120)));
+            pipeline.AddTimeout(TimeSpan.FromSeconds(totalSeconds));
             pipeline.AddRetry(new HttpRetryStrategyOptions
             {
                 MaxRetryAttempts = 2,
@@ -97,7 +99,7 @@ internal static class RenderingServiceExtensions
                 MinimumThroughput = 10,
                 BreakDuration = TimeSpan.FromSeconds(15),
             });
-            pipeline.AddTimeout(TimeSpan.FromSeconds(15));
+            pipeline.AddTimeout(TimeSpan.FromSeconds(attemptSeconds));
         });
 
         // Outbound SSRF-Pinned Webhook Client (ConnectCallback + AllowAutoRedirect = false + Per-Host Polly v8 Circuit Breaker)

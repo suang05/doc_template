@@ -44,7 +44,9 @@ internal sealed class GenerationLogConfiguration : IEntityTypeConfiguration<Gene
             .IsRequired();
         builder.Property(x => x.CallerIdentity).HasMaxLength(150).IsRequired();
         builder.Property(x => x.PayloadSha256Hex)
+            .HasColumnName("payload_sha256_hex")
             .HasConversion(h => h.Value, val => Sha256Hash.Create(val))
+            .HasColumnType("character(64)")
             .HasMaxLength(64)
             .IsRequired();
         builder.Property(x => x.PayloadSizeBytes).IsRequired();

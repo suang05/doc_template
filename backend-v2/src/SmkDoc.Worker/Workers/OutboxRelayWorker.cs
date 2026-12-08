@@ -3,15 +3,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Common.Models;
 using SmkDoc.Domain.Common;
-using SmkDoc.Infrastructure.Messaging;
 using SmkDoc.Infrastructure.Observability;
 
 namespace SmkDoc.Worker.Workers;
 
 public sealed class OutboxRelayWorker(
     IServiceScopeFactory scopeFactory,
-    PostgresOutboxClaimStore claimStore,
+    IOutboxClaimStore claimStore,
     TimeProvider timeProvider,
     ILogger<OutboxRelayWorker> logger) : BackgroundService
 {

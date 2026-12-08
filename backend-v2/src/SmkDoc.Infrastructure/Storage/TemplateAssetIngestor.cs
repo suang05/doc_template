@@ -30,7 +30,7 @@ public sealed class TemplateAssetIngestor(
 
         var variables = TemplateVariableExtractor.ExtractVariables(spool, format);
         var suggestedSchema = TemplateVariableExtractor.BuildSuggestedSchemaJson(variables);
-        var storageKey = StorageObjectKeys.TemplateSource(input.TenantId, input.TemplateId, input.VersionNumber, ext);
+        var storageKey = StorageObjectKeys.TemplateSource(input.TenantId, input.TemplateId, input.VersionId, ext);
 
         spool.Rewind();
         await storagePort.UploadAsync(storageKey, spool, contentType, ct);
@@ -104,10 +104,10 @@ public sealed class TemplateAssetIngestor(
     public async Task<string> PromoteStagedAsync(
         StagedTemplateRecord staged,
         Guid templateId,
-        int versionNumber,
+        Guid versionId,
         CancellationToken ct)
     {
-        var permanentKey = StorageObjectKeys.TemplateSource(staged.TenantId, templateId, versionNumber, staged.FileExtension);
+        var permanentKey = StorageObjectKeys.TemplateSource(staged.TenantId, templateId, versionId, staged.FileExtension);
         await using var sourceStream = await storagePort.DownloadAsync(staged.TempStorageKey, ct);
         await storagePort.UploadAsync(permanentKey, sourceStream, staged.ContentType, ct);
         return permanentKey;

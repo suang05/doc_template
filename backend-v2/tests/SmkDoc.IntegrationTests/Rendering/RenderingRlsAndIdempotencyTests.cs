@@ -159,7 +159,7 @@ public sealed class RenderingRlsAndIdempotencyTests(PostgresIntegrationFixture f
             """
             INSERT INTO generation_logs
                 (id, tenant_id, template_slug, template_version_number, pipeline, output_format, status,
-                 caller_identity, payload_sha256hex, payload_size_bytes, payload_inline_json, payload_storage_key,
+                 caller_identity, payload_sha256_hex, payload_size_bytes, payload_inline_json, payload_storage_key,
                  render_duration_ms, created_at)
             VALUES
                 (@id, @tid, 'inv', 1, 'SyncSingle', 'Pdf', 'Succeeded',
@@ -349,7 +349,54 @@ public sealed class RenderingRlsAndIdempotencyTests(PostgresIntegrationFixture f
             var refreshedFonts = await fontReader.ListTenantFontsAsync(tenantA.Value, CancellationToken.None);
             Assert.Single(refreshedFonts);
             Assert.Equal("Sarabun", refreshedFonts[0].FamilyName);
+
+            // Draft version MUST NEVER be returned even when explicitVersion is requested
+            tpl.AddDraftVersion(
+                new TemplateVersionCreationInput
+                {
+                    Format = TemplateFormat.Html,
+                    StorageKey = $"tenants/{tenantA.Value:D}/templates/{templateIdA.Value:D}/{Guid.CreateVersion7():D}/template.html",
+                    Sha256 = Sha256Hash.Create(new string('5', 64)),
+                    VariableSchemaJson = "{}",
+                },
+                FixedTime.AddMinutes(7));
+            await db.SaveChangesAsync();
+
+            var draftAttempt = await tplReader.GetPublishedBySlugAsync(tenantA.Value, "invoice", explicitVersion: 3, CancellationToken.None);
+            Assert.Null(draftAttempt);
         }
+    }
+
+    [Fact]
+    public async Task TenantReadModel_GetWebhookTargetAsync_Should_Return_Null_When_Webhook_Is_Disabled()
+    {
+        var tDisabled = Tenant.Create(TenantSlug.Create("wh-disabled"), "Webhook Disabled", quota: null, FixedTime);
+        tDisabled.UpdateDetails(
+            "Webhook Disabled",
+            WebhookConfig.Create(new Uri("https://hooks.example.com/callback"), "v1:cipher", isEnabled: false),
+            allowedEgressCidrs: null,
+            FixedTime.AddMinutes(1));
+
+        var tEnabled = Tenant.Create(TenantSlug.Create("wh-enabled"), "Webhook Enabled", quota: null, FixedTime);
+        tEnabled.UpdateDetails(
+            "Webhook Enabled",
+            WebhookConfig.Create(new Uri("https://hooks.example.com/callback"), "v1:cipher", isEnabled: true),
+            allowedEgressCidrs: null,
+            FixedTime.AddMinutes(1));
+
+        await using (var migDb = fixture.CreateMigratorDbContext())
+        {
+            migDb.Tenants.AddRange(tDisabled, tEnabled);
+            await migDb.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateAppDbContext(new AsyncLocalTenantContext());
+        var reader = new TenantReadModel(db);
+
+        Assert.Null(await reader.GetWebhookTargetAsync(tDisabled.Id.Value, CancellationToken.None));
+        var activeTarget = await reader.GetWebhookTargetAsync(tEnabled.Id.Value, CancellationToken.None);
+        Assert.NotNull(activeTarget);
+        Assert.Equal("https://hooks.example.com/callback", activeTarget!.CallbackUrl.ToString());
     }
 
     private async Task<(TenantId TenantA, TenantId TenantB, TemplateId TemplateIdA, string TemplateKeyA)> SeedTwoTenantsWithTemplateAAsync()

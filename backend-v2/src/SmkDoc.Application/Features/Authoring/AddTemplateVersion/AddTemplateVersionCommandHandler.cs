@@ -19,23 +19,25 @@ public sealed class AddTemplateVersionCommandHandler(
         var entity = await templateRepository.FindByIdWithVersionsAsync((TemplateId)request.TemplateId, cancellationToken)
             ?? throw NotFoundException.For<Template>(request.TemplateId);
 
-        var nextVersion = entity.Versions.Count == 0 ? 1 : entity.Versions.Max(v => v.VersionNumber) + 1;
+        entity.EnsureVersionMatches(request.ExpectedVersion);
+        var versionId = Guid.CreateVersion7();
         var stored = await assetIngestor.ScanHashAndUploadAsync(
             new TemplateAssetUploadInput
             {
                 TenantId = tenantId.Value,
                 TemplateId = entity.Id.Value,
-                VersionNumber = nextVersion,
+                VersionId = versionId,
                 FileName = request.FileName,
                 FileContent = request.FileContent,
             },
             cancellationToken);
 
-        return await CommitOrCompensateAsync(entity, request, stored, cancellationToken);
+        return await CommitOrCompensateAsync(entity, versionId, request, stored, cancellationToken);
     }
 
     private async Task<TemplateVersionDto> CommitOrCompensateAsync(
         Template entity,
+        Guid versionId,
         AddTemplateVersionCommand request,
         StoredTemplateAsset stored,
         CancellationToken ct)
@@ -45,6 +47,7 @@ public sealed class AddTemplateVersionCommandHandler(
             var draft = entity.AddDraftVersion(
                 new TemplateVersionCreationInput
                 {
+                    VersionId = versionId,
                     Format = stored.Format,
                     StorageKey = stored.StorageKey,
                     Sha256 = Sha256Hash.Create(stored.Sha256Hex),
@@ -52,6 +55,7 @@ public sealed class AddTemplateVersionCommandHandler(
                         ? stored.SuggestedVariableSchemaJson
                         : request.VariableSchemaJson,
                 },
+                request.ExpectedVersion,
                 stored.UploadedAt);
 
             await unitOfWork.CommitAsync(ct);

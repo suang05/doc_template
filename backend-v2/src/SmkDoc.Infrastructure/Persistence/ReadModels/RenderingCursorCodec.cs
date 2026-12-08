@@ -1,43 +1,45 @@
 using System.Globalization;
 using System.Text;
-using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Domain.Rendering;
 
 namespace SmkDoc.Infrastructure.Persistence.ReadModels;
 
 internal static class RenderingCursorCodec
 {
-    public static DocumentJobDetailDto MapJobDetail(DocumentJob job) =>
-        new()
-        {
-            Id = job.Id.Value,
-            TemplateId = job.TemplateId,
-            TemplateVersionNumber = job.TemplateVersionNumber,
-            OutputFormat = job.OutputFormat.ToString(),
-            Status = job.Status.ToString(),
-            TotalCount = job.TotalCount,
-            SucceededCount = job.SucceededCount,
-            FailedCount = job.FailedCount,
-            BundleAsZip = job.BundleAsZip,
-            HasArchive = !string.IsNullOrWhiteSpace(job.ArchiveStorageKey),
-            CancelRequested = job.CancelRequested,
-            AttemptCount = job.AttemptCount,
-            Items = [.. job.Items.OrderBy(i => i.ItemIndex).Select(i => new DocumentJobItemDto
-            {
-                Id = i.Id,
-                ItemIndex = i.ItemIndex,
-                DocumentRef = i.DocumentRef,
-                Status = i.Status.ToString(),
-                DocumentId = i.DocumentId,
-                ErrorCode = i.ErrorCode,
-                ErrorDetail = i.ErrorDetail,
-                RenderDurationMs = i.RenderDurationMs,
-            })],
-            Version = job.Version,
-            CreatedAt = job.CreatedAt,
-            UpdatedAt = job.UpdatedAt,
-            CompletedAt = job.CompletedAt,
-        };
+    public const string SetLocalRlsSql =
+        "SELECT set_config('app.current_tenant_id', @Tid, true), set_config('app.is_control_plane', @IsCtrl, true);";
+
+    public const string ListJobsSql =
+        """
+        SELECT
+            id AS Id, template_id AS TemplateId, template_version_number AS TemplateVersionNumber,
+            output_format AS OutputFormat, status AS Status, total_count AS TotalCount,
+            succeeded_count AS SucceededCount, failed_count AS FailedCount,
+            bundle_as_zip AS BundleAsZip, cancel_requested AS CancelRequested,
+            created_at AS CreatedAt, completed_at AS CompletedAt
+        FROM document_jobs
+        WHERE (@Status::text IS NULL OR status = @Status)
+          AND (@HasCursor = false OR (created_at, id) < (@CursorCreatedAt, @CursorId))
+        ORDER BY created_at DESC, id DESC
+        LIMIT @Take;
+        """;
+
+    public const string ListLogsSql =
+        """
+        SELECT
+            id AS Id, document_id AS DocumentId, document_job_id AS DocumentJobId,
+            template_slug AS TemplateSlug, template_version_number AS TemplateVersionNumber,
+            pipeline AS Pipeline, output_format AS OutputFormat, status AS Status,
+            caller_identity AS CallerIdentity, payload_sha256_hex AS PayloadSha256Hex,
+            payload_size_bytes AS PayloadSizeBytes, (payload_storage_key IS NOT NULL) AS IsPayloadExternalized,
+            render_duration_ms AS RenderDurationMs, error_code AS ErrorCode, created_at AS CreatedAt
+        FROM generation_logs
+        WHERE (@TemplateSlug::text IS NULL OR template_slug = @TemplateSlug)
+          AND (@Status::text IS NULL OR status = @Status)
+          AND (@HasCursor = false OR (created_at, id) < (@CursorCreatedAt, @CursorId))
+        ORDER BY created_at DESC, id DESC
+        LIMIT @Take;
+        """;
 
     public static string? NormalizeJobStatusFilter(string? raw) =>
         !string.IsNullOrWhiteSpace(raw) && Enum.TryParse<DocumentJobStatus>(raw, ignoreCase: true, out var s) && s != DocumentJobStatus.None

@@ -86,7 +86,7 @@ public sealed class TemplateIngestionSecurityTests
             {
                 TenantId = Guid.CreateVersion7(),
                 TemplateId = Guid.CreateVersion7(),
-                VersionNumber = 1,
+                VersionId = Guid.CreateVersion7(),
                 FileName = "invoice.html",
                 FileContent = source,
             },
@@ -123,7 +123,7 @@ public sealed class TemplateIngestionSecurityTests
                 {
                     TenantId = Guid.CreateVersion7(),
                     TemplateId = Guid.CreateVersion7(),
-                    VersionNumber = 1,
+                    VersionId = Guid.CreateVersion7(),
                     FileName = "bomb.docx",
                     FileContent = zipStream,
                 },
@@ -154,7 +154,7 @@ public sealed class TemplateIngestionSecurityTests
                 {
                     TenantId = Guid.CreateVersion7(),
                     TemplateId = Guid.CreateVersion7(),
-                    VersionNumber = 1,
+                    VersionId = Guid.CreateVersion7(),
                     FileName = "xxe.docx",
                     FileContent = zipStream,
                 },
@@ -256,7 +256,7 @@ public sealed class TemplateIngestionSecurityTests
             {
                 TenantId = Guid.CreateVersion7(),
                 TemplateId = Guid.CreateVersion7(),
-                VersionNumber = 1,
+                VersionId = Guid.CreateVersion7(),
                 FileName = "invoice.docx",
                 FileContent = validDocx,
             },
@@ -273,7 +273,7 @@ public sealed class TemplateIngestionSecurityTests
             {
                 TenantId = Guid.CreateVersion7(),
                 TemplateId = Guid.CreateVersion7(),
-                VersionNumber = 1,
+                VersionId = Guid.CreateVersion7(),
                 FileName = "broken.docx",
                 FileContent = brokenDocx,
             },
@@ -297,7 +297,7 @@ public sealed class TemplateIngestionSecurityTests
             {
                 TenantId = Guid.CreateVersion7(),
                 TemplateId = Guid.CreateVersion7(),
-                VersionNumber = 1,
+                VersionId = Guid.CreateVersion7(),
                 FileName = "report.xlsx",
                 FileContent = validXlsx,
             },
@@ -314,7 +314,7 @@ public sealed class TemplateIngestionSecurityTests
             {
                 TenantId = Guid.CreateVersion7(),
                 TemplateId = Guid.CreateVersion7(),
-                VersionNumber = 1,
+                VersionId = Guid.CreateVersion7(),
                 FileName = "broken.xlsx",
                 FileContent = brokenXlsx,
             },
@@ -389,6 +389,7 @@ public sealed class TemplateIngestionSecurityTests
         using var adapter = new MinioStorageAdapter(
             minioClient,
             Options.Create(new MinioOptions { BucketName = "smk-docs", Endpoint = "127.0.0.1:9000", AccessKey = "a", SecretKey = "b" }),
+            MinioResiliencePipeline.Create(),
             NullLogger<MinioStorageAdapter>.Instance);
 
         await Assert.ThrowsAsync<ExternalServiceException>(() =>

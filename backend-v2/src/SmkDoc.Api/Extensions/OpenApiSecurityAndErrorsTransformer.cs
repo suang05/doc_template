@@ -75,6 +75,7 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
 
         if (UsesIfMatchBinder(context))
         {
+            RemoveCustomBinderParams(operation, context, typeof(IfMatchVersionModelBinder));
             EnsureHeaderParameter(
                 operation,
                 "If-Match",
@@ -84,6 +85,7 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
 
         if (UsesIdempotencyKeyBinder(context))
         {
+            RemoveCustomBinderParams(operation, context, typeof(IdempotencyKeyModelBinder));
             EnsureHeaderParameter(
                 operation,
                 IdempotencyKeyModelBinder.HeaderName,
@@ -128,6 +130,33 @@ internal sealed class OpenApiSecurityAndErrorsTransformer : IOpenApiOperationTra
     private static bool UsesIdempotencyKeyBinder(OpenApiOperationTransformerContext context) =>
         context.Description.ParameterDescriptions.Any(p =>
             p.BindingInfo?.BinderType == typeof(IdempotencyKeyModelBinder));
+
+    private static void RemoveCustomBinderParams(
+        OpenApiOperation operation,
+        OpenApiOperationTransformerContext context,
+        Type binderType)
+    {
+        if (operation.Parameters is null)
+        {
+            return;
+        }
+
+        var boundNames = context.Description.ParameterDescriptions
+            .Where(p => p.BindingInfo?.BinderType == binderType)
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = operation.Parameters.Count - 1; i >= 0; i--)
+        {
+            var param = operation.Parameters[i];
+            if (param.In != ParameterLocation.Header
+                && param.Name is not null
+                && boundNames.Contains(param.Name))
+            {
+                operation.Parameters.RemoveAt(i);
+            }
+        }
+    }
 
     private static void AttachETagResponseHeaderIfVersioned(
         OpenApiOperation operation,

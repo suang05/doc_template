@@ -51,6 +51,12 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
         return template;
     }
 
+    public TemplateVersion AddDraftVersion(TemplateVersionCreationInput input, long expectedVersion, DateTimeOffset now)
+    {
+        EnsureVersionMatches(expectedVersion);
+        return AddDraftVersion(input, now);
+    }
+
     public TemplateVersion AddDraftVersion(TemplateVersionCreationInput input, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(input);

@@ -9,6 +9,7 @@ namespace SmkDoc.Application.Features.Integration.UpdateDataset;
 public sealed class UpdateDatasetCommandHandler(
     IDatasetRepository datasetRepository,
     ISqlQueryGuard sqlQueryGuard,
+    IDatasetCacheInvalidator cacheInvalidator,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IRequestHandler<UpdateDatasetCommand, DatasetDto>
 {
@@ -40,6 +41,7 @@ public sealed class UpdateDatasetCommandHandler(
             timeProvider.GetUtcNow());
 
         await unitOfWork.CommitAsync(cancellationToken);
+        await cacheInvalidator.InvalidateDatasetAsync(dataset.TenantId.Value, dataset.Id.Value, cancellationToken);
         return dataset.ToDto();
     }
 }

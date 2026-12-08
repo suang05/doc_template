@@ -32,7 +32,9 @@ internal sealed class DocumentVersionConfiguration : IEntityTypeConfiguration<Do
         builder.Property(x => x.StorageKey).HasMaxLength(500).IsRequired();
         builder.Property(x => x.FileSizeBytes).IsRequired();
         builder.Property(x => x.Sha256Hex)
+            .HasColumnName("sha256_hex")
             .HasConversion(h => h.Value, val => Sha256Hash.Create(val))
+            .HasColumnType("character(64)")
             .HasMaxLength(64)
             .IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();

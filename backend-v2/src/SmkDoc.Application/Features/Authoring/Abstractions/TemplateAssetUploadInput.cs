@@ -8,7 +8,7 @@ public sealed record TemplateAssetUploadInput
 
     public required Guid TemplateId { get; init; }
 
-    public required int VersionNumber { get; init; }
+    public required Guid VersionId { get; init; }
 
     public required string FileName { get; init; }
 

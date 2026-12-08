@@ -46,7 +46,7 @@
     <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
     <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
     <PackageVersion Include="Microsoft.IO.RecyclableMemoryStream" Version="3.0.1" />
-    <PackageVersion Include="Minio" Version="6.0.3" />
+    <PackageVersion Include="Minio" Version="7.0.0" />
 
     <!-- Document Rendering, Schemas & Verification (Zero Native GDI+/SkiaSharp) -->
     <PackageVersion Include="Scriban" Version="7.6.1" />
@@ -70,6 +70,7 @@
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
 
     <!-- Testing Stack (xUnit Assert ONLY — FluentAssertions retired) -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.4" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.0.1" />

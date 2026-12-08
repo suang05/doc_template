@@ -8,7 +8,7 @@ using SmkDoc.Application.Features.Rendering.Abstractions;
 
 namespace SmkDoc.Infrastructure.Rendering;
 
-public sealed partial class DocxRenderEngine : IRenderEngine
+public sealed class DocxRenderEngine : IRenderEngine
 {
     private const int CopyBufferSize = 65_536;
 
@@ -66,7 +66,7 @@ public sealed partial class DocxRenderEngine : IRenderEngine
 
         foreach (var paragraph in container.Descendants<Paragraph>().ToList())
         {
-            RenderParagraph(paragraph, context, isPreview);
+            DocxXmlTextUpdater.RenderParagraph(paragraph, context, isPreview);
         }
     }
 
@@ -76,7 +76,7 @@ public sealed partial class DocxRenderEngine : IRenderEngine
         var i = 0;
         while (i < rows.Count)
         {
-            var startMatch = ForTagRegex().Match(rows[i].InnerText);
+            var startMatch = DocxXmlTextUpdater.MatchForTag(rows[i].InnerText);
             if (!startMatch.Success)
             {
                 i++;
@@ -97,9 +97,31 @@ public sealed partial class DocxRenderEngine : IRenderEngine
 
     private static int FindClosingRowIndex(List<TableRow> rows, int startIdx)
     {
+        var depth = 0;
         for (var j = startIdx; j < rows.Count; j++)
         {
-            if (EndTagRegex().IsMatch(rows[j].InnerText))
+            depth += DocxXmlTextUpdater.ComputeBlockDepthDelta(rows[j].InnerText);
+            if (depth <= 0)
+            {
+                return j;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int FindClosingParagraphIndex(List<Paragraph> children, int startIdx)
+    {
+        var depth = DocxXmlTextUpdater.ComputeBlockDepthDelta(children[startIdx].InnerText);
+        if (depth <= 0)
+        {
+            return -1;
+        }
+
+        for (var j = startIdx + 1; j < children.Count; j++)
+        {
+            depth += DocxXmlTextUpdater.ComputeBlockDepthDelta(children[j].InnerText);
+            if (depth <= 0)
             {
                 return j;
             }
@@ -111,8 +133,7 @@ public sealed partial class DocxRenderEngine : IRenderEngine
     private static void ExpandRowBlock(RowLoopSpec spec, TemplateContext context, bool isPreview)
     {
         var loopVar = spec.StartMatch.Groups["var"].Value;
-        var collectionExpr = spec.StartMatch.Groups["expr"].Value.Trim();
-        var items = EvaluateCollection(collectionExpr, context, isPreview);
+        var items = EvaluateCollection(spec.StartMatch.Groups["expr"].Value.Trim(), context, isPreview);
         var anchor = spec.Rows[spec.StartIdx];
         var sameRowBlock = spec.StartIdx == spec.EndIdx;
         var templateRows = sameRowBlock
@@ -128,10 +149,14 @@ public sealed partial class DocxRenderEngine : IRenderEngine
                 foreach (var tplRow in templateRows)
                 {
                     var clone = (TableRow)tplRow.CloneNode(deep: true);
-                    StripLoopControlTags(clone);
+                    if (sameRowBlock)
+                    {
+                        DocxXmlTextUpdater.StripOuterLoopControlTags(clone);
+                    }
+
                     foreach (var p in clone.Descendants<Paragraph>())
                     {
-                        RenderParagraph(p, context, isPreview);
+                        DocxXmlTextUpdater.RenderParagraph(p, context, isPreview);
                     }
 
                     spec.Table.InsertBefore(clone, anchor);
@@ -157,14 +182,14 @@ public sealed partial class DocxRenderEngine : IRenderEngine
         var i = 0;
         while (i < children.Count)
         {
-            var startMatch = ForTagRegex().Match(children[i].InnerText);
+            var startMatch = DocxXmlTextUpdater.MatchForTag(children[i].InnerText);
             if (!startMatch.Success)
             {
                 i++;
                 continue;
             }
 
-            var endIdx = children.FindIndex(i + 1, p => EndTagRegex().IsMatch(p.InnerText));
+            var endIdx = FindClosingParagraphIndex(children, i);
             if (endIdx < 0)
             {
                 i++;
@@ -185,7 +210,7 @@ public sealed partial class DocxRenderEngine : IRenderEngine
                     foreach (var bodyP in bodyParagraphs)
                     {
                         var clone = (Paragraph)bodyP.CloneNode(deep: true);
-                        RenderParagraph(clone, context, isPreview);
+                        DocxXmlTextUpdater.RenderParagraph(clone, context, isPreview);
                         container.InsertBefore(clone, anchor);
                     }
                 }
@@ -204,65 +229,6 @@ public sealed partial class DocxRenderEngine : IRenderEngine
         }
     }
 
-    private static void StripLoopControlTags(OpenXmlElement element)
-    {
-        foreach (var p in element.Descendants<Paragraph>())
-        {
-            var text = p.InnerText;
-            if (!ForTagRegex().IsMatch(text) && !EndTagRegex().IsMatch(text))
-            {
-                continue;
-            }
-
-            var cleaned = EndTagRegex().Replace(ForTagRegex().Replace(text, string.Empty), string.Empty);
-            ReplaceParagraphText(p, cleaned);
-        }
-    }
-
-    private static void RenderParagraph(Paragraph paragraph, TemplateContext context, bool isPreview)
-    {
-        var fullText = paragraph.InnerText;
-        if (string.IsNullOrEmpty(fullText) || !fullText.Contains("{{", StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        var rendered = ScribanSandboxRunner.RenderText(fullText, context, isPreview);
-        ReplaceParagraphText(paragraph, rendered);
-    }
-
-    private static void ReplaceParagraphText(Paragraph paragraph, string newText)
-    {
-        var runs = paragraph.Elements<Run>().ToList();
-        if (runs.Count == 0)
-        {
-            var newRun = new Run();
-            newRun.AppendChild(new Text(newText) { Space = SpaceProcessingModeValues.Preserve });
-            paragraph.AppendChild(newRun);
-            return;
-        }
-
-        var firstRun = runs[0];
-        var runProps = firstRun.RunProperties?.CloneNode(deep: true);
-        firstRun.RemoveAllChildren();
-        if (runProps is not null)
-        {
-            firstRun.AppendChild(runProps);
-        }
-
-        firstRun.AppendChild(new Text(newText) { Space = SpaceProcessingModeValues.Preserve });
-        for (var i = 1; i < runs.Count; i++)
-        {
-            runs[i].Remove();
-        }
-    }
-
     private static List<object?> EvaluateCollection(string expression, TemplateContext context, bool isPreview) =>
         ScribanSandboxRunner.EvaluateBoundedCollection(expression, context, isPreview);
-
-    [GeneratedRegex(@"\{\{\s*for\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>.+?)\s*\}\}", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
-    private static partial Regex ForTagRegex();
-
-    [GeneratedRegex(@"\{\{\s*end\s*\}\}", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
-    private static partial Regex EndTagRegex();
 }

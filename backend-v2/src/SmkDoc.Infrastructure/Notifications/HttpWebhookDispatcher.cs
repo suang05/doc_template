@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Polly.CircuitBreaker;
+using Polly.RateLimiting;
+using Polly.Timeout;
 using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Interfaces;
 
@@ -35,9 +38,21 @@ public sealed class HttpWebhookDispatcher(
         {
             response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
         }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new TimeoutException($"Webhook delivery '{deliveryId}' timed out.", ex);
+        }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
             throw new TimeoutException($"Webhook delivery '{deliveryId}' timed out.", ex);
+        }
+        catch (BrokenCircuitException ex)
+        {
+            throw new ExternalServiceException($"Webhook delivery '{deliveryId}' blocked by open host circuit breaker.", ex);
+        }
+        catch (RateLimiterRejectedException ex)
+        {
+            throw new ExternalServiceException($"Webhook delivery '{deliveryId}' rejected by concurrency limiter.", ex);
         }
         catch (HttpRequestException ex)
         {

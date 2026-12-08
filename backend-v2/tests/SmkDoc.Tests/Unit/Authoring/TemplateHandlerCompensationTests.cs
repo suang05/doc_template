@@ -295,7 +295,7 @@ public sealed class TemplateHandlerCompensationTests
                 CreatedAt = stagedTime,
                 ExpiresAt = stagedTime.AddMinutes(30),
             });
-        ingestor.PromoteStagedAsync(Arg.Any<StagedTemplateRecord>(), Arg.Any<Guid>(), 1, Arg.Any<CancellationToken>())
+        ingestor.PromoteStagedAsync(Arg.Any<StagedTemplateRecord>(), Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns("tenants/t/templates/tpl/v1/template.html");
 
         var handler = new CommitStagedTemplateCommandHandler(

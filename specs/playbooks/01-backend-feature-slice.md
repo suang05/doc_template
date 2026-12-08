@@ -140,7 +140,7 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
     }
 }
 
-// 2. Create Command Handler — Validate Format -> Scan & Hash (ITemplateAssetIngestor) -> Upload -> Commit + Compensate
+// 2. Create Command Handler — Validate Format -> Quota Check -> Scan & Hash -> Upload -> Commit + Compensate
 public sealed record CreateTemplateCommand : IRequest<TemplateDto>
 {
     public required string Name { get; init; }
@@ -153,9 +153,9 @@ public sealed record CreateTemplateCommand : IRequest<TemplateDto>
 public sealed class CreateTemplateCommandHandler(
     ITenantContext tenantContext,
     ITemplateRepository templateRepository,
-    ITemplateAssetIngestor assetIngestor, // Cohesive Engine: HybridSpool -> ZipBomb/XXE Scan -> SHA-256 -> MinIO Upload
-    IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : IRequestHandler<CreateTemplateCommand, TemplateDto>
+    ITenantQuotaReader quotaReader,
+    ITemplateAssetIngestor assetIngestor, // HybridSpool -> ZipBomb/XXE Scan -> SHA-256 -> MinIO Upload
+    IUnitOfWork unitOfWork) : IRequestHandler<CreateTemplateCommand, TemplateDto>
 {
     public async Task<TemplateDto> Handle(CreateTemplateCommand command, CancellationToken ct)
     {
@@ -164,13 +164,16 @@ public sealed class CreateTemplateCommandHandler(
         var format = TemplateFormat.FromFileName(command.FileName); // STEP 1: Fail-fast format check BEFORE I/O
         if (await templateRepository.ExistsBySlugAsync(tenantId, slug, ct))
             throw ConflictException.DuplicateSlug(slug.Value);
+        await EnsureTemplateQuotaAsync(tenantId, ct);
 
-        var now = timeProvider.GetUtcNow();
-        var template = Template.Create(tenantId, command.Name, slug, command.Category, now);
-        var asset = await assetIngestor.ScanHashAndUploadAsync(tenantId, template.Id, 1, format, command.ContentStream, ct);
+        var templateId = TemplateId.New();
+        var versionId = Guid.CreateVersion7();
+        var asset = await assetIngestor.ScanHashAndUploadAsync(tenantId, templateId, versionId, format, command.ContentStream, ct);
         try
         {
-            template.AddInitialDraftVersion(asset.StorageKey, asset.Sha256Hex, format, now);
+            var now = TimeProvider.System.GetUtcNow();
+            var template = Template.CreateWithId(templateId, tenantId, command.Name, slug, command.Category, now);
+            template.AddInitialDraftVersion(versionId, asset.StorageKey, asset.Sha256Hex, format, now);
             templateRepository.Add(template);
             await unitOfWork.CommitAsync(ct);
             return template.ToDto();
@@ -214,7 +217,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
         await using var stream = req.File.OpenReadStream();
         var cmd = new CreateTemplateCommand { Name = req.Name, Slug = req.Slug, Category = req.Category, ContentStream = stream, FileName = req.File.FileName };
         var result = await sender.Send(cmd, ct);
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, new ApiResponse<TemplateDto>(result)); // 201 + ETag
+        return Created(new Uri($"/api/v1/templates/{result.Id:D}", UriKind.Relative), new ApiResponse<TemplateDto>(result)); // 201 + Relative Location + ETag
     }
 
     [HttpPost("{id:guid}:publish"), ProducesResponseType<ApiResponse<TemplateDto>>(StatusCodes.Status200OK)]
@@ -232,7 +235,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
         var query = new ListTemplatesQuery(req.Page, req.PageSize, req.Sort, req.Search); // Api Request -> App Query
         return Ok(PagedApiResponse<TemplateSummaryDto>.From(await sender.Send(query, ct)));
     }
-    // 202 Async Job: Response.Headers.RetryAfter = "2"; return AcceptedAtAction(nameof(GetById), new { id = job.Id }, new ApiResponse<DocumentJobStatusDto>(job));
+    // 202 Async Job: Response.Headers.RetryAfter = "2"; return Accepted(new Uri($"/api/v1/document-jobs/{job.Id:D}", UriKind.Relative), new ApiResponse<DocumentJobStatusDto>(job));
     // 200 Binary Stream: return File(stream, contentType, fileName); (NEVER await using stream in Controller)
     // 204 Delete: await sender.Send(new DeleteTemplateCommand(id), ct); return NoContent();
 }

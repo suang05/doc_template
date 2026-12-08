@@ -1,14 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Tenancy.Abstractions;
-using SmkDoc.Infrastructure.Messaging;
 
 namespace SmkDoc.Worker.Workers;
 
 public sealed class RetentionCleanupWorker(
     IServiceScopeFactory scopeFactory,
-    PostgresRetentionPurgeStore purgeStore,
+    IRetentionPurgeStore purgeStore,
     TimeProvider timeProvider,
     ILogger<RetentionCleanupWorker> logger) : BackgroundService
 {
@@ -58,7 +58,7 @@ public sealed class RetentionCleanupWorker(
         var now = timeProvider.GetUtcNow();
         foreach (var policy in policies)
         {
-            total += await purgeStore.PurgeTenantExpiredRecordsAsync(policy, now, ct);
+            total += await purgeStore.PurgeTenantExpiredRecordsAsync(policy.TenantId, policy.RetentionDays, now, ct);
         }
 
         return total;

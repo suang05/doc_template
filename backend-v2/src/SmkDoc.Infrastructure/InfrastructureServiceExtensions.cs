@@ -136,6 +136,7 @@ public static class InfrastructureServiceExtensions
 
             return client.Build();
         });
+        services.AddKeyedSingleton(MinioResiliencePipeline.ServiceKey, (_, _) => MinioResiliencePipeline.Create());
         services.AddSingleton<IStoragePort, MinioStorageAdapter>();
         services.AddSingleton<LocalFontCache>();
 
@@ -166,6 +167,7 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton<SqlDriverStrategyRegistry>();
         services.AddScoped<IDataConnectionTester, DataConnectionTester>();
         services.AddScoped<IDatasetExecutionPort, DatasetExecutionAdapter>();
+        services.AddScoped<IDatasetCacheInvalidator, DatasetCacheInvalidator>();
 
         services.AddRenderingAndWorkerServices(allowMissingConnectionString);
 

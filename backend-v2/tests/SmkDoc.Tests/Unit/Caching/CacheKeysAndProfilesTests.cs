@@ -16,7 +16,8 @@ public sealed class CacheKeysAndProfilesTests
         Assert.Equal("tenant:status:0195f3e0-7c1a-7000-8000-000000000001", CacheKeys.TenantStatus(tenantId));
         Assert.Equal("tpl:pub:0195f3e0-7c1a-7000-8000-000000000001:invoice", CacheKeys.PublishedTemplate(tenantId, "invoice"));
         Assert.Equal("font:cat:0195f3e0-7c1a-7000-8000-000000000001", CacheKeys.FontCatalog(tenantId));
-        Assert.Equal("ds:0195f3e0-7c1a-7000-8000-000000000001:0195f3e0-7c1a-7000-8000-000000000002:deadbeef", CacheKeys.DatasetResult(tenantId, datasetId, "deadbeef"));
+        Assert.Equal("ds:0195f3e0-7c1a-7000-8000-000000000001:0195f3e0-7c1a-7000-8000-000000000002:v3:deadbeef", CacheKeys.DatasetResult(tenantId, datasetId, 3, "deadbeef"));
+        Assert.Equal("ds-tag:0195f3e0-7c1a-7000-8000-000000000001:0195f3e0-7c1a-7000-8000-000000000002", CacheKeys.DatasetTag(tenantId, datasetId));
     }
 
     [Fact]

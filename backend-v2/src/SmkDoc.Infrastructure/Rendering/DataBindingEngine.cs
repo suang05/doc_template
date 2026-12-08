@@ -30,7 +30,7 @@ public sealed class DataBindingEngine(
             }
 
             using var schemaDoc = JsonDocument.Parse(input.VariableSchemaJson);
-            ApplySchemaDefaults(schemaDoc.RootElement, rootVariables);
+            JsonSchemaDefaultApplier.Apply(schemaDoc.RootElement, schemaDoc.RootElement, rootVariables, ConvertJsonValue);
         }
 
         var datasetParams = ParseOptionalParams(input.DatasetParamsUtf8);
@@ -127,29 +127,6 @@ public sealed class DataBindingEngine(
         return errors;
     }
 
-    private static void ApplySchemaDefaults(JsonElement schemaElement, Dictionary<string, object?> target)
-    {
-        if (schemaElement.ValueKind != JsonValueKind.Object
-            || !schemaElement.TryGetProperty("properties", out var props)
-            || props.ValueKind != JsonValueKind.Object)
-        {
-            return;
-        }
-
-        foreach (var prop in props.EnumerateObject())
-        {
-            if ((!target.TryGetValue(prop.Name, out var existing) || existing is null)
-                && prop.Value.TryGetProperty("default", out var defaultVal))
-            {
-                target[prop.Name] = ConvertJsonValue(defaultVal);
-            }
-            else if (existing is Dictionary<string, object?> nestedObj)
-            {
-                ApplySchemaDefaults(prop.Value, nestedObj);
-            }
-        }
-    }
-
     private async Task<Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, object?>>>> ExecuteBoundDatasetsAsync(
         Guid tenantId,
         IReadOnlyList<DatasetBindingDto>? bindings,
@@ -190,13 +167,10 @@ public sealed class DataBindingEngine(
         }
 
         var paramHash = ComputeParamsHash(parameters);
-        var cacheKey = CacheKeys.DatasetResult(tenantId, descriptor.DatasetId, paramHash);
+        var cacheKey = CacheKeys.DatasetResult(tenantId, descriptor.DatasetId, descriptor.Version, paramHash);
         var ttlSeconds = Math.Clamp(descriptor.CacheTtlSeconds, 1, 86_400);
-        var cacheOptions = new HybridCacheEntryOptions
-        {
-            LocalCacheExpiration = TimeSpan.FromSeconds(Math.Min(30, ttlSeconds)),
-            Expiration = TimeSpan.FromSeconds(ttlSeconds),
-        };
+        var cacheOptions = CacheEntryProfiles.TierBDataset(TimeSpan.FromSeconds(ttlSeconds));
+        var tags = new[] { CacheKeys.DatasetTag(tenantId, descriptor.DatasetId) };
 
         var rows = await hybridCache.GetOrCreateAsync(
             cacheKey,
@@ -206,6 +180,7 @@ public sealed class DataBindingEngine(
                 return NormalizeRows(execResult.Rows);
             },
             cacheOptions,
+            tags,
             cancellationToken: ct);
 
         return rows;

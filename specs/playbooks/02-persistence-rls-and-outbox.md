@@ -38,7 +38,7 @@ public sealed class UnitOfWork(AppDbContext dbContext) : IUnitOfWork
 
 ## 2. EF Core 10 & PostgreSQL 17 Query / Migration Rules
 
-1. **Naming & JSONB:** Configure `.UseSnakeCaseNamingConvention()` globally. Map structured JSONB (`RenderProfile`, `DatasetBindings`, `TenantQuota`, `WebhookConfig`, `VariableSchema`) using EF Core 10 `.ToJson()` or native `jsonb` — never manual `text` serialization.
+1. **Naming & JSONB:** Configure `.UseSnakeCaseNamingConvention()` globally. Map owned structured JSONB objects (`RenderProfile`, `TenantQuota`, `WebhookConfig`) using EF Core 10 `.ToJson()`, and immutable value-object collections (`DatasetBindings`, `AllowedEgressCidrs`) using explicit `jsonb` `HasConversion` + `ValueComparer` — never manual `text` serialization.
 2. **Zero Lazy Loading & Split Queries:** Never enable `UseLazyLoadingProxies`. Chain `.AsSplitQuery()` whenever an Aggregate Repository `Include`s more than one child collection.
 3. **Deterministic Pagination:** Clamp `PageSize` to `1..100` (default `20`), validate `?sort=` against an explicit allow-list, and ALWAYS append `.ThenBy(x => x.Id)` before `.Skip().Take()`. Unbounded `.ToListAsync(ct)` on tenant tables is banned.
 4. **Concurrency Token Scope:** Configure `.IsConcurrencyToken()` strictly on `IConcurrencyAware` (`AggregateRoot<TId>` — the 9 mutable aggregates). Never configure `Version` on immutable `Entity<TId>` (`template_versions`, `document_versions`, `generation_logs`, `audit_logs`, `document_job_items`) or join/infra tables.
@@ -187,6 +187,6 @@ public sealed class IdempotencyBehavior<TRequest, TResponse>(
 
 ## 5. Selective Two-Phase Optimistic Concurrency
 
-- **Required Scope (`[FromIfMatch] long expectedVersion` -> `428` if missing, `412` on mismatch):** Collaborative mutations ONLY — `PUT/PATCH` and `POST :publish`/`:rollback` on `Template`, plus `PUT` on `Dataset` and `DataConnection`.
+- **Required Scope (`[FromIfMatch] long expectedVersion` -> `428` if missing, `412` on mismatch):** Collaborative mutations ONLY — `PUT/PATCH`, `POST /versions`, and `POST :publish`/`:rollback` on `Template`, plus `PUT` on `Dataset` and `DataConnection`.
 - **Exempt Scope:** `DELETE`, activate/suspend toggles, and job `:cancel`/`:retry` (enforced by domain state guards returning `409 Conflict`).
 - **Two Phases:** Phase 1 `entity.EnsureVersionMatches(expectedVersion)` before mutating; Phase 2 EF Core `.IsConcurrencyToken()` catching mid-flight races (`DbUpdateConcurrencyException` -> `412`).

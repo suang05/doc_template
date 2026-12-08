@@ -1,9 +1,11 @@
 using Dapper;
 using Npgsql;
+using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Common.Models;
 
 namespace SmkDoc.Infrastructure.Messaging;
 
-public sealed class PostgresOutboxClaimStore(NpgsqlDataSource dataSource)
+public sealed class PostgresOutboxClaimStore(NpgsqlDataSource dataSource) : IOutboxClaimStore
 {
     private const int MaxAttempts = 5;
 
@@ -61,7 +63,7 @@ public sealed class PostgresOutboxClaimStore(NpgsqlDataSource dataSource)
         await conn.ExecuteAsync(new CommandDefinition(MarkProcessedSql, new { Id = id }, cancellationToken: ct));
     }
 
-    public async Task RecordFailureAsync(Guid id, int currentAttempts, string error, DateTimeOffset now, CancellationToken ct)
+    public async Task RecordFailureAsync(Guid id, int currentAttempts, string errorMessage, DateTimeOffset now, CancellationToken ct)
     {
         var backoffMinutes = currentAttempts switch
         {
@@ -70,7 +72,7 @@ public sealed class PostgresOutboxClaimStore(NpgsqlDataSource dataSource)
             _ => 30,
         };
 
-        var safeError = error.Length > 1000 ? error[..1000] : error;
+        var safeError = errorMessage.Length > 1000 ? errorMessage[..1000] : errorMessage;
         await using var conn = await dataSource.OpenConnectionAsync(ct);
         await conn.ExecuteAsync(
             new CommandDefinition(

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using SmkDoc.Api.Binders;
 using SmkDoc.Api.Contracts.Common;
 using SmkDoc.Api.Contracts.Rendering;
+using SmkDoc.Api.Extensions;
 using SmkDoc.Api.Filters;
 using SmkDoc.Api.Security;
 using SmkDoc.Application.Common.Models;
@@ -24,7 +25,6 @@ namespace SmkDoc.Api.Controllers.Rendering;
 public sealed class DocumentsController(ISender sender) : ControllerBase
 {
     private const long MaxJsonBodyBytes = 5L * 1024 * 1024;
-    private static readonly JsonSerializerOptions FingerprintJsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>Synchronously generates, persists, and audits a document artifact (Pipeline A, Idempotency-Key required).</summary>
     [HttpPost(Name = "Rendering_GenerateDocument")]
@@ -36,7 +36,7 @@ public sealed class DocumentsController(ISender sender) : ControllerBase
         [FromBody] GenerateDocumentRequest request,
         CancellationToken ct)
     {
-        var fingerprint = PayloadFingerprintHasher.Compute("POST:/api/v1/documents", JsonSerializer.SerializeToUtf8Bytes(request, FingerprintJsonOptions));
+        var fingerprint = PayloadFingerprintHasher.Compute("POST:/api/v1/documents", JsonSerializer.SerializeToUtf8Bytes(request, ApiJsonOptions.Default));
         var dto = await sender.Send(
             new GenerateDocumentCommand
             {

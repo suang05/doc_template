@@ -2,7 +2,7 @@
 
 <scope>
 DocumentId: playbook-05-testing-and-verification
-Role: Authoritative execution guide for the 4-tier testing pyramid, right-sized unit testing, deterministic document verification, Testcontainers PG 17 RLS suites, 12-Rule Architecture Firewall, and sequential CI gates.
+Role: Authoritative execution guide for the 4-tier testing pyramid, right-sized unit testing, deterministic document verification, Testcontainers PG 17 RLS + Redis + MinIO suites, 18-Rule Architecture Firewall, and sequential CI gates.
 CompanionContracts: `../contracts/forbidden-shortcuts.md`
 </scope>
 
@@ -15,9 +15,9 @@ CompanionContracts: `../contracts/forbidden-shortcuts.md`
 | Tier | Project & Folder | Scope & Speed Target |
 |---|---|---|
 | **Tier 1: Pure Unit (~75%)** | `tests/SmkDoc.Tests/Unit/{Module}/` | Aggregates, VOs, Validators, `IDataBindingEngine`, Command Handlers (Ports mocked via `NSubstitute` + `FakeTimeProvider`). Zero I/O; `< 5 ms`/test. |
-| **Tier 2: Arch & Contract (~10%)** | `tests/SmkDoc.Tests/Architecture/`, `Contracts/` | 12-Rule `ArchitectureFirewallTests` (`NetArchTest.Rules`) + OpenAPI 3.1 schema parity (`ApiResponse<T>`, RFC 9457, headers). `< 3s` total. |
+| **Tier 2: Arch & Contract (~10%)** | `tests/SmkDoc.Tests/Architecture/`, `Contracts/` | 18-Rule `ArchitectureFirewallTests` (`NetArchTest.Rules`) + OpenAPI 3.1 contract parity (`ApiResponse<T>`, RFC 9457, `Tenant-Id`, `Idempotency-Key`, `If-Match`, binary MIME). `< 3s` total. |
 | **Tier 3: Engine Format (~10%)** | `tests/SmkDoc.Tests/Rendering/` | `HtmlRenderEngine`, `DocxRenderEngine` (`OpenXmlValidator`), `XlsxRenderEngine` (`ClosedXML`) over `HybridSpoolStream`. `< 50 ms`/test. |
-| **Tier 4: Container Integration (~5%)** | `tests/SmkDoc.IntegrationTests/{Module}/` | Shared `Testcontainers.PostgreSql` (`postgres:17-alpine`) + `Respawn` running under `smk_app` (`NOBYPASSRLS`) + `WebApplicationFactory<Program>`. `< 150 ms`/test. |
+| **Tier 4: Container Integration (~5%)** | `tests/SmkDoc.IntegrationTests/{Module}/` | Shared `Testcontainers.PostgreSql` (`postgres:17-alpine`) + `Redis 7` + `MinIO` + `Respawn` under `smk_app` (`NOBYPASSRLS`) + `WebApplicationFactory<Program>`. `< 150 ms`/test. |
 
 ---
 
@@ -73,10 +73,10 @@ Run migrations once per `[CollectionDefinition("PostgresIntegration")]` as `smk_
 
 ---
 
-## 5. Coverage, 12-Rule Architecture Firewall & Full-Stack CI Gates
+## 5. Coverage, 18-Rule Architecture Firewall & Full-Stack CI Gates
 
 - **Coverage Floors:** `Domain >= 90%` line/branch, `Application >= 85%`, `Infrastructure`/`Api >= 75%`. Apply `[ExcludeFromCodeCoverage]` to pure DTO/Request records, EF `Migrations/`, `Program.cs`/DI extensions, and `[LoggerMessage]`/`[GeneratedRegex]` generated code.
-- **12-Rule `ArchitectureFirewallTests` (`SmkDoc.Tests/Architecture/`, zero allow-lists):**
+- **18-Rule `ArchitectureFirewallTests` (`SmkDoc.Tests/Architecture/`, zero allow-lists) + Behavioral Verification:**
   1-4: Strict inward layer deps (`Api`/`Worker`/`Migrator` -> `Infra` -> `App` -> `Domain`) & zero ORM/SDK leaks in `Domain`/`Application`.
   5: `SmkDoc.Api` (outside `Program`/`Extensions`) has **zero** dependency on `SmkDoc.Infrastructure` or `SmkDoc.Domain`.
   6: Cross-module isolation (Module A never depends on Module B's `Domain` repository or internal slice types).
@@ -86,6 +86,8 @@ Run migrations once per `[CollectionDefinition("PostgresIntegration")]` as `smk_
   10: Zero banned suffixes (`*Service`, `*Manager`, `*Helper`, `*Util*`, `*Queries`, `*Wrapper`) in `Domain`/`Application`.
   11: Zero retired legacy identifiers (`Company`, `ProjectId`, `IMustHaveProject`, `BreakGlass`, `TemplateDraft`).
   12: Zero `byte[]` parameters or return types on `IRenderEngine`, `IPdfRenderer`, `IStoragePort`, `IDocumentSynthesizer`.
+  13-15: File `<= 300 LOC` & 1 public type/file; zero `DateTime.UtcNow`/`Guid.NewGuid`; Command/Query `Handle() <= 40 LOC`.
+  16-18: `CacheKeys` SSoT (zero hardcoded `"smk:"` prefixes outside `RedisOptions`/`CachingServiceExtensions`); `FORCE RLS` EF ReadModels must use `RlsQueryRunner` or explicit transaction; OpenAPI binary media types & `Idempotency-Key`/`[RequestSizeLimit]` parity. Pair static ArchTests with `Tests/Contracts/` schema parity, `WebApplicationFactory<Program>` HTTP boundary tests, and real PG/Redis/MinIO container suites.
 
 ```csharp
 [Fact]

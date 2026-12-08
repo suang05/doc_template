@@ -1,0 +1,217 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.IdentityModel.Tokens;
+using SmkDoc.Domain.Identity;
+using SmkDoc.IntegrationTests.Fixtures;
+using Xunit;
+
+namespace SmkDoc.IntegrationTests.Http;
+
+[Collection("PostgresIntegration")]
+public sealed class ApiBoundaryWebApplicationFactoryTests(PostgresIntegrationFixture pgFixture) : IAsyncLifetime, IDisposable
+{
+    private static readonly string TestJwtSigningKey = Convert.ToBase64String(Enumerable.Range(10, 32).Select(i => (byte)i).ToArray());
+    private static readonly string TestApiKeyPepper = Convert.ToBase64String(Enumerable.Range(50, 32).Select(i => (byte)i).ToArray());
+    private const string TestJwtIssuer = "smk-doc-test-issuer";
+    private const string TestJwtAudience = "smk-doc-test-audience";
+
+    private readonly IContainer _redisContainer = new ContainerBuilder("redis:7-alpine")
+        .WithPortBinding(6379, assignRandomHostPort: true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilInternalTcpPortIsAvailable(6379))
+        .Build();
+
+    private ApiTestWebApplicationFactory _factory = null!;
+    private HttpClient _client = null!;
+
+    public async Task InitializeAsync()
+    {
+        await pgFixture.ResetDatabaseAsync();
+        await _redisContainer.StartAsync();
+
+        var redisEndpoint = $"{_redisContainer.Hostname}:{_redisContainer.GetMappedPublicPort(6379)}";
+        var keyV1 = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray());
+
+        _factory = new ApiTestWebApplicationFactory(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", pgFixture.AppConnectionString);
+            builder.UseSetting("ConnectionStrings:MigratorConnection", pgFixture.MigratorConnectionString);
+            builder.UseSetting("Redis:ConnectionString", redisEndpoint);
+            builder.UseSetting("Redis:InstanceName", "smk:");
+            builder.UseSetting("Minio:Endpoint", "127.0.0.1:9000");
+            builder.UseSetting("Minio:AccessKey", "test-access-key");
+            builder.UseSetting("Minio:SecretKey", "test-secret-key");
+            builder.UseSetting("Minio:BucketName", "smk-artifacts");
+            builder.UseSetting("Minio:UseSsl", "false");
+            builder.UseSetting("Gotenberg:BaseUrl", "http://127.0.0.1:3000");
+            builder.UseSetting("Gotenberg:MaxConcurrentRenders", "4");
+            builder.UseSetting("Gotenberg:TimeoutSeconds", "30");
+            builder.UseSetting("Security:Encryption:ActiveKeyId", "v1");
+            builder.UseSetting("Security:Encryption:KeyRing:v1", keyV1);
+            builder.UseSetting("Security:Auth:ApiKeyHmacPepper", TestApiKeyPepper);
+            builder.UseSetting("Security:Auth:JwtSigningKey", TestJwtSigningKey);
+            builder.UseSetting("Security:Auth:JwtIssuer", TestJwtIssuer);
+            builder.UseSetting("Security:Auth:JwtAudience", TestJwtAudience);
+            builder.UseSetting("Security:Auth:AccessTokenMinutes", "15");
+            builder.UseSetting("Security:Auth:RefreshTokenDays", "7");
+        });
+
+        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+        });
+    }
+
+    public void Dispose()
+    {
+        _client?.Dispose();
+        _factory?.Dispose();
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client?.Dispose();
+        if (_factory is not null)
+        {
+            await _factory.DisposeAsync();
+        }
+
+        await _redisContainer.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task HealthLive_Returns_200_Ok()
+    {
+        using var response = await _client.GetAsync(new Uri("/health/live", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnknownRoute_Returns_404_Rfc9457_ProblemJson_With_TraceId()
+    {
+        using var response = await _client.GetAsync(new Uri("/api/v1/does-not-exist", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = await ParseJsonAsync(response);
+        Assert.Equal("NOT_FOUND", doc.RootElement.GetProperty("errorCode").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("traceId").GetString()));
+    }
+
+    [Fact]
+    public async Task UnsupportedContentType_Returns_415_Rfc9457_ProblemJson()
+    {
+        using var content = new StringContent("plain text body", Encoding.UTF8, "text/plain");
+        using var response = await _client.PostAsync(new Uri("/api/v1/auth/login", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = await ParseJsonAsync(response);
+        Assert.Equal("UNSUPPORTED_MEDIA_TYPE", doc.RootElement.GetProperty("errorCode").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("traceId").GetString()));
+    }
+
+    [Fact]
+    public async Task MalformedJsonBody_Returns_400_Rfc9457_ProblemJson()
+    {
+        using var content = new StringContent("{not-valid-json", Encoding.UTF8, "application/json");
+        using var response = await _client.PostAsync(new Uri("/api/v1/auth/login", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = await ParseJsonAsync(response);
+        Assert.Equal("MALFORMED_REQUEST", doc.RootElement.GetProperty("errorCode").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("traceId").GetString()));
+    }
+
+    [Fact]
+    public async Task MissingRequiredBodyFields_Returns_Rfc9457_ProblemJson()
+    {
+        using var content = new StringContent("{}", Encoding.UTF8, "application/json");
+        using var response = await _client.PostAsync(new Uri("/api/v1/auth/login", UriKind.Relative), content);
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity,
+            $"Expected 400 or 422, got {(int)response.StatusCode}.");
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = await ParseJsonAsync(response);
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("errorCode").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("traceId").GetString()));
+    }
+
+    [Fact]
+    public async Task Authenticated_DataPlane_Request_Without_TenantId_Returns_400_TenantContextRequired()
+    {
+        var user = User.Create(
+            EmailAddress.Create("admin-http@example.com"),
+            "hashed-password-placeholder",
+            "HTTP Boundary Admin",
+            SystemRole.SuperAdmin,
+            TimeProvider.System.GetUtcNow());
+
+        await using (var migDb = pgFixture.CreateMigratorDbContext())
+        {
+            migDb.Users.Add(user);
+            await migDb.SaveChangesAsync();
+        }
+
+        var token = MintPortalJwt(user.Id.Value);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/templates");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        using var doc = await ParseJsonAsync(response);
+        Assert.Equal("TENANT_CONTEXT_REQUIRED", doc.RootElement.GetProperty("errorCode").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("traceId").GetString()));
+    }
+
+    private static string MintPortalJwt(Guid userId)
+    {
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwtSigningKey));
+        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var claims = new[]
+        {
+            new Claim("sub", userId.ToString("D")),
+            new Claim("auth_channel", "portal_jwt"),
+            new Claim(ClaimTypes.Role, "SuperAdmin"),
+        };
+
+        var nowUtc = TimeProvider.System.GetUtcNow().UtcDateTime;
+        var jwt = new JwtSecurityToken(
+            issuer: TestJwtIssuer,
+            audience: TestJwtAudience,
+            claims: claims,
+            notBefore: nowUtc.AddMinutes(-1),
+            expires: nowUtc.AddMinutes(10),
+            signingCredentials: creds);
+
+        return new JwtSecurityTokenHandler().WriteToken(jwt);
+    }
+
+    private static async Task<JsonDocument> ParseJsonAsync(HttpResponseMessage response)
+    {
+        var raw = await response.Content.ReadAsStringAsync();
+        return JsonDocument.Parse(raw);
+    }
+
+    private sealed class ApiTestWebApplicationFactory(Action<IWebHostBuilder> configure) : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => configure(builder);
+    }
+}

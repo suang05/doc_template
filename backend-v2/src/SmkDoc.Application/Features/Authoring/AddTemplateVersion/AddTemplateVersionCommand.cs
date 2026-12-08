@@ -12,4 +12,6 @@ public sealed record AddTemplateVersionCommand : IRequest<TemplateVersionDto>
     public required Stream FileContent { get; init; }
 
     public string? VariableSchemaJson { get; init; }
+
+    public required long ExpectedVersion { get; init; }
 }

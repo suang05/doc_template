@@ -27,19 +27,28 @@ public sealed class CreateTemplateCommandHandler(
         await authoringPolicy.EnsureTemplateQuotaAvailableAsync(tenantId.Value, activeCount, cancellationToken);
 
         var templateId = TemplateId.New();
+        var versionId = Guid.CreateVersion7();
         var stored = await assetIngestor.ScanHashAndUploadAsync(
             new TemplateAssetUploadInput
             {
                 TenantId = tenantId.Value,
                 TemplateId = templateId.Value,
-                VersionNumber = 1,
+                VersionId = versionId,
                 FileName = request.FileName,
                 FileContent = request.FileContent,
             },
             cancellationToken);
 
         return await CommitOrCompensateAsync(
-            new CommitInput(tenantId, templateId, slug, request, stored),
+            new CommitInput
+            {
+                TenantId = tenantId,
+                TemplateId = templateId,
+                VersionId = versionId,
+                Slug = slug,
+                Request = request,
+                Stored = stored,
+            },
             cancellationToken);
     }
 
@@ -57,6 +66,7 @@ public sealed class CreateTemplateCommandHandler(
                     Category = input.Request.Category,
                     InitialVersion = new TemplateVersionCreationInput
                     {
+                        VersionId = input.VersionId,
                         Format = input.Stored.Format,
                         StorageKey = input.Stored.StorageKey,
                         Sha256 = Sha256Hash.Create(input.Stored.Sha256Hex),
@@ -78,10 +88,18 @@ public sealed class CreateTemplateCommandHandler(
         }
     }
 
-    private sealed record CommitInput(
-        TenantId TenantId,
-        TemplateId TemplateId,
-        TemplateSlug Slug,
-        CreateTemplateCommand Request,
-        StoredTemplateAsset Stored);
+    private sealed record CommitInput
+    {
+        public required TenantId TenantId { get; init; }
+
+        public required TemplateId TemplateId { get; init; }
+
+        public required Guid VersionId { get; init; }
+
+        public required TemplateSlug Slug { get; init; }
+
+        public required CreateTemplateCommand Request { get; init; }
+
+        public required StoredTemplateAsset Stored { get; init; }
+    }
 }

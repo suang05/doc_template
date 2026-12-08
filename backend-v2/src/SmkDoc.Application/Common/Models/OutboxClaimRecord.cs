@@ -1,4 +1,4 @@
-namespace SmkDoc.Infrastructure.Messaging;
+namespace SmkDoc.Application.Common.Models;
 
 public sealed record OutboxClaimRecord
 {

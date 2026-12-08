@@ -23,12 +23,14 @@ public sealed class BatchJobProcessor(
         var payloadBytes = Encoding.UTF8.GetBytes(item.VariablesJson);
         var existing = await documentRepository.FindByRefWithVersionsAsync(item.DocumentRef, ct);
         var documentId = existing?.Id ?? DocumentId.New();
+        var documentVersionId = Guid.CreateVersion7();
 
         var artifact = await synthesizer.SynthesizeAndUploadAsync(
             new SynthesisUploadInput
             {
                 TenantId = tenantId.Value,
                 DocumentId = documentId.Value,
+                DocumentVersionId = documentVersionId,
                 Manifest = manifest,
                 VariablesUtf8 = payloadBytes,
                 OutputFormat = job.OutputFormat,
@@ -41,6 +43,7 @@ public sealed class BatchJobProcessor(
 
         var versionInput = new DocumentVersionInput
         {
+            VersionId = documentVersionId,
             TemplateVersionNumber = manifest.VersionNumber,
             OutputFormat = job.OutputFormat,
             StorageKey = artifact.StorageKey,

@@ -149,7 +149,7 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
                 {
                     TenantId = Guid.CreateVersion7(),
                     TemplateId = Guid.CreateVersion7(),
-                    VersionNumber = 1,
+                    VersionId = Guid.CreateVersion7(),
                     FileName = "letter.docx",
                     FileContent = docxMem,
                 },
@@ -176,7 +176,7 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
                 {
                     TenantId = Guid.CreateVersion7(),
                     TemplateId = Guid.CreateVersion7(),
-                    VersionNumber = 1,
+                    VersionId = Guid.CreateVersion7(),
                     FileName = "summary.xlsx",
                     FileContent = xlsxMem,
                 },

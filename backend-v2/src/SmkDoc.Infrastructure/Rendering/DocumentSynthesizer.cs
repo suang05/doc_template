@@ -50,7 +50,12 @@ public sealed class DocumentSynthesizer(
         await using var outputSpool = await RenderToSpoolAsync(stageRequest, ct);
 
         var (contentType, ext) = RenderingMappings.GetFormatMetadata(input.OutputFormat);
-        var storageKey = StorageObjectKeys.RenderedDocument(input.TenantId, input.Timestamp, input.DocumentId, ext);
+        var storageKey = StorageObjectKeys.RenderedDocument(
+            input.TenantId,
+            input.Timestamp,
+            input.DocumentId,
+            input.DocumentVersionId,
+            ext);
         await storagePort.UploadAsync(storageKey, outputSpool, contentType, ct);
 
         var durationMs = (int)sw.ElapsedMilliseconds;

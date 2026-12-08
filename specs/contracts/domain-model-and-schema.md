@@ -100,6 +100,7 @@ erDiagram
 
 - **Two Authoring Channels:** (1) **Direct Upload** (`POST /api/v1/templates` or `/versions`) for M2M/CI GitOps; (2) **Two-Step Staged Commit** (`POST /api/v1/staged-templates` -> inspect AST tags/schema in 30m Redis session -> `POST /api/v1/staged-templates/{id}:commit` as `Draft`). `Published`/`Archived` versions are **100% immutable**.
 - **`Document` Revisioning:** Duplicate `(TenantId, DocumentRef)` appends `DocumentVersion` (`max + 1`) when `AllowRevision = true`; otherwise throws `ConflictException` (`409 DUPLICATE_DOCUMENT_REF`).
+- **Pipeline C Batch Invariants:** Each batch requires distinct `DocumentRef` values (case-insensitive -> `422` on duplicate), writes collision-proof `archiveEntryPath` (`{itemIndex:D4}_{sanitizedRef}.{ext}`), commits DB checkpoints **per item** (`< 5 ms` tx), and clears `archive_storage_key`/`manifest_storage_key` on `:retry` (blocking archive download with `409` until terminal `Succeeded`/`PartiallySucceeded`).
 
 ```mermaid
 stateDiagram-v2
@@ -136,7 +137,7 @@ stateDiagram-v2
     {
       "itemIndex": 0, "documentRef": "RPT-2026-0001",
       "documentId": "0195f3f0-2001-7000-8000-000000000601",
-      "archiveEntryPath": "RPT-2026-0001.pdf", "fileSizeBytes": 48210, "sha256Hex": "a8f5...67"
+      "archiveEntryPath": "0000_RPT-2026-0001.pdf", "fileSizeBytes": 48210, "sha256Hex": "a8f5...67"
     }
   ],
   "failedItems": [

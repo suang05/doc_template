@@ -22,7 +22,7 @@ public interface ITemplateAssetIngestor
     Task<string> PromoteStagedAsync(
         StagedTemplateRecord staged,
         Guid templateId,
-        int versionNumber,
+        Guid versionId,
         CancellationToken ct);
 
     Task TryCleanupStagedAsync(

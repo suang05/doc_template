@@ -133,6 +133,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     [ProducesResponseType<ApiResponse<TemplateVersionDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> AddVersion(
         Guid id,
+        [FromIfMatch] long expectedVersion,
         [FromForm] AddTemplateVersionRequest request,
         CancellationToken ct)
     {
@@ -144,6 +145,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
                 FileName = request.File.FileName,
                 FileContent = stream,
                 VariableSchemaJson = request.VariableSchemaJson,
+                ExpectedVersion = expectedVersion,
             },
             ct);
 

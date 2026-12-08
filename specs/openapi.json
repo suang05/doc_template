@@ -2343,13 +2343,6 @@
         "operationId": "Rendering_EnqueueDocumentJob",
         "parameters": [
           {
-            "name": "idempotencyKey",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "Tenant-Id",
             "in": "header",
             "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
@@ -3348,13 +3341,6 @@
         "summary": "Synchronously generates, persists, and audits a document artifact (Pipeline A, Idempotency-Key required).",
         "operationId": "Rendering_GenerateDocument",
         "parameters": [
-          {
-            "name": "idempotencyKey",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "Tenant-Id",
             "in": "header",
@@ -5409,14 +5395,6 @@
             }
           },
           {
-            "name": "expectedVersion",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
             "name": "Tenant-Id",
             "in": "header",
             "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
@@ -6623,14 +6601,6 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "expectedVersion",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
             }
           },
           {
@@ -11907,14 +11877,6 @@
             }
           },
           {
-            "name": "expectedVersion",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
             "name": "Tenant-Id",
             "in": "header",
             "description": "Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope.",
@@ -12515,6 +12477,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Quoted entity version precondition header in the format \"v{version}\" (e.g. \"v3\").",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -12714,14 +12685,6 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "expectedVersion",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
             }
           },
           {
@@ -12951,14 +12914,6 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "expectedVersion",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
             }
           },
           {

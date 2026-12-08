@@ -16,50 +16,39 @@ public sealed class RenderingReadModel(
     ITenantContext tenantContext)
     : IDocumentReadModel, IDocumentJobReadModel, IGenerationLogReadModel
 {
-    private const string SetLocalRlsSql =
-        "SELECT set_config('app.current_tenant_id', @Tid, true), set_config('app.is_control_plane', @IsCtrl, true);";
-
-    private const string ListJobsSql =
-        """
-        SELECT
-            id AS Id, template_id AS TemplateId, template_version_number AS TemplateVersionNumber,
-            output_format AS OutputFormat, status AS Status, total_count AS TotalCount,
-            succeeded_count AS SucceededCount, failed_count AS FailedCount,
-            bundle_as_zip AS BundleAsZip, cancel_requested AS CancelRequested,
-            created_at AS CreatedAt, completed_at AS CompletedAt
-        FROM document_jobs
-        WHERE (@Status::text IS NULL OR status = @Status)
-          AND (@HasCursor = false OR (created_at, id) < (@CursorCreatedAt, @CursorId))
-        ORDER BY created_at DESC, id DESC
-        LIMIT @Take;
-        """;
-
-    private const string ListLogsSql =
-        """
-        SELECT
-            id AS Id, document_id AS DocumentId, document_job_id AS DocumentJobId,
-            template_slug AS TemplateSlug, template_version_number AS TemplateVersionNumber,
-            pipeline AS Pipeline, output_format AS OutputFormat, status AS Status,
-            caller_identity AS CallerIdentity, payload_sha256hex AS PayloadSha256Hex,
-            payload_size_bytes AS PayloadSizeBytes, (payload_storage_key IS NOT NULL) AS IsPayloadExternalized,
-            render_duration_ms AS RenderDurationMs, error_code AS ErrorCode, created_at AS CreatedAt
-        FROM generation_logs
-        WHERE (@TemplateSlug::text IS NULL OR template_slug = @TemplateSlug)
-          AND (@Status::text IS NULL OR status = @Status)
-          AND (@HasCursor = false OR (created_at, id) < (@CursorCreatedAt, @CursorId))
-        ORDER BY created_at DESC, id DESC
-        LIMIT @Take;
-        """;
-
-    async Task<DocumentDto?> IDocumentReadModel.FindByIdAsync(Guid documentId, CancellationToken ct)
+    Task<DocumentDto?> IDocumentReadModel.FindByIdAsync(Guid documentId, CancellationToken ct)
     {
         var id = (DocumentId)documentId;
-        var entity = await RlsQueryRunner.RunAsync(
+        return RlsQueryRunner.RunAsync(
             dbContext,
-            () => dbContext.Documents.AsNoTracking().Include(d => d.Versions).SingleOrDefaultAsync(d => d.Id == id, ct),
+            () => dbContext.Documents
+                .AsNoTracking()
+                .Where(d => d.Id == id)
+                .Select(d => new DocumentDto
+                {
+                    Id = d.Id.Value,
+                    DocumentRef = d.DocumentRef,
+                    TemplateId = d.TemplateId,
+                    LatestVersionNumber = d.LatestVersionNumber,
+                    Versions = d.Versions
+                        .OrderByDescending(v => v.VersionNumber)
+                        .Select(v => new DocumentVersionDto
+                        {
+                            Id = v.Id,
+                            VersionNumber = v.VersionNumber,
+                            TemplateVersionNumber = v.TemplateVersionNumber,
+                            OutputFormat = v.OutputFormat.ToString(),
+                            FileSizeBytes = v.FileSizeBytes,
+                            Sha256Hex = v.Sha256Hex.Value,
+                            CreatedAt = v.CreatedAt,
+                        })
+                        .ToList(),
+                    Version = d.Version,
+                    CreatedAt = d.CreatedAt,
+                    UpdatedAt = d.UpdatedAt,
+                })
+                .SingleOrDefaultAsync(ct),
             ct);
-
-        return entity?.ToDto();
     }
 
     public Task<IReadOnlyList<DocumentVersionDto>?> ListVersionsAsync(Guid documentId, CancellationToken ct) =>
@@ -91,36 +80,41 @@ public sealed class RenderingReadModel(
             },
             ct);
 
-    public async Task<DocumentDownloadTarget?> FindDownloadTargetAsync(Guid documentId, int? versionNumber, CancellationToken ct)
+    public Task<DocumentDownloadTarget?> FindDownloadTargetAsync(Guid documentId, int? versionNumber, CancellationToken ct)
     {
         var id = (DocumentId)documentId;
-        var doc = await RlsQueryRunner.RunAsync(
+        return RlsQueryRunner.RunAsync(
             dbContext,
-            () => dbContext.Documents.AsNoTracking().Include(d => d.Versions).SingleOrDefaultAsync(d => d.Id == id, ct),
+            async () =>
+            {
+                var header = await dbContext.Documents
+                    .AsNoTracking()
+                    .Where(d => d.Id == id)
+                    .Select(d => new { Id = d.Id.Value, d.DocumentRef, d.LatestVersionNumber })
+                    .SingleOrDefaultAsync(ct);
+
+                if (header is null)
+                {
+                    return null;
+                }
+
+                var targetVersionNum = versionNumber ?? header.LatestVersionNumber;
+                return await dbContext.DocumentVersions
+                    .AsNoTracking()
+                    .Where(v => v.DocumentId == id && v.VersionNumber == targetVersionNum)
+                    .Select(v => new DocumentDownloadTarget
+                    {
+                        DocumentId = header.Id,
+                        DocumentRef = header.DocumentRef,
+                        VersionNumber = v.VersionNumber,
+                        OutputFormat = v.OutputFormat.ToString(),
+                        StorageKey = v.StorageKey,
+                        FileSizeBytes = v.FileSizeBytes,
+                        Sha256Hex = v.Sha256Hex.Value,
+                    })
+                    .SingleOrDefaultAsync(ct);
+            },
             ct);
-
-        if (doc is null)
-        {
-            return null;
-        }
-
-        var targetVersionNum = versionNumber ?? doc.LatestVersionNumber;
-        var version = doc.Versions.SingleOrDefault(v => v.VersionNumber == targetVersionNum);
-        if (version is null)
-        {
-            return null;
-        }
-
-        return new DocumentDownloadTarget
-        {
-            DocumentId = doc.Id.Value,
-            DocumentRef = doc.DocumentRef,
-            VersionNumber = version.VersionNumber,
-            OutputFormat = version.OutputFormat.ToString(),
-            StorageKey = version.StorageKey,
-            FileSizeBytes = version.FileSizeBytes,
-            Sha256Hex = version.Sha256Hex.Value,
-        };
     }
 
     public async Task<CursorPagedResult<DocumentJobSummaryDto>> ListAsync(
@@ -134,7 +128,7 @@ public sealed class RenderingReadModel(
         var normalizedStatus = RenderingCursorCodec.NormalizeJobStatusFilter(status);
 
         var rows = await QueryWithRlsAsync<DocumentJobSummaryDto>(
-            ListJobsSql,
+            RenderingCursorCodec.ListJobsSql,
             new
             {
                 Status = normalizedStatus,
@@ -151,15 +145,49 @@ public sealed class RenderingReadModel(
         return new CursorPagedResult<DocumentJobSummaryDto>(items, nextCursor, safeLimit, hasMore);
     }
 
-    async Task<DocumentJobDetailDto?> IDocumentJobReadModel.FindByIdAsync(Guid jobId, CancellationToken ct)
+    Task<DocumentJobDetailDto?> IDocumentJobReadModel.FindByIdAsync(Guid jobId, CancellationToken ct)
     {
         var id = (DocumentJobId)jobId;
-        var job = await RlsQueryRunner.RunAsync(
+        return RlsQueryRunner.RunAsync(
             dbContext,
-            () => dbContext.DocumentJobs.AsNoTracking().Include(j => j.Items).SingleOrDefaultAsync(j => j.Id == id, ct),
+            () => dbContext.DocumentJobs
+                .AsNoTracking()
+                .Where(j => j.Id == id)
+                .Select(j => new DocumentJobDetailDto
+                {
+                    Id = j.Id.Value,
+                    TemplateId = j.TemplateId,
+                    TemplateVersionNumber = j.TemplateVersionNumber,
+                    OutputFormat = j.OutputFormat.ToString(),
+                    Status = j.Status.ToString(),
+                    TotalCount = j.TotalCount,
+                    SucceededCount = j.SucceededCount,
+                    FailedCount = j.FailedCount,
+                    BundleAsZip = j.BundleAsZip,
+                    HasArchive = j.ArchiveStorageKey != null && j.ArchiveStorageKey != string.Empty,
+                    CancelRequested = j.CancelRequested,
+                    AttemptCount = j.AttemptCount,
+                    Items = j.Items
+                        .OrderBy(i => i.ItemIndex)
+                        .Select(i => new DocumentJobItemDto
+                        {
+                            Id = i.Id,
+                            ItemIndex = i.ItemIndex,
+                            DocumentRef = i.DocumentRef,
+                            Status = i.Status.ToString(),
+                            DocumentId = i.DocumentId,
+                            ErrorCode = i.ErrorCode,
+                            ErrorDetail = i.ErrorDetail,
+                            RenderDurationMs = i.RenderDurationMs,
+                        })
+                        .ToList(),
+                    Version = j.Version,
+                    CreatedAt = j.CreatedAt,
+                    UpdatedAt = j.UpdatedAt,
+                    CompletedAt = j.CompletedAt,
+                })
+                .SingleOrDefaultAsync(ct),
             ct);
-
-        return job is null ? null : RenderingCursorCodec.MapJobDetail(job);
     }
 
     public Task<string?> FindArchiveStorageKeyAsync(Guid jobId, CancellationToken ct)
@@ -184,7 +212,7 @@ public sealed class RenderingReadModel(
         var normalizedStatus = RenderingCursorCodec.NormalizeLogStatusFilter(status);
 
         var rows = await QueryWithRlsAsync<GenerationLogSummaryDto>(
-            ListLogsSql,
+            RenderingCursorCodec.ListLogsSql,
             new
             {
                 TemplateSlug = normalizedSlug,
@@ -228,7 +256,7 @@ public sealed class RenderingReadModel(
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await conn.ExecuteAsync(
             new CommandDefinition(
-                SetLocalRlsSql,
+                RenderingCursorCodec.SetLocalRlsSql,
                 new
                 {
                     Tid = tenantContext.TryGetTenantId()?.Value.ToString("D") ?? string.Empty,

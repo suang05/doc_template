@@ -61,7 +61,7 @@ public sealed class DocumentVersion : Entity<Guid>, IMustHaveTenant
 
         var entity = new DocumentVersion
         {
-            Id = Guid.CreateVersion7(),
+            Id = input.VersionId is { } vid && vid != Guid.Empty ? vid : Guid.CreateVersion7(),
             TenantId = tenantId,
             DocumentId = documentId,
             VersionNumber = versionNumber,

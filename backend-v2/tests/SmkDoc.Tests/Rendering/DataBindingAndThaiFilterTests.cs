@@ -192,9 +192,9 @@ public sealed class DataBindingAndThaiFilterTests
         var tenantId = Guid.CreateVersion7();
         var port = Substitute.For<IDatasetExecutionPort>();
         port.FindDescriptorByAliasAsync(tenantId, "live_ds", Arg.Any<CancellationToken>())
-            .Returns(new DatasetCacheDescriptor(Guid.CreateVersion7(), CacheTtlSeconds: 0));
+            .Returns(new DatasetCacheDescriptor(Guid.CreateVersion7(), Version: 1, CacheTtlSeconds: 0));
         port.FindDescriptorByAliasAsync(tenantId, "cached_ds", Arg.Any<CancellationToken>())
-            .Returns(new DatasetCacheDescriptor(Guid.CreateVersion7(), CacheTtlSeconds: 60));
+            .Returns(new DatasetCacheDescriptor(Guid.CreateVersion7(), Version: 1, CacheTtlSeconds: 60));
 
         IReadOnlyList<IReadOnlyDictionary<string, object?>> sampleRows = [new Dictionary<string, object?> { ["v"] = 1 }];
         port.ExecuteByAliasAsync(tenantId, Arg.Any<string>(), Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>())

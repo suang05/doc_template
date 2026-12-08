@@ -11,12 +11,6 @@ public sealed class CachedPublishedTemplateReader(
     AppDbContext dbContext,
     HybridCache hybridCache) : IPublishedTemplateReader
 {
-    private static readonly HybridCacheEntryOptions TierBOptions = new()
-    {
-        LocalCacheExpiration = TimeSpan.FromMinutes(2),
-        Expiration = TimeSpan.FromMinutes(30),
-    };
-
     public async Task<PublishedTemplateManifest?> GetPublishedBySlugAsync(
         Guid tenantId,
         string slug,
@@ -33,7 +27,7 @@ public sealed class CachedPublishedTemplateReader(
         return await hybridCache.GetOrCreateAsync(
             cacheKey,
             async token => await LoadFromDbBySlugAsync(normalizedSlug, explicitVersion: null, token),
-            TierBOptions,
+            CacheEntryProfiles.TierBPublishedTemplate,
             cancellationToken: ct);
     }
 
@@ -81,7 +75,12 @@ public sealed class CachedPublishedTemplateReader(
         }
 
         var version = template.Versions.SingleOrDefault(v => v.VersionNumber == versionNumber.Value);
-        return version is null ? null : MapManifest(template, version);
+        if (version is null || version.Status == TemplateVersionStatus.Draft)
+        {
+            return null;
+        }
+
+        return MapManifest(template, version);
     }
 
     private static PublishedTemplateManifest MapManifest(Template template, TemplateVersion version) =>

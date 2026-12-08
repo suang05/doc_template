@@ -93,8 +93,18 @@ public sealed class DocumentJob : AggregateRoot<DocumentJobId>, IMustHaveTenant
         };
         job.InitializeRoot(now);
 
+        var seenRefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var spec in input.Items)
         {
+            var trimmedRef = spec.DocumentRef?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmedRef) && !seenRefs.Add(trimmedRef))
+            {
+                var pointer = $"/items/{spec.ItemIndex}/documentRef";
+                throw DomainValidationException.FromErrors(
+                    $"Duplicate document reference '{trimmedRef}' in batch.",
+                    [new FieldValidationError(pointer, "DUPLICATE_DOCUMENT_REF", $"Duplicate documentRef '{trimmedRef}' within the same batch.")]);
+            }
+
             job._items.Add(DocumentJobItem.Create(input.TenantId, jobId, spec, now));
         }
 
@@ -244,6 +254,8 @@ public sealed class DocumentJob : AggregateRoot<DocumentJobId>, IMustHaveTenant
 
         RecalculateCounters();
         Status = DocumentJobStatus.Queued;
+        ArchiveStorageKey = null;
+        ManifestStorageKey = null;
         CancelRequested = false;
         AttemptCount = 0;
         NextAvailableAt = now;

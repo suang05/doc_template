@@ -67,16 +67,18 @@ Wire **`ZiggyCreatures.FusionCache` (MIT)** with **`FusionCacheBackplane`** (Red
 | Tier / Cache Domain | Key Pattern | Mechanism & TTL | Invalidation & Outage Mode |
 |---|---|---|---|
 | **Tier A: Auth & Tenant Status** | `smk:auth:key:{keyPrefix}`<br>`smk:auth:user:{userId}`<br>`smk:tenant:status:{tenantId}` | `HybridCache` with **`DisableLocalCache`** (L2 Redis only, `10m`) | 0ms cross-pod revocation staleness; **`Fallback-to-DB`** on `RedisException` (never bypass auth). |
-| **Tier B: Published Template / Font / Dataset** | `smk:tpl:pub:{tenantId}:{slug}`<br>`smk:font:cat:{tenantId}`<br>`smk:ds:{tenantId}:{datasetId}:{sha256}` | L1+L2 `HybridCache` (`L1: 30s-10m`, `L2: 60s-24h`) | Outbox calls `await hybridCache.RemoveAsync(key, ct)`; FusionCache Redis Backplane automatically evicts L1 on all pods; **`Fallback-to-DB`**. |
+| **Tier B: Published Template / Font / Dataset** | `smk:tpl:pub:{tenantId}:{slug}`<br>`smk:font:cat:{tenantId}`<br>`smk:ds:{tenantId}:{datasetId}:v{version}:{sha256}` | L1+L2 `HybridCache` (`L1: 30s-10m`, `L2: 60s-24h`) | Outbox/Command calls `RemoveAsync(key)` or `RemoveByTagAsync("ds-tag:{tenantId}:{datasetId}")` (version-stamped Dataset key guarantees 0ms staleness); FusionCache Redis Backplane evicts L1 across all pods; **`Fallback-to-DB`**. |
 | **Ephemeral `StagedTemplate`** | `smk:staged:{tenantId}:{stagedId}` | `IDistributedCache` (`30m` sliding) | Consumed on commit; **`Fail-Fast (503)`** if Redis down. |
 | **Distributed Rate Limiter** | `smk:rl:{policy}:{partitionKey}` | Redis Lua window (`10s-60s`) | **`Fail-Open (Allow)`** + `Warning` log on outage. |
 
 ```csharp
-// Composition Root (SmkDoc.Infrastructure/Caching/CachingServiceExtensions.cs)
+// Composition Root (SmkDoc.Infrastructure/Caching/CachingServiceExtensions.cs) — shared IConnectionMultiplexer
 services.AddFusionCache()
+    .WithOptions(o => { o.BackplaneChannelPrefix = $"{instanceName}fc"; o.DistributedCacheCircuitBreakerDuration = TimeSpan.FromSeconds(5); })
+    .WithDefaultEntryOptions(o => { o.ReThrowDistributedCacheExceptions = false; o.ReThrowBackplaneExceptions = false; })
     .WithSystemTextJsonSerializer()
-    .WithDistributedCache(new RedisCache(new RedisCacheOptions { Configuration = redisConn, InstanceName = "smk:" }))
-    .WithBackplane(new RedisBackplane(new RedisBackplaneOptions { Configuration = redisConn }))
+    .WithDistributedCache(sp => new RedisCache(new RedisCacheOptions { ConnectionMultiplexerFactory = () => Task.FromResult(sp.GetRequiredService<IConnectionMultiplexer>()), InstanceName = instanceName }))
+    .WithBackplane(sp => new RedisBackplane(new RedisBackplaneOptions { ConnectionMultiplexerFactory = () => Task.FromResult(sp.GetRequiredService<IConnectionMultiplexer>()) }))
     .AsHybridCache(); // Standard .NET 10 HybridCache DI registration with real cross-pod L1 backplane
 
 // Tier A Security Lookup Option (zero L1 staleness on ApiKeyRevoked / TenantSuspended):
@@ -150,7 +152,7 @@ protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     }
 }
 ```
-- Renew leases via `PeriodicTimer` every 20s and check `cancel_requested`. Isolate each `DocumentJobItem` in its own `try/catch` (`Succeeded` / `PartiallySucceeded` with `archive.zip` + `manifest.json` / `Failed`). Retry `Transient` faults only (`2^attempt * 2s + jitter`, `MaxAttempts = 3`); fail `Terminal` `4xx` immediately.
+- Renew leases via `PeriodicTimer` every 20s and check `cancel_requested`. Isolate each `DocumentJobItem` in its own `try/catch` and **commit DB checkpoints per item** (`< 5 ms` tx) so mid-batch crashes preserve completed progress. Produce `Succeeded` / `PartiallySucceeded` with collision-proof `archive.zip` (`{itemIndex:D4}_{sanitizedRef}.{ext}`) + `manifest.json` / `Failed`. Retry `Transient` faults only (`2^attempt * 2s + jitter`, `MaxAttempts = 3`); fail `Terminal` `4xx` immediately; `POST :retry` clears `archive_storage_key`/`manifest_storage_key` and blocks archive downloads (`409`) until terminal completion.
 
 ---
 

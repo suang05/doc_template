@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Data;
+using System.Net.Sockets;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SmkDoc.Application.Common.Interfaces;
@@ -10,6 +13,7 @@ using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Persistence;
 using SmkDoc.Infrastructure.Persistence.Repositories;
 using SmkDoc.Infrastructure.Security;
+using SmkDoc.Infrastructure.Storage;
 
 namespace SmkDoc.Infrastructure.ExternalData;
 
@@ -20,6 +24,9 @@ public sealed class DatasetExecutionAdapter(
     SqlDriverStrategyRegistry strategyRegistry,
     IOptions<EgressPolicyOptions> egressOptions) : IDatasetExecutionPort
 {
+    private const int MaxConcurrentPerTenant = 8;
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> TenantBulkheads = new();
+
     public async Task<DatasetExecutionResult> ExecuteAsync(DatasetExecutionRequest request, CancellationToken ct)
     {
         var datasetId = (DatasetId)request.DatasetId;
@@ -70,7 +77,7 @@ public sealed class DatasetExecutionAdapter(
             () => dbContext.Datasets
                 .AsNoTracking()
                 .Where(d => d.Alias == alias)
-                .Select(d => new DatasetCacheDescriptor(d.Id.Value, d.CacheTtlSeconds))
+                .Select(d => new DatasetCacheDescriptor(d.Id.Value, d.Version, d.CacheTtlSeconds))
                 .SingleOrDefaultAsync(ct),
             ct);
     }
@@ -89,20 +96,89 @@ public sealed class DatasetExecutionAdapter(
                 ErrorCodes.ResourceConflict);
         }
 
+        ValidateParameterSchema(dataset.ParameterSchema, parameters);
+
         var plainConnectionString = secretEncryptor.Decrypt(connection.EncryptedConnectionString);
         var strategy = strategyRegistry.GetRequired(connection.Provider);
         var (host, port) = strategy.ExtractHostAndPort(plainConnectionString);
         var endpoint = await hostValidator.ResolveAndPinAsync(tenantId, host, port, ct);
 
-        return await strategy.ExecuteReadOnlyAsync(
-            new SqlQueryExecutionInput
+        var input = new SqlQueryExecutionInput
+        {
+            PlainConnectionString = plainConnectionString,
+            Endpoint = endpoint,
+            Sql = dataset.SqlQueryTemplate,
+            Parameters = parameters,
+            MaxRows = egressOptions.Value.MaxDatasetRows,
+        };
+
+        var bulkhead = TenantBulkheads.GetOrAdd(tenantId, _ => new SemaphoreSlim(MaxConcurrentPerTenant, MaxConcurrentPerTenant));
+        await bulkhead.WaitAsync(ct);
+        try
+        {
+            return await ExecuteWithSocketResetRetryAsync(strategy, input, ct);
+        }
+        finally
+        {
+            bulkhead.Release();
+        }
+    }
+
+    private static async Task<DatasetExecutionResult> ExecuteWithSocketResetRetryAsync(
+        ISqlDriverStrategy strategy,
+        SqlQueryExecutionInput input,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await strategy.ExecuteReadOnlyAsync(input, ct);
+        }
+        catch (Exception ex) when (IsTransientSocketReset(ex) && !ct.IsCancellationRequested)
+        {
+            return await strategy.ExecuteReadOnlyAsync(input, ct);
+        }
+    }
+
+    private static bool IsTransientSocketReset(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is SocketException or IOException)
             {
-                PlainConnectionString = plainConnectionString,
-                Endpoint = endpoint,
-                Sql = dataset.SqlQueryTemplate,
-                Parameters = parameters,
-                MaxRows = egressOptions.Value.MaxDatasetRows,
-            },
-            ct);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void ValidateParameterSchema(
+        string parameterSchemaJson,
+        IReadOnlyDictionary<string, object?> parameters)
+    {
+        if (string.IsNullOrWhiteSpace(parameterSchemaJson)
+            || string.Equals(parameterSchemaJson.Trim(), "{}", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var serialized = JsonSerializer.Serialize(parameters, PlatformJsonOptions.Default);
+        var validation = TemplateSchemaEvaluator.ValidatePayload(parameterSchemaJson, serialized);
+        if (validation.Valid)
+        {
+            return;
+        }
+
+        var errors = validation.Errors
+            .Select(e => new FieldValidationError(
+                e.JsonPointer == "/" ? "/datasetParams" : "/datasetParams" + e.JsonPointer,
+                ErrorCodes.SchemaValidationFailed,
+                e.Detail))
+            .ToArray();
+
+        throw DomainValidationException.FromErrors(
+            "Dataset parameters failed JSON Schema validation.",
+            errors,
+            ErrorCodes.SchemaValidationFailed);
     }
 }

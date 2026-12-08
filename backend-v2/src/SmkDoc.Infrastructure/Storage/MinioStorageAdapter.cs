@@ -1,8 +1,14 @@
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Minio;
 using Minio.DataModel.Args;
 using Minio.Exceptions;
+using Polly;
+using Polly.CircuitBreaker;
+using Polly.RateLimiting;
+using Polly.Timeout;
 using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Infrastructure.Configuration;
@@ -12,6 +18,7 @@ namespace SmkDoc.Infrastructure.Storage;
 public sealed class MinioStorageAdapter(
     IMinioClient minioClient,
     IOptions<MinioOptions> options,
+    [FromKeyedServices(MinioResiliencePipeline.ServiceKey)] ResiliencePipeline resiliencePipeline,
     ILogger<MinioStorageAdapter> logger) : IStoragePort, IDisposable
 {
     private const int CopyBufferSize = 65_536;
@@ -24,38 +31,37 @@ public sealed class MinioStorageAdapter(
         {
             await EnsureBucketExistsAsync(ct);
 
-            if (content.CanSeek)
-            {
-                content.Position = 0;
-            }
-
-            var objectSize = content.CanSeek ? content.Length : -1;
-            var args = new PutObjectArgs()
-                .WithBucket(options.Value.BucketName)
-                .WithObject(objectKey)
-                .WithStreamData(content)
-                .WithObjectSize(objectSize)
-                .WithContentType(contentType);
-
-            if (content is HybridSpoolStream spool && !string.IsNullOrWhiteSpace(spool.Sha256Hex))
-            {
-                args.WithHeaders(new Dictionary<string, string>(StringComparer.Ordinal)
+            await ExecuteWithResilienceAsync(
+                async token =>
                 {
-                    ["x-amz-meta-sha256"] = spool.Sha256Hex,
-                });
-            }
+                    if (content.CanSeek)
+                    {
+                        content.Position = 0;
+                    }
 
-            await minioClient.PutObjectAsync(args, ct);
+                    var objectSize = content.CanSeek ? content.Length : -1;
+                    var args = new PutObjectArgs()
+                        .WithBucket(options.Value.BucketName)
+                        .WithObject(objectKey)
+                        .WithStreamData(content)
+                        .WithObjectSize(objectSize);
+
+                    if (content is HybridSpoolStream spool && !string.IsNullOrWhiteSpace(spool.Sha256Hex))
+                    {
+                        args = args.WithHeaders(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["X-Amz-Meta-Sha256"] = spool.Sha256Hex,
+                        });
+                    }
+
+                    args = args.WithContentType(contentType);
+                    await minioClient.PutObjectAsync(args, token);
+                },
+                ct);
         }
-        catch (MinioException ex)
+        catch (Exception ex) when (IsMappedStorageFault(ex))
         {
-            StorageLogEvents.StorageOperationFailed(logger, "Upload", objectKey, ex);
-            throw new ExternalServiceException($"Object storage upload failed for '{objectKey}'.", ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            StorageLogEvents.StorageOperationFailed(logger, "Upload", objectKey, ex);
-            throw new ExternalServiceException($"Object storage is unreachable during upload for '{objectKey}'.", ex);
+            throw TranslateStorageFault("Upload", objectKey, ex);
         }
     }
 
@@ -64,26 +70,32 @@ public sealed class MinioStorageAdapter(
         var spool = new HybridSpoolStream();
         try
         {
-            var args = new GetObjectArgs()
-                .WithBucket(options.Value.BucketName)
-                .WithObject(objectKey)
-                .WithCallbackStream((stream, token) => stream.CopyToAsync(spool, CopyBufferSize, token));
+            await ExecuteWithResilienceAsync(
+                async token =>
+                {
+                    spool.SetLength(0);
+                    spool.Position = 0;
+                    var args = new GetObjectArgs()
+                        .WithBucket(options.Value.BucketName)
+                        .WithObject(objectKey)
+                        .WithCallbackStream((stream, copyToken) => stream.CopyToAsync(spool, CopyBufferSize, copyToken));
 
-            await minioClient.GetObjectAsync(args, ct);
+                    await minioClient.GetObjectAsync(args, token);
+                },
+                ct);
+
             spool.Rewind();
             return spool;
         }
-        catch (MinioException ex)
+        catch (Exception ex) when (IsMappedStorageFault(ex))
         {
             await spool.DisposeAsync();
-            StorageLogEvents.StorageOperationFailed(logger, "Download", objectKey, ex);
-            throw new ExternalServiceException($"Object storage download failed for '{objectKey}'.", ex);
+            throw TranslateStorageFault("Download", objectKey, ex);
         }
-        catch (HttpRequestException ex)
+        catch
         {
             await spool.DisposeAsync();
-            StorageLogEvents.StorageOperationFailed(logger, "Download", objectKey, ex);
-            throw new ExternalServiceException($"Object storage is unreachable during download for '{objectKey}'.", ex);
+            throw;
         }
     }
 
@@ -91,25 +103,24 @@ public sealed class MinioStorageAdapter(
     {
         try
         {
-            var args = new RemoveObjectArgs()
-                .WithBucket(options.Value.BucketName)
-                .WithObject(objectKey);
+            await ExecuteWithResilienceAsync(
+                async token =>
+                {
+                    var args = new RemoveObjectArgs()
+                        .WithBucket(options.Value.BucketName)
+                        .WithObject(objectKey);
 
-            await minioClient.RemoveObjectAsync(args, ct);
+                    await minioClient.RemoveObjectAsync(args, token);
+                },
+                ct);
         }
         catch (ObjectNotFoundException)
         {
             // Idempotent delete.
         }
-        catch (MinioException ex)
+        catch (Exception ex) when (IsMappedStorageFault(ex))
         {
-            StorageLogEvents.StorageOperationFailed(logger, "Delete", objectKey, ex);
-            throw new ExternalServiceException($"Object storage delete failed for '{objectKey}'.", ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            StorageLogEvents.StorageOperationFailed(logger, "Delete", objectKey, ex);
-            throw new ExternalServiceException($"Object storage is unreachable during delete for '{objectKey}'.", ex);
+            throw TranslateStorageFault("Delete", objectKey, ex);
         }
     }
 
@@ -117,11 +128,16 @@ public sealed class MinioStorageAdapter(
     {
         try
         {
-            var args = new StatObjectArgs()
-                .WithBucket(options.Value.BucketName)
-                .WithObject(objectKey);
+            await ExecuteWithResilienceAsync(
+                async token =>
+                {
+                    var args = new StatObjectArgs()
+                        .WithBucket(options.Value.BucketName)
+                        .WithObject(objectKey);
 
-            await minioClient.StatObjectAsync(args, ct);
+                    await minioClient.StatObjectAsync(args, token);
+                },
+                ct);
             return true;
         }
         catch (ObjectNotFoundException)
@@ -132,19 +148,49 @@ public sealed class MinioStorageAdapter(
         {
             return false;
         }
-        catch (MinioException ex)
+        catch (Exception ex) when (IsMappedStorageFault(ex))
         {
-            StorageLogEvents.StorageOperationFailed(logger, "Exists", objectKey, ex);
-            throw new ExternalServiceException($"Object storage existence check failed for '{objectKey}'.", ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            StorageLogEvents.StorageOperationFailed(logger, "Exists", objectKey, ex);
-            throw new ExternalServiceException($"Object storage is unreachable during existence check for '{objectKey}'.", ex);
+            throw TranslateStorageFault("Exists", objectKey, ex);
         }
     }
 
     public void Dispose() => _bucketLock.Dispose();
+
+    private async Task ExecuteWithResilienceAsync(Func<CancellationToken, ValueTask> action, CancellationToken ct)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            await resiliencePipeline.ExecuteAsync(action, ct);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUiCulture;
+        }
+    }
+
+    private static bool IsMappedStorageFault(Exception ex) =>
+        ex is TimeoutRejectedException
+            or BrokenCircuitException
+            or RateLimiterRejectedException
+            or MinioException
+            or HttpRequestException
+            or IOException;
+
+    private Exception TranslateStorageFault(string operation, string objectKey, Exception ex)
+    {
+        StorageLogEvents.StorageOperationFailed(logger, operation, objectKey, ex);
+        if (ex is TimeoutRejectedException)
+        {
+            return new TimeoutException($"Object storage {operation.ToLowerInvariant()} timed out for '{objectKey}'.", ex);
+        }
+
+        return new ExternalServiceException($"Object storage {operation.ToLowerInvariant()} failed for '{objectKey}'.", ex);
+    }
 
     private async Task EnsureBucketExistsAsync(CancellationToken ct)
     {
@@ -162,15 +208,20 @@ public sealed class MinioStorageAdapter(
             }
 
             var bucketName = options.Value.BucketName;
-            var exists = await minioClient.BucketExistsAsync(
-                new BucketExistsArgs().WithBucket(bucketName),
+            await ExecuteWithResilienceAsync(
+                async token =>
+                {
+                    var exists = await minioClient.BucketExistsAsync(
+                        new BucketExistsArgs().WithBucket(bucketName),
+                        token);
+                    if (!exists)
+                    {
+                        await minioClient.MakeBucketAsync(
+                            new MakeBucketArgs().WithBucket(bucketName),
+                            token);
+                    }
+                },
                 ct);
-            if (!exists)
-            {
-                await minioClient.MakeBucketAsync(
-                    new MakeBucketArgs().WithBucket(bucketName),
-                    ct);
-            }
 
             _bucketEnsured = true;
         }

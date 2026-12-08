@@ -48,7 +48,7 @@ public sealed class TemplateVersion : Entity<Guid>, IMustHaveTenant
         Guard.InRange(versionNumber, 1, 100_000);
         var version = new TemplateVersion
         {
-            Id = Guid.CreateVersion7(),
+            Id = input.VersionId is { } vid && vid != Guid.Empty ? vid : Guid.CreateVersion7(),
             TenantId = tenantId,
             TemplateId = templateId,
             VersionNumber = versionNumber,

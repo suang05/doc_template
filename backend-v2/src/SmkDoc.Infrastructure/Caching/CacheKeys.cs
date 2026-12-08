@@ -18,8 +18,11 @@ public static class CacheKeys
     public static string FontCatalog(Guid tenantId) =>
         string.Create(CultureInfo.InvariantCulture, $"font:cat:{tenantId:D}");
 
-    public static string DatasetResult(Guid tenantId, Guid datasetId, string paramsSha256) =>
-        string.Create(CultureInfo.InvariantCulture, $"ds:{tenantId:D}:{datasetId:D}:{paramsSha256}");
+    public static string DatasetResult(Guid tenantId, Guid datasetId, long version, string paramsSha256) =>
+        string.Create(CultureInfo.InvariantCulture, $"ds:{tenantId:D}:{datasetId:D}:v{version}:{paramsSha256}");
+
+    public static string DatasetTag(Guid tenantId, Guid datasetId) =>
+        string.Create(CultureInfo.InvariantCulture, $"ds-tag:{tenantId:D}:{datasetId:D}");
 
     public static string StagedTemplate(Guid tenantId, Guid stagedId) =>
         string.Create(CultureInfo.InvariantCulture, $"staged:{tenantId:D}:{stagedId:D}");

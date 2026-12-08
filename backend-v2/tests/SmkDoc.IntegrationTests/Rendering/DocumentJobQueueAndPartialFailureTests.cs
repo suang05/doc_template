@@ -12,11 +12,12 @@ using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Application.Features.Rendering.CancelDocumentJob;
+using SmkDoc.Application.Features.Rendering.DownloadDocumentJobArchive;
 using SmkDoc.Application.Features.Rendering.ProcessClaimedDocumentJob;
 using SmkDoc.Application.Features.Rendering.RetryDocumentJob;
-using SmkDoc.Application.Features.Tenancy.Abstractions;
 using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
+using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Rendering;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Caching;
@@ -163,12 +164,17 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
             var outboxEvents = await new PostgresOutboxClaimStore(fixture.AppDataSource).ClaimDueBatchAsync(10, CancellationToken.None);
             Assert.Contains(outboxEvents, e => e.EventType == nameof(DocumentJobCompletedDomainEvent));
 
-            // Trigger :retry -> strictly failed item #1 resets to Pending
+            // Trigger :retry -> strictly failed item #1 resets to Pending, archive keys cleared & download blocked (409)
             var retryHandler = new RetryDocumentJobCommandHandler(new DocumentJobRepository(db), queue, new UnitOfWork(db), fakeClock);
             var retried = await retryHandler.Handle(new RetryDocumentJobCommand(jobId), CancellationToken.None);
             Assert.Equal("Queued", retried.Status);
             Assert.Equal(2, retried.SucceededCount);
             Assert.Equal(0, retried.FailedCount);
+            Assert.Null(await jobReadModel.FindArchiveStorageKeyAsync(jobId, CancellationToken.None));
+
+            var downloadHandler = new DownloadDocumentJobArchiveQueryHandler(jobReadModel, storage);
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                downloadHandler.Handle(new DownloadDocumentJobArchiveQuery(jobId), CancellationToken.None));
         }
 
         // Fix item #1 payload, re-claim, and run Worker Run #2 -> archive.zip MUST contain ALL 3 files (RPT-001, RPT-002, RPT-003)
@@ -207,9 +213,9 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
             var archiveKey = await jobReadModel.FindArchiveStorageKeyAsync(jobId, CancellationToken.None);
             await using var zipStream = await storage.DownloadAsync(archiveKey!, CancellationToken.None);
             using var zip = new ZipArchive(zipStream, ZipArchiveMode.Read);
-            Assert.NotNull(zip.GetEntry("RPT-001.html"));
-            Assert.NotNull(zip.GetEntry("RPT-002.html"));
-            Assert.NotNull(zip.GetEntry("RPT-003.html"));
+            Assert.NotNull(zip.GetEntry("0000_RPT-001.html"));
+            Assert.NotNull(zip.GetEntry("0001_RPT-002.html"));
+            Assert.NotNull(zip.GetEntry("0002_RPT-003.html"));
 
             var manifestEntry = zip.GetEntry("manifest.json");
             await using var manifestStream = await manifestEntry!.OpenAsync(CancellationToken.None);
@@ -362,7 +368,7 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         }
 
         var purgeStore = new PostgresRetentionPurgeStore(fixture.AppDataSource, storage, NullLogger<PostgresRetentionPurgeStore>.Instance);
-        var purged = await purgeStore.PurgeTenantExpiredRecordsAsync(new TenantRetentionPolicy(tenantId.Value, 30), FixedTime, CancellationToken.None);
+        var purged = await purgeStore.PurgeTenantExpiredRecordsAsync(tenantId.Value, 30, FixedTime, CancellationToken.None);
 
         Assert.Equal(3, purged); // 1 log + 1 document (+version cascade) + 1 job (+item cascade)
         Assert.False(await storage.ExistsAsync(docKey, CancellationToken.None));

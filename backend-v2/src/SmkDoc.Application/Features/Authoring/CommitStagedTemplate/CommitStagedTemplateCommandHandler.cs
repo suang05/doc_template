@@ -46,7 +46,8 @@ public sealed class CommitStagedTemplateCommandHandler(
         await authoringPolicy.EnsureTemplateQuotaAvailableAsync(ctx.TenantId.Value, activeCount, ct);
 
         var templateId = TemplateId.New();
-        var permanentKey = await assetIngestor.PromoteStagedAsync(ctx.Staged, templateId.Value, 1, ct);
+        var versionId = Guid.CreateVersion7();
+        var permanentKey = await assetIngestor.PromoteStagedAsync(ctx.Staged, templateId.Value, versionId, ct);
         try
         {
             var entity = Template.CreateWithId(
@@ -57,7 +58,7 @@ public sealed class CommitStagedTemplateCommandHandler(
                     Slug = slug,
                     Name = ctx.Request.Name ?? string.Empty,
                     Category = ctx.Request.Category,
-                    InitialVersion = BuildVersionInput(ctx, permanentKey),
+                    InitialVersion = BuildVersionInput(ctx, versionId, permanentKey),
                 },
                 assetIngestor.UtcNow);
 
@@ -78,11 +79,11 @@ public sealed class CommitStagedTemplateCommandHandler(
         var entity = await templateRepository.FindByIdWithVersionsAsync((TemplateId)targetTemplateId, ct)
             ?? throw NotFoundException.For<Template>(targetTemplateId);
 
-        var nextVersion = entity.Versions.Count == 0 ? 1 : entity.Versions.Max(v => v.VersionNumber) + 1;
-        var permanentKey = await assetIngestor.PromoteStagedAsync(ctx.Staged, entity.Id.Value, nextVersion, ct);
+        var versionId = Guid.CreateVersion7();
+        var permanentKey = await assetIngestor.PromoteStagedAsync(ctx.Staged, entity.Id.Value, versionId, ct);
         try
         {
-            entity.AddDraftVersion(BuildVersionInput(ctx, permanentKey), assetIngestor.UtcNow);
+            entity.AddDraftVersion(BuildVersionInput(ctx, versionId, permanentKey), assetIngestor.UtcNow);
             await unitOfWork.CommitAsync(ct);
             await assetIngestor.TryCleanupStagedAsync(entity.TenantId.Value, ctx.Staged, CancellationToken.None);
             return entity.ToDto();
@@ -94,9 +95,10 @@ public sealed class CommitStagedTemplateCommandHandler(
         }
     }
 
-    private static TemplateVersionCreationInput BuildVersionInput(CommitContext ctx, string permanentKey) =>
+    private static TemplateVersionCreationInput BuildVersionInput(CommitContext ctx, Guid versionId, string permanentKey) =>
         new()
         {
+            VersionId = versionId,
             Format = ctx.Format,
             StorageKey = permanentKey,
             Sha256 = Sha256Hash.Create(ctx.Staged.Sha256Hex),

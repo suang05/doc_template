@@ -51,7 +51,7 @@ Role: Authoritative lookup SSoT for the full REST route catalog, auth/token life
 | `Authorization` | Req | `ApiKey smk_live_...` or `Bearer <jwt>` | Mandatory except `/health/*`, `/api/v1/auth/login`, `/api/v1/auth/refresh`. |
 | `Tenant-Id` | Req | Lowercase hyphenated UUIDv7 | Mandatory on 100% of Data Plane (`400 TENANT_CONTEXT_REQUIRED` if missing). |
 | `Idempotency-Key` | Req | `1..128` ASCII chars | Mandatory on `POST /api/v1/documents` & `POST /api/v1/document-jobs`. |
-| `If-Match` | Req | Quoted `"v{version}"` (e.g. `"v3"`) | Mandatory on collaborative updates (`PUT/PATCH` + `POST :publish`/`:rollback` on `Template`; `PUT` on `Dataset`/`DataConnection`). |
+| `If-Match` | Req | Quoted `"v{version}"` (e.g. `"v3"`) | Mandatory on collaborative updates (`PUT/PATCH` + `POST /versions`, `:publish`, `:rollback` on `Template`; `PUT` on `Dataset`/`DataConnection`). |
 | `ETag` | Res | Quoted `"v{version}"` | Auto-emitted by `ETagResponseFilter` for any DTO implementing `IVersionedDto`. |
 | `Location` / `Retry-After` | Res | Relative `/api/v1/...` / Integer seconds | `Location` on `201`/`202`; `Retry-After` on `202` (`2`), `409` in-progress (`2`), `429`. |
 | Binary Download Security | Res | `X-Content-SHA256`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, RFC 6266 `Content-Disposition` (`filename*=UTF-8''...`) | Mandatory on `/documents/{id}/download`, `/document-jobs/{id}/archive`, `/documents/preview`. |
@@ -110,7 +110,7 @@ Single source mapped by `GlobalExceptionHandler` (HTTP) and `DocumentJobWorker` 
 | `ValidationException` / `DomainValidationException` | Domain/App | `VALIDATION_FAILED` / `SCHEMA_VALIDATION_FAILED` / `UNSUPPORTED_FORMAT` / `IDEMPOTENCY_KEY_REUSED` | `422` | Terminal | Summary + JSON Pointer `errors[]` |
 | `PreconditionRequiredException` (Missing `If-Match`) | Binder | `PRECONDITION_REQUIRED` | `428` | N/A | `If-Match` header required |
 | Rate limit permit exhausted | RateLimiter | `RATE_LIMIT_EXCEEDED` | `429` | Transient | Safe msg + `Retry-After` |
-| `OperationCanceledException` (`RequestAborted`) | Any | `CLIENT_CLOSED_REQUEST` | `499` | Re-queue | Log at `Debug` only |
+| `OperationCanceledException` (`RequestAborted == true` only) | Any | `CLIENT_CLOSED_REQUEST` | `499` | Re-queue | Log at `Debug` only (internal timeouts/cancellations map to `504`/`500`) |
 | `TenantContextNotResolvedException` / Unhandled | Any | `INTERNAL_ERROR` | `500` | Transient (<= 3) | **Coarsened:** `"An unexpected error occurred."` |
 | `ExternalServiceException` | Infra | `EXTERNAL_SERVICE_UNAVAILABLE` | `503` | Transient (<= 3) | **Coarsened:** service unavailable |
 | `TimeoutException` | Infra | `GATEWAY_TIMEOUT` | `504` | Transient (<= 3) | **Coarsened:** upstream timed out |

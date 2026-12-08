@@ -16,7 +16,11 @@ public sealed class DownloadDocumentJobArchiveQueryHandler(
         var detail = await readModel.FindByIdAsync(request.JobId, cancellationToken)
             ?? throw NotFoundException.For<DocumentJob>(request.JobId);
 
-        var archiveKey = await readModel.FindArchiveStorageKeyAsync(request.JobId, cancellationToken);
+        var isArchiveDownloadable = string.Equals(detail.Status, nameof(DocumentJobStatus.Succeeded), StringComparison.Ordinal)
+            || string.Equals(detail.Status, nameof(DocumentJobStatus.PartiallySucceeded), StringComparison.Ordinal);
+        var archiveKey = isArchiveDownloadable
+            ? await readModel.FindArchiveStorageKeyAsync(request.JobId, cancellationToken)
+            : null;
         if (string.IsNullOrWhiteSpace(archiveKey))
         {
             throw new ConflictException($"Archive is not available for document job '{detail.Id}' (status: '{detail.Status}').");

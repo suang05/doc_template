@@ -86,8 +86,8 @@ sequenceDiagram
 |---|---|---|---|
 | **1: Publish AST Audit** | Template references `{{ customer.citty }}` not declared in `VariableSchema` or `DatasetBindings`. | Static AST audit rejects publish immediately. | `UNDECLARED_TEMPLATE_VARIABLE` (`422`, `/variableSchema`) |
 | **2A: Render Required** | Required non-nullable field in `VariableSchema` omitted or `null`. | `JsonSchema.Net` Draft 2020-12 rejects pre-render. | `SCHEMA_VALIDATION_FAILED` (`422`, `/variables/...`) |
-| **2B: Render Optional** | Optional or `type: ["string","null"]` field omitted or `null`. | Coalesce cleanly: schema `"default"` -> pipe `\| default: "-"` -> `""`. | Succeeds (`200`/`201`/`202`) |
-| **2C: Pipeline B Preview** | Ad-hoc live preview references undefined root variable. | `Scriban.TemplateContext.StrictVariables = true` gives instant typo feedback. | `UNDEFINED_VARIABLE_IN_PREVIEW` (`422`) |
+| **2B: Render Optional** | Optional or `type: ["string","null"]` field omitted or `null`. | Coalesce cleanly (including local `$ref`/`$defs` & `allOf` defaults): schema `"default"` -> pipe `\| default: "-"` -> `""`. | Succeeds (`200`/`201`/`202`) |
+| **2C: Pipeline B Preview** | Ad-hoc live preview references undefined root variable. | `Scriban.TemplateContext.StrictVariables = true` (Pipeline B Preview only) gives instant typo feedback. | `UNDEFINED_VARIABLE_IN_PREVIEW` (`422`) |
 
 ---
 
@@ -108,7 +108,7 @@ sequenceDiagram
 ## 6. Document-Engine Security Sandbox & Vetted Library Matrix
 
 - **OpenXML Zip-Bomb & XXE Guard:** Enforce `<= 20 MB` compressed, `<= 50 MB` uncompressed, compression ratio `<= 100:1`, `<= 1,000` zip entries, and `XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }`.
-- **Scriban Sandbox:** Always set `LoopLimit = 10_000`, `RecursiveLimit = 64`, `StrictVariables = true`, exposing pure data DTOs via `ScriptObject` only (zero CLR `System.*` types or I/O delegates).
+- **Scriban Sandbox & Office Block Grammar:** Always set `LoopLimit = 10_000`, `RecursiveLimit = 64`, exposing pure data DTOs via `ScriptObject` only (zero CLR `System.*` types or I/O delegates). Enable `StrictVariables = true` strictly for Pipeline B Preview (`§4` Stage 2C); Pipelines A/C rely on Stage 1 Publish AST Audit + Stage 2A Draft 2020-12 JSON Schema so Stage 2B optional/null coalescing succeeds. DOCX/XLSX block loops (`{{ for x in items }}...{{ end }}`) track nested control-tag depth (`if`/`for`/`case`/`while` vs `end`), and XLSX row cloning preserves non-text cell values (numbers, formulas, booleans, dates).
 - **Approved Permissive-License Libraries (Zero `System.Drawing` / `libgdiplus`):**
   - QR/Barcodes: `QRCoder` (`SvgQRCode`/`PngByteQRCode`, MIT), `ZXing.Net` (Apache-2.0, SVG/raw bytes).
   - Office/HTML/Schema/PDF-Test: `DocumentFormat.OpenXml` (MIT), `ClosedXML` (MIT), `Scriban` (BSD-2), `JsonSchema.Net` (MIT), `UglyToad.PdfPig` (Apache-2.0).

@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Polly.CircuitBreaker;
+using Polly.RateLimiting;
+using Polly.Timeout;
 using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
@@ -86,9 +89,21 @@ public sealed class GotenbergPdfRenderer(
         {
             response = await httpClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
         }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new TimeoutException("Gotenberg rendering request timed out.", ex);
+        }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
             throw new TimeoutException("Gotenberg rendering request timed out.", ex);
+        }
+        catch (BrokenCircuitException ex)
+        {
+            throw new ExternalServiceException("Gotenberg rendering circuit breaker is open.", ex, ErrorCodes.RenderEngineUnavailable);
+        }
+        catch (RateLimiterRejectedException ex)
+        {
+            throw new ExternalServiceException("Gotenberg rendering concurrency limit reached.", ex, ErrorCodes.RenderEngineUnavailable);
         }
         catch (HttpRequestException ex)
         {

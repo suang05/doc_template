@@ -10,12 +10,6 @@ public sealed class CachedFontCatalogReader(
     AppDbContext dbContext,
     HybridCache hybridCache) : IFontCatalogReader
 {
-    private static readonly HybridCacheEntryOptions TierBOptions = new()
-    {
-        LocalCacheExpiration = TimeSpan.FromMinutes(5),
-        Expiration = TimeSpan.FromHours(1),
-    };
-
     public async Task<IReadOnlyList<TenantFontAsset>> ListTenantFontsAsync(Guid tenantId, CancellationToken ct)
     {
         var cacheKey = CacheKeys.FontCatalog(tenantId);
@@ -40,7 +34,7 @@ public sealed class CachedFontCatalogReader(
                     })
                     .ToListAsync(token),
                 token),
-            TierBOptions,
+            CacheEntryProfiles.TierBFontCatalog,
             cancellationToken: ct);
 
         return list;

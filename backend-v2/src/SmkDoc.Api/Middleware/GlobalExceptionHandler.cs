@@ -69,9 +69,33 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
 
     private static ClassifiedError ClassifyHttpException(Exception exception, bool requestAborted)
     {
-        if (exception is OperationCanceledException && requestAborted)
+        if (exception is OperationCanceledException)
         {
-            return ExceptionClassifier.Classify(exception);
+            if (requestAborted)
+            {
+                return ExceptionClassifier.Classify(exception);
+            }
+
+            if (exception is TaskCanceledException)
+            {
+                return new ClassifiedError
+                {
+                    StatusCode = StatusCodes.Status504GatewayTimeout,
+                    ErrorCode = "GATEWAY_TIMEOUT",
+                    Title = "Gateway Timeout",
+                    Detail = "An upstream dependency timed out before completing the request.",
+                    RetryPolicy = WorkerRetryPolicy.Transient,
+                };
+            }
+
+            return new ClassifiedError
+            {
+                StatusCode = StatusCodes.Status500InternalServerError,
+                ErrorCode = "INTERNAL_ERROR",
+                Title = "Internal Server Error",
+                Detail = "An unexpected error occurred.",
+                RetryPolicy = WorkerRetryPolicy.Transient,
+            };
         }
 
         if (exception is BadHttpRequestException badHttp)

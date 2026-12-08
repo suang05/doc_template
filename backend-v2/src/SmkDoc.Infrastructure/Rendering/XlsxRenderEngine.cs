@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using Scriban;
@@ -31,7 +29,7 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
 
         if (input.OutputFormat == OutputFormat.Csv)
         {
-            await ExportFirstSheetCsvAsync(workbook.Worksheets.First(), destination, ct);
+            await XlsxCellWriter.ExportFirstSheetCsvAsync(workbook.Worksheets.First(), destination, ct);
             return;
         }
 
@@ -43,7 +41,7 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
     {
         ExpandRowLoops(worksheet, context, isPreview);
 
-        foreach (var cell in worksheet.CellsUsed().Where(c => c.Value.IsText).ToList())
+        foreach (var cell in worksheet.CellsUsed().Where(c => !c.HasFormula && c.Value.IsText).ToList())
         {
             var raw = cell.GetString();
             if (!raw.Contains("{{", StringComparison.Ordinal))
@@ -86,12 +84,13 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
 
     private static int MaterializeLoopRows(SheetLoopSpec spec, TemplateContext context, bool isPreview)
     {
-        var templateRowNumbers = spec.StartRow == spec.EndRow
+        var sameRowBlock = spec.StartRow == spec.EndRow;
+        var templateRowNumbers = sameRowBlock
             ? [spec.StartRow]
             : Enumerable.Range(spec.StartRow + 1, spec.EndRow - spec.StartRow - 1).ToList();
 
         var templateSnapshots = templateRowNumbers
-            .Select(rn => CaptureRowSnapshot(spec.Worksheet.Row(rn)))
+            .Select(rn => XlsxCellWriter.CaptureRowSnapshot(spec.Worksheet.Row(rn)))
             .ToList();
 
         var totalRowsToDelete = spec.EndRow - spec.StartRow + 1;
@@ -111,12 +110,7 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
             {
                 foreach (var snapshot in templateSnapshots)
                 {
-                    foreach (var (col, text) in snapshot)
-                    {
-                        var cleaned = EndTagRegex().Replace(ForTagRegex().Replace(text, string.Empty), string.Empty);
-                        AssignCellValue(spec.Worksheet.Cell(cursorRow, col), cleaned, context, isPreview);
-                    }
-
+                    ApplySnapshotToRow(spec.Worksheet.Row(cursorRow), snapshot, sameRowBlock, context, isPreview);
                     cursorRow++;
                 }
             }
@@ -131,21 +125,106 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
         return totalInserted;
     }
 
+    private static void ApplySnapshotToRow(
+        IXLRow targetRow,
+        List<XlsxCellSnapshot> snapshot,
+        bool stripOuterTags,
+        TemplateContext context,
+        bool isPreview)
+    {
+        var strippedFor = false;
+        var lastEndCol = stripOuterTags ? FindLastEndTagColumn(snapshot) : -1;
+
+        foreach (var cellSnap in snapshot)
+        {
+            var cell = targetRow.Cell(cellSnap.Column);
+            if (!string.IsNullOrEmpty(cellSnap.NumberFormat))
+            {
+                cell.Style.NumberFormat.Format = cellSnap.NumberFormat;
+            }
+
+            if (cellSnap.FormulaR1C1 is not null)
+            {
+                cell.FormulaR1C1 = cellSnap.FormulaR1C1;
+                continue;
+            }
+
+            if (cellSnap.TextValue is not null)
+            {
+                var text = StripCellOuterLoopTags(cellSnap, stripOuterTags, ref strippedFor, lastEndCol);
+                AssignCellValue(cell, text, context, isPreview);
+                continue;
+            }
+
+            cell.Value = cellSnap.LiteralValue;
+        }
+    }
+
+    private static string StripCellOuterLoopTags(
+        XlsxCellSnapshot cellSnap,
+        bool stripOuterTags,
+        ref bool strippedFor,
+        int lastEndCol)
+    {
+        var text = cellSnap.TextValue!;
+        if (!stripOuterTags)
+        {
+            return text;
+        }
+
+        if (!strippedFor)
+        {
+            var forMatch = ForTagRegex().Match(text);
+            if (forMatch.Success)
+            {
+                text = text.Remove(forMatch.Index, forMatch.Length);
+                strippedFor = true;
+            }
+        }
+
+        if (cellSnap.Column == lastEndCol)
+        {
+            var endMatches = EndTagRegex().Matches(text);
+            if (endMatches.Count > 0)
+            {
+                var last = endMatches[^1];
+                text = text.Remove(last.Index, last.Length);
+            }
+        }
+
+        return text;
+    }
+
+    private static int FindLastEndTagColumn(List<XlsxCellSnapshot> snapshot)
+    {
+        for (var i = snapshot.Count - 1; i >= 0; i--)
+        {
+            if (snapshot[i].TextValue is { } text && EndTagRegex().IsMatch(text))
+            {
+                return snapshot[i].Column;
+            }
+        }
+
+        return -1;
+    }
+
     private readonly record struct SheetLoopSpec(IXLWorksheet Worksheet, int StartRow, int EndRow, string LoopVar, List<object?> Items);
 
-    private static List<(int Col, string Text)> CaptureRowSnapshot(IXLRow row) =>
-        [.. row.CellsUsed()
-            .Where(c => c.Value.IsText)
-            .Select(c => (c.Address.ColumnNumber, c.GetString()))];
-
     private static IXLCell? FindCellMatching(IXLRow row, Regex regex) =>
-        row.CellsUsed().FirstOrDefault(c => c.Value.IsText && regex.IsMatch(c.GetString()));
+        row.CellsUsed().FirstOrDefault(c => !c.HasFormula && c.Value.IsText && regex.IsMatch(c.GetString()));
 
     private static int FindClosingRow(IXLWorksheet worksheet, int startRow, int maxRow)
     {
+        var depth = 0;
         for (var r = startRow; r <= maxRow; r++)
         {
-            if (FindCellMatching(worksheet.Row(r), EndTagRegex()) is not null)
+            foreach (var cell in worksheet.Row(r).CellsUsed().Where(c => !c.HasFormula && c.Value.IsText))
+            {
+                var text = cell.GetString();
+                depth += BlockOpenTagRegex().Count(text) - EndTagRegex().Count(text);
+            }
+
+            if (depth <= 0)
             {
                 return r;
             }
@@ -160,86 +239,11 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
         if (singleExpr.Success)
         {
             var evaluated = ScribanSandboxRunner.EvaluateExpression(singleExpr.Groups["expr"].Value, context, isPreview);
-            SetTypedCellValue(cell, evaluated);
+            XlsxCellWriter.SetTypedCellValue(cell, evaluated);
             return;
         }
 
         cell.Value = ScribanSandboxRunner.RenderText(rawText, context, isPreview);
-    }
-
-    private static void SetTypedCellValue(IXLCell cell, object? value)
-    {
-        switch (value)
-        {
-            case null:
-                cell.Value = Blank.Value;
-                break;
-            case decimal dec:
-                cell.Value = dec;
-                break;
-            case double dbl:
-                cell.Value = dbl;
-                break;
-            case int i:
-                cell.Value = i;
-                break;
-            case long l:
-                cell.Value = l;
-                break;
-            case bool b:
-                cell.Value = b;
-                break;
-            case DateTime dt:
-                cell.Value = dt;
-                break;
-            case DateTimeOffset dto:
-                cell.Value = dto.UtcDateTime;
-                break;
-            default:
-                cell.Value = ThaiTextNormalizer.NormalizeToNfc(value.ToString());
-                break;
-        }
-    }
-
-    private static async Task ExportFirstSheetCsvAsync(IXLWorksheet sheet, Stream destination, CancellationToken ct)
-    {
-        await using var writer = new StreamWriter(destination, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), bufferSize: 65_536, leaveOpen: true);
-        var range = sheet.RangeUsed();
-        if (range is null)
-        {
-            await writer.FlushAsync(ct);
-            return;
-        }
-
-        var firstCol = range.FirstColumn().ColumnNumber();
-        var lastCol = range.LastColumn().ColumnNumber();
-
-        foreach (var row in range.Rows())
-        {
-            var fields = new List<string>(lastCol - firstCol + 1);
-            for (var c = firstCol; c <= lastCol; c++)
-            {
-                var cell = row.Cell(c - firstCol + 1);
-                fields.Add(EscapeCsvField(cell.GetFormattedString(CultureInfo.InvariantCulture)));
-            }
-
-            await writer.WriteLineAsync(string.Join(',', fields).AsMemory(), ct);
-        }
-
-        await writer.FlushAsync(ct);
-    }
-
-    private static string EscapeCsvField(string value)
-    {
-        if (!value.Contains(',', StringComparison.Ordinal)
-            && !value.Contains('"', StringComparison.Ordinal)
-            && !value.Contains('\n', StringComparison.Ordinal)
-            && !value.Contains('\r', StringComparison.Ordinal))
-        {
-            return value;
-        }
-
-        return $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 
     private static List<object?> EvaluateCollection(string expression, TemplateContext context, bool isPreview) =>
@@ -248,9 +252,12 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
     [GeneratedRegex(@"\{\{\s*for\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>.+?)\s*\}\}", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex ForTagRegex();
 
+    [GeneratedRegex(@"\{\{\s*(?:for|if|case|while|capture|tablerow|with)\b", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
+    private static partial Regex BlockOpenTagRegex();
+
     [GeneratedRegex(@"\{\{\s*end\s*\}\}", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex EndTagRegex();
 
-    [GeneratedRegex(@"^\{\{\s*(?<expr>(?!for\b|if\b|end\b|else\b|while\b).+?)\s*\}\}$", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
+    [GeneratedRegex(@"^\{\{\s*(?<expr>(?!for\b|if\b|end\b|else\b|while\b)(?:(?!\}\}|\{\{).)+?)\s*\}\}$", RegexOptions.Compiled, matchTimeoutMilliseconds: 500)]
     private static partial Regex SingleExpressionRegex();
 }

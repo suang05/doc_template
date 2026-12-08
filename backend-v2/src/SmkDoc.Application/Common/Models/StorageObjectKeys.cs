@@ -4,10 +4,10 @@ namespace SmkDoc.Application.Common.Models;
 
 public static class StorageObjectKeys
 {
-    public static string TemplateSource(Guid tenantId, Guid templateId, int versionNumber, string extension) =>
+    public static string TemplateSource(Guid tenantId, Guid templateId, Guid versionId, string extension) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"tenants/{tenantId:D}/templates/{templateId:D}/v{versionNumber}/template.{extension.TrimStart('.').ToLowerInvariant()}");
+            $"tenants/{tenantId:D}/templates/{templateId:D}/{versionId:D}/template.{extension.TrimStart('.').ToLowerInvariant()}");
 
     public static string StagedTemplateSource(Guid tenantId, Guid stagedId, string extension) =>
         string.Create(
@@ -19,10 +19,15 @@ public static class StorageObjectKeys
             CultureInfo.InvariantCulture,
             $"tenants/{tenantId:D}/fonts/{fontId:D}/{slug}.{extension.TrimStart('.').ToLowerInvariant()}");
 
-    public static string RenderedDocument(Guid tenantId, DateTimeOffset timestamp, Guid documentId, string extension) =>
+    public static string RenderedDocument(
+        Guid tenantId,
+        DateTimeOffset timestamp,
+        Guid documentId,
+        Guid versionId,
+        string extension) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"tenants/{tenantId:D}/documents/{timestamp:yyyy}/{timestamp:MM}/{documentId:D}.{extension.TrimStart('.').ToLowerInvariant()}");
+            $"tenants/{tenantId:D}/documents/{timestamp:yyyy}/{timestamp:MM}/{documentId:D}/{versionId:D}.{extension.TrimStart('.').ToLowerInvariant()}");
 
     public static string JobArchive(Guid tenantId, Guid jobId) =>
         string.Create(CultureInfo.InvariantCulture, $"tenants/{tenantId:D}/jobs/{jobId:D}/archive.zip");

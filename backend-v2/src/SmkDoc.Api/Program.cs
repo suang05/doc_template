@@ -6,6 +6,7 @@ using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
 using SmkDoc.Api.Extensions;
 using SmkDoc.Api.Middleware;
+using SmkDoc.Api.Security;
 using SmkDoc.Application;
 using SmkDoc.Infrastructure;
 using SmkDoc.Infrastructure.Observability;
@@ -37,6 +38,7 @@ if (!isDesignTimeTool)
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseStatusCodePages(ProblemDetailsWriter.WriteStatusCodeProblemAsync);
 app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())

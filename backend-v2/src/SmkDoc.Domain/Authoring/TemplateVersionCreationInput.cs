@@ -4,6 +4,8 @@ namespace SmkDoc.Domain.Authoring;
 
 public sealed record TemplateVersionCreationInput
 {
+    public Guid? VersionId { get; init; }
+
     public required TemplateFormat Format { get; init; }
 
     public required string StorageKey { get; init; }

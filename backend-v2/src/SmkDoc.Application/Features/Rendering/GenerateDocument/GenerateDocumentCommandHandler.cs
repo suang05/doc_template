@@ -26,11 +26,30 @@ public sealed class GenerateDocumentCommandHandler(
         var now = policy.UtcNow;
         var existing = await EnsureQuotaAndResolveExistingAsync(request, now, cancellationToken);
         var documentId = existing?.Id ?? DocumentId.New();
+        var documentVersionId = Guid.CreateVersion7();
 
-        var synthCtx = new SynthesisContext(request, manifest, documentId, outputFormat, now);
+        var synthCtx = new SynthesisContext
+        {
+            Request = request,
+            Manifest = manifest,
+            DocumentId = documentId,
+            DocumentVersionId = documentVersionId,
+            OutputFormat = outputFormat,
+            Now = now,
+        };
         var artifact = await SynthesizeOrRecordFailureAsync(synthCtx, cancellationToken);
         return await CommitWithAuditOrCompensateAsync(
-            new CommitSpec { Request = request, Manifest = manifest, Existing = existing, DocumentId = documentId, OutputFormat = outputFormat, Artifact = artifact, Now = now },
+            new CommitSpec
+            {
+                Request = request,
+                Manifest = manifest,
+                Existing = existing,
+                DocumentId = documentId,
+                DocumentVersionId = documentVersionId,
+                OutputFormat = outputFormat,
+                Artifact = artifact,
+                Now = now,
+            },
             cancellationToken);
     }
 
@@ -43,6 +62,7 @@ public sealed class GenerateDocumentCommandHandler(
                 {
                     TenantId = policy.CurrentTenantId.Value,
                     DocumentId = ctx.DocumentId.Value,
+                    DocumentVersionId = ctx.DocumentVersionId,
                     Manifest = ctx.Manifest,
                     VariablesUtf8 = ctx.Request.VariablesUtf8,
                     DatasetParamsUtf8 = ctx.Request.DatasetParamsUtf8,
@@ -105,12 +125,20 @@ public sealed class GenerateDocumentCommandHandler(
         }
     }
 
-    private readonly record struct SynthesisContext(
-        GenerateDocumentCommand Request,
-        PublishedTemplateManifest Manifest,
-        DocumentId DocumentId,
-        OutputFormat OutputFormat,
-        DateTimeOffset Now);
+    private sealed record SynthesisContext
+    {
+        public required GenerateDocumentCommand Request { get; init; }
+
+        public required PublishedTemplateManifest Manifest { get; init; }
+
+        public required DocumentId DocumentId { get; init; }
+
+        public required Guid DocumentVersionId { get; init; }
+
+        public required OutputFormat OutputFormat { get; init; }
+
+        public required DateTimeOffset Now { get; init; }
+    }
 
     private async Task<Document?> EnsureQuotaAndResolveExistingAsync(GenerateDocumentCommand request, DateTimeOffset now, CancellationToken ct)
     {
@@ -138,6 +166,7 @@ public sealed class GenerateDocumentCommandHandler(
 
             var versionInput = new DocumentVersionInput
             {
+                VersionId = spec.DocumentVersionId,
                 TemplateVersionNumber = spec.Manifest.VersionNumber,
                 OutputFormat = spec.OutputFormat,
                 StorageKey = spec.Artifact.StorageKey,
@@ -216,6 +245,8 @@ public sealed class GenerateDocumentCommandHandler(
         public Document? Existing { get; init; }
 
         public required DocumentId DocumentId { get; init; }
+
+        public required Guid DocumentVersionId { get; init; }
 
         public required OutputFormat OutputFormat { get; init; }
 

@@ -155,7 +155,12 @@ public sealed class SsrfAndSqlGuardTests
         repo.FindByIdAsync(dataset.Id, Arg.Any<CancellationToken>()).Returns(dataset);
         var sqlGuard = Substitute.For<ISqlQueryGuard>();
 
-        var handler = new UpdateDatasetCommandHandler(repo, sqlGuard, Substitute.For<IUnitOfWork>(), new FakeTimeProvider(now));
+        var handler = new UpdateDatasetCommandHandler(
+            repo,
+            sqlGuard,
+            Substitute.For<IDatasetCacheInvalidator>(),
+            Substitute.For<IUnitOfWork>(),
+            new FakeTimeProvider(now));
 
         await Assert.ThrowsAsync<ConcurrencyVersionMismatchException>(() => handler.Handle(
             new UpdateDatasetCommand

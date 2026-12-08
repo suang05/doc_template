@@ -762,8 +762,8 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
                     b.Property<string>("Sha256Hex")
                         .IsRequired()
                         .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("sha256hex");
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256_hex");
 
                     b.Property<string>("StorageKey")
                         .IsRequired()
@@ -838,8 +838,8 @@ namespace SmkDoc.Infrastructure.Persistence.Migrations
                     b.Property<string>("PayloadSha256Hex")
                         .IsRequired()
                         .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("payload_sha256hex");
+                        .HasColumnType("character(64)")
+                        .HasColumnName("payload_sha256_hex");
 
                     b.Property<long>("PayloadSizeBytes")
                         .HasColumnType("bigint")

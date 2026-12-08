@@ -4,6 +4,8 @@ namespace SmkDoc.Domain.Rendering;
 
 public sealed record DocumentVersionInput
 {
+    public Guid? VersionId { get; init; }
+
     public required int TemplateVersionNumber { get; init; }
 
     public required OutputFormat OutputFormat { get; init; }

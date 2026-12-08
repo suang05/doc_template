@@ -74,8 +74,8 @@ Every backend subsystem binds a `sealed class {Subsystem}Options` (`public const
 ### 4.1 MinIO Canonical Object Keys (Lowercase Hyphenated UUIDv7 `D` Format)
 | Artifact | Bucket Constant (`smk-artifacts`) | Canonical Object Key Pattern | Retention |
 |---|---|---|---|
-| Template Sources | `StorageBuckets.Templates` | `tenants/{tenantId}/templates/{templateId}/v{versionNumber}/template.{ext}` | Permanent (audit reproducibility) |
-| Rendered Documents | `StorageBuckets.Documents` | `tenants/{tenantId}/documents/{yyyy}/{MM}/{documentId}.{ext}` | Purged per tenant retention policy |
+| Template Sources | `StorageBuckets.Templates` | `tenants/{tenantId}/templates/{templateId}/{versionId}/template.{ext}` | Permanent (UUIDv7 `versionId` eliminates concurrent upload overwrite races) |
+| Rendered Documents | `StorageBuckets.Documents` | `tenants/{tenantId}/documents/{yyyy}/{MM}/{documentId}/{versionId}.{ext}` | Purged per tenant retention policy (UUIDv7 `versionId` preserves immutable revisions) |
 | Batch ZIP & Manifest | `StorageBuckets.Jobs` | `tenants/{tenantId}/jobs/{jobId}/archive.zip`<br>`tenants/{tenantId}/jobs/{jobId}/manifest.json` | Purged per job retention policy |
 | Custom Fonts | `StorageBuckets.Fonts` | `tenants/{tenantId}/fonts/{fontId}/{slug}.{ext}` (`fonts.slug`, `fonts.file_ext`) | Cached locally at `/tmp/smk-font-cache/{sha256Hex}.{ext}` |
 | Audit Payloads (`> 16 KB`) | `StorageBuckets.AuditPayloads` | `tenants/{tenantId}/audit-payloads/{yyyy}/{MM}/{logId}.json.gz` | Purged per tenant PDPA retention window |

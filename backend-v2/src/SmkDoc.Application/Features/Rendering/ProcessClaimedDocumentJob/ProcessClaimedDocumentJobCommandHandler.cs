@@ -74,7 +74,7 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
 
             if (item.Status == DocumentJobItemStatus.Succeeded)
             {
-                var entryPath = $"{SanitizeEntryName(item.DocumentRef, item.ItemIndex)}.{state.Extension}";
+                var entryPath = BuildArchiveEntryPath(item, state.Extension);
                 var existingEntry = await batchProcessor.LoadSucceededEntryAsync(item, entryPath, ct);
                 if (existingEntry is not null)
                 {
@@ -110,13 +110,14 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
         {
             var outcome = await batchProcessor.ProcessItemAsync(state.Job, item, state.Manifest, ct);
             state.Job.RecordItemSucceeded(item.ItemIndex, outcome.DocumentId, outcome.RenderDurationMs, policy.UtcNow);
+            await unitOfWork.CommitAsync(ct);
             state.SucceededEntries.Add(new BatchArchiveEntrySpec
             {
                 ItemIndex = item.ItemIndex,
                 DocumentRef = item.DocumentRef,
                 DocumentId = outcome.DocumentId,
                 StorageKey = outcome.StorageKey,
-                ArchiveEntryPath = $"{SanitizeEntryName(item.DocumentRef, item.ItemIndex)}.{state.Extension}",
+                ArchiveEntryPath = BuildArchiveEntryPath(item, state.Extension),
                 FileSizeBytes = outcome.FileSizeBytes,
                 Sha256Hex = outcome.Sha256Hex,
             });
@@ -132,6 +133,7 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
 
             state.Job.RecordItemFailed(item.ItemIndex, classified.ErrorCode, classified.Detail, policy.UtcNow);
             await batchProcessor.RecordFailedItemLogAsync(state.Job, item, state.Manifest, classified.ErrorCode, ct);
+            await unitOfWork.CommitAsync(ct);
             state.FailedItems.Add(new BatchManifestFailedItem
             {
                 ItemIndex = item.ItemIndex,
@@ -201,6 +203,9 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
             ? DocumentJobStatus.PartiallySucceeded.ToString()
             : DocumentJobStatus.Failed.ToString();
     }
+
+    private static string BuildArchiveEntryPath(DocumentJobItem item, string extension) =>
+        $"{item.ItemIndex:D4}_{SanitizeEntryName(item.DocumentRef, item.ItemIndex)}.{extension}";
 
     private static string SanitizeEntryName(string documentRef, int itemIndex)
     {
