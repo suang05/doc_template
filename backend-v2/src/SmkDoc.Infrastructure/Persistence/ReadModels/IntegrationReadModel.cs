@@ -53,12 +53,24 @@ public sealed class IntegrationReadModel(AppDbContext dbContext) : IIntegrationR
     {
         var id = (DataConnectionId)connectionId;
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        var entity = await dbContext.DataConnections
+        var dto = await dbContext.DataConnections
             .AsNoTracking()
-            .SingleOrDefaultAsync(c => c.Id == id, ct);
+            .Where(c => c.Id == id)
+            .Select(c => new DataConnectionDto
+            {
+                Id = c.Id.Value,
+                Name = c.Name,
+                Provider = c.Provider.ToString(),
+                IsActive = c.IsActive,
+                HasCredentialsConfigured = !string.IsNullOrEmpty(c.EncryptedConnectionString),
+                Version = c.Version,
+                CreatedAt = c.CreatedAt,
+                UpdatedAt = c.UpdatedAt,
+            })
+            .SingleOrDefaultAsync(ct);
 
         await tx.CommitAsync(ct);
-        return entity?.ToDto();
+        return dto;
     }
 
     public async Task<PagedResult<DatasetDto>> ListDatasetsAsync(
@@ -108,12 +120,26 @@ public sealed class IntegrationReadModel(AppDbContext dbContext) : IIntegrationR
     {
         var id = (DatasetId)datasetId;
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        var entity = await dbContext.Datasets
+        var dto = await dbContext.Datasets
             .AsNoTracking()
-            .SingleOrDefaultAsync(d => d.Id == id, ct);
+            .Where(d => d.Id == id)
+            .Select(d => new DatasetDto
+            {
+                Id = d.Id.Value,
+                DataConnectionId = d.DataConnectionId.Value,
+                Alias = d.Alias.Value,
+                Name = d.Name,
+                SqlQueryTemplate = d.SqlQueryTemplate,
+                ParameterSchema = d.ParameterSchema,
+                CacheTtlSeconds = d.CacheTtlSeconds,
+                Version = d.Version,
+                CreatedAt = d.CreatedAt,
+                UpdatedAt = d.UpdatedAt,
+            })
+            .SingleOrDefaultAsync(ct);
 
         await tx.CommitAsync(ct);
-        return entity?.ToDto();
+        return dto;
     }
 
     public async Task<IReadOnlySet<string>> GetExistingAliasesAsync(IReadOnlyCollection<string> aliases, CancellationToken ct)

@@ -85,7 +85,8 @@ internal static class ProblemDetailsWriter
     {
         var httpContext = actionContext.HttpContext;
         var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
-        var isMalformed = IsMalformedBodyError(actionContext.ModelState);
+        var hasMissingRequired = TryExtractMissingRequiredPropertyErrors(actionContext.ModelState, out var missingErrors);
+        var isMalformed = !hasMissingRequired && IsMalformedBodyError(actionContext.ModelState);
         var statusCode = isMalformed
             ? StatusCodes.Status400BadRequest
             : StatusCodes.Status422UnprocessableEntity;
@@ -108,7 +109,9 @@ internal static class ProblemDetailsWriter
 
         if (!isMalformed)
         {
-            problem.Extensions["errors"] = BuildFieldErrors(actionContext.ModelState);
+            problem.Extensions["errors"] = hasMissingRequired
+                ? missingErrors
+                : BuildFieldErrors(actionContext.ModelState);
         }
 
         var result = new ObjectResult(problem)
@@ -117,6 +120,57 @@ internal static class ProblemDetailsWriter
         };
         result.ContentTypes.Add("application/problem+json");
         return result;
+    }
+
+    private static bool TryExtractMissingRequiredPropertyErrors(
+        ModelStateDictionary modelState,
+        out List<object> errors)
+    {
+        errors = [];
+        foreach (var (key, entry) in modelState)
+        {
+            var missingMessages = entry.Errors
+                .Select(e => e.ErrorMessage)
+                .Where(msg => msg.Contains("missing required properties", StringComparison.OrdinalIgnoreCase));
+
+            foreach (var message in missingMessages)
+            {
+                AppendMissingPropertyErrors(key, message, errors);
+            }
+        }
+
+        return errors.Count > 0;
+    }
+
+    private static void AppendMissingPropertyErrors(string key, string message, List<object> errors)
+    {
+        var colonIndex = message.LastIndexOf(':');
+        if (colonIndex < 0 || colonIndex + 1 >= message.Length)
+        {
+            return;
+        }
+
+        var prefix = ToJsonPointer(key);
+        var normalizedPrefix = prefix == "/" ? string.Empty : prefix;
+        var rawNames = message[(colonIndex + 1)..]
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var rawName in rawNames)
+        {
+            var cleaned = rawName.Trim().Trim('.', '\'', '"', ' ');
+            if (string.IsNullOrWhiteSpace(cleaned))
+            {
+                continue;
+            }
+
+            var segment = NormalizePointerSegment(cleaned);
+            errors.Add(new
+            {
+                pointer = $"{normalizedPrefix}/{segment}",
+                code = "REQUIRED",
+                detail = $"The '{segment}' property is required.",
+            });
+        }
     }
 
     private static bool IsMalformedBodyError(ModelStateDictionary modelState)
@@ -176,17 +230,34 @@ internal static class ProblemDetailsWriter
         return list;
     }
 
-    private static string ToJsonPointer(string key)
+    internal static string ToJsonPointer(string key)
     {
         if (string.IsNullOrWhiteSpace(key) || string.Equals(key, "$", StringComparison.Ordinal))
         {
             return "/";
         }
 
-        var trimmed = key.StartsWith("$.", StringComparison.Ordinal) ? key[2..] : key;
-        var segments = trimmed.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var normalized = segments.Select(s => char.ToLowerInvariant(s[0]) + s[1..]);
+        var trimmed = key.StartsWith("$.", StringComparison.Ordinal)
+            ? key[2..]
+            : key.TrimStart('$');
+
+        var flattened = trimmed.Replace("[", "/", StringComparison.Ordinal).Replace("]", string.Empty, StringComparison.Ordinal);
+        var segments = flattened.Split(['.', '/'], StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0)
+        {
+            return "/";
+        }
+
+        var normalized = segments.Select(NormalizePointerSegment);
         return "/" + string.Join('/', normalized);
+    }
+
+    private static string NormalizePointerSegment(string segment)
+    {
+        var escaped = segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
+        return char.IsLetter(escaped[0])
+            ? char.ToLowerInvariant(escaped[0]) + escaped[1..]
+            : escaped;
     }
 
     private static async Task WriteAsync(

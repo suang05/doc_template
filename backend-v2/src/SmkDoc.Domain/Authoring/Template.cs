@@ -203,7 +203,7 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
                 ErrorCodes.ResourceConflict);
     }
 
-    private void EnsureActive()
+    public void EnsureActive()
     {
         if (!IsActive)
         {

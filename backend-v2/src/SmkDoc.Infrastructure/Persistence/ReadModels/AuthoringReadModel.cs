@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SmkDoc.Application.Common.Models;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Domain.Authoring;
+using SmkDoc.Infrastructure.Persistence.Repositories;
 
 namespace SmkDoc.Infrastructure.Persistence.ReadModels;
 
@@ -64,13 +65,44 @@ public sealed class AuthoringReadModel(AppDbContext dbContext) : ITemplateReadMo
     {
         var id = (TemplateId)templateId;
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        var entity = await dbContext.Templates
+        var header = await dbContext.Templates
             .AsNoTracking()
-            .Include(t => t.Versions)
-            .SingleOrDefaultAsync(t => t.Id == id, ct);
+            .Where(t => t.Id == id)
+            .Select(t => new TemplateSummaryDto
+            {
+                Id = t.Id.Value,
+                Slug = t.Slug.Value,
+                Name = t.Name,
+                Category = t.Category,
+                PublishedVersionNumber = t.PublishedVersionNumber,
+                IsActive = t.IsActive,
+                Version = t.Version,
+                CreatedAt = t.CreatedAt,
+                UpdatedAt = t.UpdatedAt,
+            })
+            .SingleOrDefaultAsync(ct);
 
+        if (header is null)
+        {
+            await tx.CommitAsync(ct);
+            return null;
+        }
+
+        var versions = await ProjectVersionsAsync(id, ct);
         await tx.CommitAsync(ct);
-        return entity?.ToDto();
+        return new TemplateDto
+        {
+            Id = header.Id,
+            Slug = header.Slug,
+            Name = header.Name,
+            Category = header.Category,
+            PublishedVersionNumber = header.PublishedVersionNumber,
+            IsActive = header.IsActive,
+            Versions = versions,
+            Version = header.Version,
+            CreatedAt = header.CreatedAt,
+            UpdatedAt = header.UpdatedAt,
+        };
     }
 
     public async Task<IReadOnlyList<TemplateVersionDto>?> ListVersionsAsync(Guid templateId, CancellationToken ct)
@@ -83,14 +115,9 @@ public sealed class AuthoringReadModel(AppDbContext dbContext) : ITemplateReadMo
             return null;
         }
 
-        var versions = await dbContext.TemplateVersions
-            .AsNoTracking()
-            .Where(v => v.TemplateId == id)
-            .OrderByDescending(v => v.VersionNumber)
-            .ToListAsync(ct);
-
+        var versions = await ProjectVersionsAsync(id, ct);
         await tx.CommitAsync(ct);
-        return [.. versions.Select(v => v.ToDto())];
+        return versions;
     }
 
     Task<PagedResult<FontDto>> IFontReadModel.ListAsync(int page, int pageSize, string? search, CancellationToken ct) =>
@@ -145,9 +172,76 @@ public sealed class AuthoringReadModel(AppDbContext dbContext) : ITemplateReadMo
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         var font = await dbContext.Fonts
             .AsNoTracking()
-            .SingleOrDefaultAsync(f => f.Id == id, ct);
+            .Where(f => f.Id == id)
+            .Select(f => new FontDto
+            {
+                Id = f.Id.Value,
+                Slug = f.Slug.Value,
+                FileExt = f.FileExt,
+                FamilyName = f.FamilyName,
+                Weight = f.Weight,
+                Style = f.Style,
+                Sha256Hex = f.Sha256Hex.Value,
+                Version = f.Version,
+                CreatedAt = f.CreatedAt,
+                UpdatedAt = f.UpdatedAt,
+            })
+            .SingleOrDefaultAsync(ct);
 
         await tx.CommitAsync(ct);
-        return font?.ToDto();
+        return font;
     }
+
+    private async Task<IReadOnlyList<TemplateVersionDto>> ProjectVersionsAsync(TemplateId templateId, CancellationToken ct)
+    {
+        var rows = await RlsQueryRunner.RunAsync(
+            dbContext,
+            () => dbContext.TemplateVersions
+                .AsNoTracking()
+                .Where(v => v.TemplateId == templateId)
+                .OrderByDescending(v => v.VersionNumber)
+                .Select(v => new VersionProjection(
+                    v.Id,
+                    v.VersionNumber,
+                    v.Format,
+                    v.Status,
+                    v.Sha256Hex.Value,
+                    v.VariableSchema,
+                    v.RenderProfile,
+                    EF.Property<List<DatasetBinding>>(v, "_datasetBindings"),
+                    v.PublishedAt,
+                    v.CreatedAt))
+                .ToListAsync(ct),
+            ct);
+
+        return [.. rows.Select(v => new TemplateVersionDto
+        {
+            Id = v.Id,
+            VersionNumber = v.VersionNumber,
+            Format = v.Format.ToString(),
+            Status = v.Status.ToString(),
+            Sha256Hex = v.Sha256Hex,
+            VariableSchema = v.VariableSchema,
+            RenderProfile = v.RenderProfile.ToDto(),
+            DatasetBindings = [.. v.DatasetBindings.Select(b => new DatasetBindingDto
+            {
+                Alias = b.Alias,
+                ParameterMap = b.ParameterMap,
+            })],
+            PublishedAt = v.PublishedAt,
+            CreatedAt = v.CreatedAt,
+        })];
+    }
+
+    private sealed record VersionProjection(
+        Guid Id,
+        int VersionNumber,
+        TemplateFormat Format,
+        TemplateVersionStatus Status,
+        string Sha256Hex,
+        string VariableSchema,
+        RenderProfile RenderProfile,
+        List<DatasetBinding> DatasetBindings,
+        DateTimeOffset? PublishedAt,
+        DateTimeOffset CreatedAt);
 }

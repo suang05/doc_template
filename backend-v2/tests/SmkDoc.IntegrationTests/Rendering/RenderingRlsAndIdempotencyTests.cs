@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text;
+using MediatR;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using NSubstitute;
@@ -12,11 +14,13 @@ using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Application.Features.Rendering.GenerateDocument;
 using SmkDoc.Domain.Authoring;
+using SmkDoc.Domain.Authoring.Events;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Rendering;
 using SmkDoc.Domain.Tenancy;
 using SmkDoc.Infrastructure.Caching;
+using SmkDoc.Infrastructure.Messaging;
 using SmkDoc.Infrastructure.Persistence;
 using SmkDoc.Infrastructure.Persistence.Idempotency;
 using SmkDoc.Infrastructure.Persistence.ReadModels;
@@ -397,6 +401,119 @@ public sealed class RenderingRlsAndIdempotencyTests(PostgresIntegrationFixture f
         var activeTarget = await reader.GetWebhookTargetAsync(tEnabled.Id.Value, CancellationToken.None);
         Assert.NotNull(activeTarget);
         Assert.Equal("https://hooks.example.com/callback", activeTarget!.CallbackUrl.ToString());
+    }
+
+    [Fact]
+    public async Task CachedPublishedTemplateReader_GetVersionByIdAsync_Should_RejectDraftVersion()
+    {
+        var tenant = Tenant.Create(TenantSlug.Create("draft-guard-tenant"), "Draft Guard Tenant", quota: null, FixedTime);
+        var tplId = TemplateId.New();
+        var draftTpl = Template.CreateWithId(
+            tplId,
+            new TemplateCreationInput
+            {
+                TenantId = tenant.Id,
+                Slug = TemplateSlug.Create("draft-only"),
+                Name = "Draft Only",
+                InitialVersion = new TemplateVersionCreationInput
+                {
+                    Format = TemplateFormat.Html,
+                    StorageKey = $"tenants/{tenant.Id.Value:D}/templates/{tplId.Value:D}/v1/template.html",
+                    Sha256 = Sha256Hash.Create(new string('3', 64)),
+                    VariableSchemaJson = "{}",
+                },
+            },
+            FixedTime);
+
+        await using (var migDb = fixture.CreateMigratorDbContext())
+        {
+            migDb.Tenants.Add(tenant);
+            migDb.Templates.Add(draftTpl);
+            await migDb.SaveChangesAsync();
+        }
+
+        var services = new ServiceCollection();
+        services.AddFusionCache().AsHybridCache();
+        using var sp = services.BuildServiceProvider();
+        var hybridCache = sp.GetRequiredService<HybridCache>();
+
+        var ctx = new AsyncLocalTenantContext();
+        using (ctx.BeginTenantScope(tenant.Id, "user:draft", ActorType.User))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx);
+            var reader = new CachedPublishedTemplateReader(db, hybridCache);
+
+            Assert.Null(await reader.GetVersionByIdAsync(tenant.Id.Value, tplId.Value, 1, CancellationToken.None));
+            Assert.Null(await reader.GetPublishedBySlugAsync(tenant.Id.Value, "draft-only", explicitVersion: 1, CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public async Task OutboxRelay_LivePostgres_Should_ClaimDispatchAndMarkProcessed()
+    {
+        var tenant = Tenant.Create(TenantSlug.Create("outbox-relay-tenant"), "Outbox Relay Tenant", quota: null, FixedTime);
+        await using (var migDb = fixture.CreateMigratorDbContext())
+        {
+            migDb.Tenants.Add(tenant);
+            await migDb.SaveChangesAsync();
+        }
+
+        var tplId = TemplateId.New();
+        var ctx = new AsyncLocalTenantContext();
+        using (ctx.BeginTenantScope(tenant.Id, "user:outbox", ActorType.User))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx);
+            var tpl = Template.CreateWithId(
+                tplId,
+                new TemplateCreationInput
+                {
+                    TenantId = tenant.Id,
+                    Slug = TemplateSlug.Create("outbox-tpl"),
+                    Name = "Outbox Template",
+                    InitialVersion = new TemplateVersionCreationInput
+                    {
+                        Format = TemplateFormat.Html,
+                        StorageKey = $"tenants/{tenant.Id.Value:D}/templates/{tplId.Value:D}/v1/template.html",
+                        Sha256 = Sha256Hash.Create(new string('4', 64)),
+                        VariableSchemaJson = "{}",
+                    },
+                },
+                FixedTime);
+            tpl.PublishVersion(1, tpl.Version, FixedTime);
+            new TemplateRepository(db).Add(tpl);
+            await db.SaveChangesAsync();
+        }
+
+        var claimStore = new PostgresOutboxClaimStore(fixture.AppDataSource);
+        var batch = await claimStore.ClaimDueBatchAsync(10, CancellationToken.None);
+        var publishedRecord = Assert.Single(batch, r => r.EventType == nameof(TemplatePublishedDomainEvent));
+
+        DomainEventNotification<TemplatePublishedDomainEvent>? dispatched = null;
+        var publisher = Substitute.For<IPublisher>();
+        publisher
+            .Publish(Arg.Any<INotification>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                dispatched = call.Arg<INotification>() as DomainEventNotification<TemplatePublishedDomainEvent>;
+                return Task.CompletedTask;
+            });
+
+        var eventBus = new MediatROutboxEventBus(publisher, NullLogger<MediatROutboxEventBus>.Instance);
+        await eventBus.PublishAsync(
+            publishedRecord.Id,
+            publishedRecord.EventType,
+            publishedRecord.PayloadJson,
+            publishedRecord.TraceId,
+            CancellationToken.None);
+
+        Assert.NotNull(dispatched);
+        Assert.Equal(tenant.Id.Value, dispatched!.TenantId);
+        Assert.Equal("outbox-tpl", dispatched.DomainEvent.Slug);
+        Assert.Equal(1, dispatched.DomainEvent.VersionNumber);
+
+        await claimStore.MarkProcessedAsync(publishedRecord.Id, CancellationToken.None);
+        var secondClaim = await claimStore.ClaimDueBatchAsync(10, CancellationToken.None);
+        Assert.DoesNotContain(secondClaim, r => r.Id == publishedRecord.Id);
     }
 
     private async Task<(TenantId TenantA, TenantId TenantB, TemplateId TemplateIdA, string TemplateKeyA)> SeedTwoTenantsWithTemplateAAsync()

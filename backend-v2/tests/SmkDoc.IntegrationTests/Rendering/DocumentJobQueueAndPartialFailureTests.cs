@@ -147,8 +147,8 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         using (ctx.BeginTenantScope(tenantId, "worker:e2e", ActorType.System))
         {
             await using var db = fixture.CreateAppDbContext(ctx, fakeClock);
-            var handler = CreateProcessHandler(db, ctx, queue, hybridCache, storage, fakeClock);
-            await handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-e2e", TimeSpan.FromSeconds(60)), CancellationToken.None);
+            await using var harness = CreateProcessHandler(db, ctx, queue, hybridCache, storage, fakeClock);
+            await harness.Handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-e2e", TimeSpan.FromSeconds(60)), CancellationToken.None);
 
             var readModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
             IDocumentJobReadModel jobReadModel = readModel;
@@ -201,8 +201,8 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         using (ctx.BeginTenantScope(tenantId, "worker:e2e-run2", ActorType.System))
         {
             await using var db = fixture.CreateAppDbContext(ctx, fakeClock);
-            var handler = CreateProcessHandler(db, ctx, queue, hybridCache, storage, fakeClock);
-            await handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-e2e-run2", TimeSpan.FromSeconds(60)), CancellationToken.None);
+            await using var harness = CreateProcessHandler(db, ctx, queue, hybridCache, storage, fakeClock);
+            await harness.Handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-e2e-run2", TimeSpan.FromSeconds(60)), CancellationToken.None);
 
             IDocumentJobReadModel jobReadModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
             var finalDetail = await jobReadModel.FindByIdAsync(jobId, CancellationToken.None);
@@ -280,8 +280,8 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         using (ctx.BeginTenantScope(tenantId, "worker:cancel", ActorType.System))
         {
             await using var db = fixture.CreateAppDbContext(ctx);
-            var handler = CreateProcessHandler(db, ctx, queue, sp.GetRequiredService<HybridCache>(), storage, new FakeTimeProvider(FixedTime.AddSeconds(5)));
-            await handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-cancel", TimeSpan.FromSeconds(60)), CancellationToken.None);
+            await using var harness = CreateProcessHandler(db, ctx, queue, sp.GetRequiredService<HybridCache>(), storage, new FakeTimeProvider(FixedTime.AddSeconds(5)));
+            await harness.Handler.Handle(new ProcessClaimedDocumentJobCommand(jobId, "worker-cancel", TimeSpan.FromSeconds(60)), CancellationToken.None);
 
             IDocumentJobReadModel readModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
             var detail = await readModel.FindByIdAsync(jobId, CancellationToken.None);
@@ -377,14 +377,138 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         Assert.False(await storage.ExistsAsync(auditKey, CancellationToken.None));
     }
 
-    private ProcessClaimedDocumentJobCommandHandler CreateProcessHandler(
+    [Fact]
+    public async Task ProcessClaimedDocumentJob_ItemCommitConflict_Should_IsolateChangeTracker_CleanupMinioOrphan_And_ContinueNextItem()
+    {
+        var (tenantId, templateId, templateKey) = await SeedTenantAndTemplateAsync();
+        var storage = new InMemoryStoragePort();
+        await storage.UploadAsync(
+            templateKey,
+            new MemoryStream(Encoding.UTF8.GetBytes("<h1>{{ customer.name }} ({{ customer.taxId }})</h1>")),
+            "text/html",
+            CancellationToken.None);
+
+        var ctx = new AsyncLocalTenantContext();
+        Guid jobId;
+        using (ctx.BeginTenantScope(tenantId, "user:conflict", ActorType.User))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx);
+            var job = DocumentJob.Create(
+                new DocumentJobCreationInput
+                {
+                    TenantId = tenantId,
+                    TemplateId = templateId.Value,
+                    TemplateVersionNumber = 1,
+                    OutputFormat = OutputFormat.Html,
+                    BundleAsZip = true,
+                    Items =
+                    [
+                        new DocumentJobItemSpec { ItemIndex = 0, DocumentRef = "CONFLICT-001", VariablesJson = """{"customer":{"name":"Race","taxId":"111"}}""" },
+                        new DocumentJobItemSpec { ItemIndex = 1, DocumentRef = "CLEAN-002", VariablesJson = """{"customer":{"name":"Clean","taxId":"222"}}""" },
+                    ],
+                },
+                FixedTime);
+            new DocumentJobRepository(db).Add(job);
+            await db.SaveChangesAsync();
+            jobId = job.Id.Value;
+        }
+
+        var queue = new PostgresDocumentJobQueue(fixture.AppDataSource, ctx);
+        var claimed = await queue.TryClaimNextAsync("worker-iso", TimeSpan.FromSeconds(60), CancellationToken.None);
+        Assert.NotNull(claimed);
+
+        var services = new ServiceCollection();
+        services.AddFusionCache().AsHybridCache();
+        using var sp = services.BuildServiceProvider();
+        var hybridCache = sp.GetRequiredService<HybridCache>();
+        var fakeClock = new FakeTimeProvider(FixedTime.AddSeconds(15));
+
+        var itemCommitCount = 0;
+        using (ctx.BeginTenantScope(tenantId, "worker:iso", ActorType.System))
+        {
+            await using var db = fixture.CreateAppDbContext(ctx, fakeClock);
+            await using var harness = CreateProcessHandler(
+                db,
+                ctx,
+                queue,
+                hybridCache,
+                storage,
+                fakeClock,
+                itemUnitOfWorkFactory: itemDb => new FailFirstCommitUnitOfWork(
+                    new UnitOfWork(itemDb),
+                    () => Interlocked.Increment(ref itemCommitCount) == 1
+                        ? ConflictException.DuplicateDocumentRef("CONFLICT-001")
+                        : null));
+
+            await harness.Handler.Handle(
+                new ProcessClaimedDocumentJobCommand(jobId, "worker-iso", TimeSpan.FromSeconds(60)),
+                CancellationToken.None);
+
+            var readModel = new RenderingReadModel(db, fixture.AppDataSource, ctx);
+            IDocumentJobReadModel jobReadModel = readModel;
+            var detail = await jobReadModel.FindByIdAsync(jobId, CancellationToken.None);
+            Assert.NotNull(detail);
+            Assert.Equal("PartiallySucceeded", detail!.Status);
+            Assert.Equal(1, detail.SucceededCount);
+            Assert.Equal(1, detail.FailedCount);
+
+            // Verify MinIO orphan from item #0 was deleted: only item #1's rendered document remains under documents/
+            var documentKeys = storage.Keys.Where(k => k.Contains("/documents/", StringComparison.Ordinal)).ToList();
+            Assert.Single(documentKeys);
+
+            // Verify both failed log (item #0) and succeeded log (item #1) were committed cleanly
+            var failedLogs = await readModel.ListAsync(null, 20, "batch-invoice", "Failed", CancellationToken.None);
+            Assert.Single(failedLogs.Items);
+            Assert.Equal(ErrorCodes.DuplicateDocumentRef, failedLogs.Items[0].ErrorCode);
+
+            var succeededLogs = await readModel.ListAsync(null, 20, "batch-invoice", "Succeeded", CancellationToken.None);
+            Assert.Single(succeededLogs.Items);
+
+            // Verify archive.zip contains CLEAN-002 cleanly
+            var archiveKey = await jobReadModel.FindArchiveStorageKeyAsync(jobId, CancellationToken.None);
+            await using var zipStream = await storage.DownloadAsync(archiveKey!, CancellationToken.None);
+            using var zip = new ZipArchive(zipStream, ZipArchiveMode.Read);
+            Assert.Null(zip.GetEntry("0000_CONFLICT-001.html"));
+            Assert.NotNull(zip.GetEntry("0001_CLEAN-002.html"));
+        }
+    }
+
+    private BatchHandlerHarness CreateProcessHandler(
         AppDbContext db,
         AsyncLocalTenantContext ctx,
         PostgresDocumentJobQueue queue,
         HybridCache hybridCache,
         InMemoryStoragePort storage,
-        FakeTimeProvider fakeClock)
+        FakeTimeProvider fakeClock,
+        Func<AppDbContext, IUnitOfWork>? itemUnitOfWorkFactory = null)
     {
+        var itemServices = new ServiceCollection();
+        itemServices.AddScoped<AsyncLocalTenantContext>();
+        itemServices.AddScoped<ITenantContext>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+        itemServices.AddScoped<ITenantScope>(sp => sp.GetRequiredService<AsyncLocalTenantContext>());
+        itemServices.AddScoped(sp => fixture.CreateAppDbContext(sp.GetRequiredService<AsyncLocalTenantContext>(), fakeClock));
+        itemServices.AddScoped<IDocumentRepository>(sp => new DocumentRepository(sp.GetRequiredService<AppDbContext>()));
+        itemServices.AddScoped<IGenerationLogRepository>(sp => new GenerationLogRepository(sp.GetRequiredService<AppDbContext>()));
+        itemServices.AddScoped(sp =>
+        {
+            var itemDb = sp.GetRequiredService<AppDbContext>();
+            return itemUnitOfWorkFactory is not null ? itemUnitOfWorkFactory(itemDb) : new UnitOfWork(itemDb);
+        });
+        itemServices.AddScoped<IRenderingPolicy>(sp => new RenderingPolicy(
+            sp.GetRequiredService<ITenantContext>(),
+            new CachedPublishedTemplateReader(sp.GetRequiredService<AppDbContext>(), hybridCache),
+            new TenantReadModel(sp.GetRequiredService<AppDbContext>()),
+            new IdempotencyScope(PlatformJsonOptions.Default),
+            fakeClock));
+        itemServices.AddScoped<IDocumentSynthesizer>(sp => new DocumentSynthesizer(
+            new DataBindingEngine(Substitute.For<IDatasetExecutionPort>(), hybridCache),
+            new RenderEngineFactory([new HtmlRenderEngine()]),
+            Substitute.For<IPdfRenderer>(),
+            storage,
+            new CachedFontCatalogReader(sp.GetRequiredService<AppDbContext>(), hybridCache)));
+
+        var itemProvider = itemServices.BuildServiceProvider();
+
         var policy = new RenderingPolicy(
             ctx,
             new CachedPublishedTemplateReader(db, hybridCache),
@@ -397,15 +521,40 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
             Substitute.For<IPdfRenderer>(),
             storage,
             new CachedFontCatalogReader(db, hybridCache));
-        var batchProcessor = new BatchJobProcessor(
-            policy,
-            new DocumentRepository(db),
+        var batchProcessor = new ScopedBatchJobProcessor(
+            itemProvider.GetRequiredService<IServiceScopeFactory>(),
+            ctx,
             new RenderingReadModel(db, fixture.AppDataSource, ctx),
-            new GenerationLogRepository(db),
             synthesizer);
 
-        return new ProcessClaimedDocumentJobCommandHandler(
+        var handler = new ProcessClaimedDocumentJobCommandHandler(
             policy, new DocumentJobRepository(db), queue, batchProcessor, new UnitOfWork(db));
+        return new BatchHandlerHarness(handler, itemProvider);
+    }
+
+    private sealed class BatchHandlerHarness(
+        ProcessClaimedDocumentJobCommandHandler handler,
+        ServiceProvider provider) : IAsyncDisposable
+    {
+        public ProcessClaimedDocumentJobCommandHandler Handler { get; } = handler;
+
+        public ValueTask DisposeAsync() => provider.DisposeAsync();
+    }
+
+    private sealed class FailFirstCommitUnitOfWork(
+        IUnitOfWork inner,
+        Func<Exception?> failureFactory) : IUnitOfWork
+    {
+        public Task<int> CommitAsync(CancellationToken ct = default)
+        {
+            var failure = failureFactory();
+            if (failure is not null)
+            {
+                return Task.FromException<int>(failure);
+            }
+
+            return inner.CommitAsync(ct);
+        }
     }
 
     private async Task<(TenantId TenantId, TemplateId TemplateId, string TemplateKey)> SeedTenantAndTemplateAsync()
@@ -462,6 +611,8 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
     private sealed class InMemoryStoragePort : IStoragePort
     {
         private readonly ConcurrentDictionary<string, byte[]> _objects = new(StringComparer.Ordinal);
+
+        public IReadOnlyCollection<string> Keys => [.. _objects.Keys];
 
         public async Task UploadAsync(string objectKey, Stream content, string contentType, CancellationToken ct)
         {

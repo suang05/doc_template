@@ -148,10 +148,18 @@ public sealed class DocumentJob : AggregateRoot<DocumentJobId>, IMustHaveTenant
         SetUpdated(now);
     }
 
-    public void RecordItemFailed(int itemIndex, string errorCode, string errorDetail, DateTimeOffset now)
+    public void RecordItemFailed(int itemIndex, string errorCode, string errorDetail, DateTimeOffset now) =>
+        RecordItemFailed(itemIndex, errorCode, errorDetail, renderDurationMs: 0, now);
+
+    public void RecordItemFailed(
+        int itemIndex,
+        string errorCode,
+        string errorDetail,
+        int renderDurationMs,
+        DateTimeOffset now)
     {
         var item = GetRequiredItem(itemIndex);
-        item.MarkFailed(errorCode, errorDetail, 0, now);
+        item.MarkFailed(errorCode, errorDetail, Math.Max(0, renderDurationMs), now);
         RecalculateCounters();
         SetUpdated(now);
     }

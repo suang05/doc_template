@@ -134,6 +134,11 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             };
         }
 
+        if (exception is InvalidDataException invalidData)
+        {
+            return ClassifyInvalidDataException(invalidData);
+        }
+
         if (exception is JsonException)
         {
             return new ClassifiedError
@@ -147,6 +152,33 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
         }
 
         return ExceptionClassifier.Classify(exception);
+    }
+
+    private static ClassifiedError ClassifyInvalidDataException(InvalidDataException exception)
+    {
+        var message = exception.Message;
+        if (message.Contains("length limit", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("exceeded", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("too large", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ClassifiedError
+            {
+                StatusCode = StatusCodes.Status413PayloadTooLarge,
+                ErrorCode = "PAYLOAD_TOO_LARGE",
+                Title = "Payload Too Large",
+                Detail = "The multipart request payload exceeds the maximum permitted size.",
+                RetryPolicy = WorkerRetryPolicy.Terminal,
+            };
+        }
+
+        return new ClassifiedError
+        {
+            StatusCode = StatusCodes.Status400BadRequest,
+            ErrorCode = "MALFORMED_REQUEST",
+            Title = "Malformed Request",
+            Detail = "The multipart request payload is malformed or incomplete.",
+            RetryPolicy = WorkerRetryPolicy.Terminal,
+        };
     }
 
     private void LogClassifiedException(ClassifiedError classified, string traceId, Exception exception)

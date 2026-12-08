@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Data;
+using System.Data.Common;
 using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Interfaces;
 using SmkDoc.Application.Features.Integration.Abstractions;
 using SmkDoc.Domain.Common;
@@ -116,11 +118,40 @@ public sealed class DatasetExecutionAdapter(
         await bulkhead.WaitAsync(ct);
         try
         {
-            return await ExecuteWithSocketResetRetryAsync(strategy, input, ct);
+            return await ExecuteWithFaultTranslationAsync(connection.Provider, strategy, input, ct);
         }
         finally
         {
             bulkhead.Release();
+        }
+    }
+
+    internal static async Task<DatasetExecutionResult> ExecuteWithFaultTranslationAsync(
+        DatabaseProvider provider,
+        ISqlDriverStrategy strategy,
+        SqlQueryExecutionInput input,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await ExecuteWithSocketResetRetryAsync(strategy, input, ct);
+        }
+        catch (Exception ex) when (ex is not DomainException
+            and not AppException
+            and not SecurityViolationException
+            && !(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            if (IsDatabaseTimeout(ex, ct))
+            {
+                throw new TimeoutException($"External dataset query on provider '{provider}' timed out.", ex);
+            }
+
+            if (ex is DbException or SocketException or IOException)
+            {
+                throw ExternalServiceException.Unavailable($"ExternalDatabase:{provider}", ex);
+            }
+
+            throw;
         }
     }
 
@@ -137,6 +168,27 @@ public sealed class DatasetExecutionAdapter(
         {
             return await strategy.ExecuteReadOnlyAsync(input, ct);
         }
+    }
+
+    private static bool IsDatabaseTimeout(Exception ex, CancellationToken ct)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException || (current is OperationCanceledException && !ct.IsCancellationRequested))
+            {
+                return true;
+            }
+
+            if (current is DbException dbEx
+                && (string.Equals(dbEx.SqlState, "57014", StringComparison.Ordinal)
+                    || dbEx.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                    || dbEx.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsTransientSocketReset(Exception ex)

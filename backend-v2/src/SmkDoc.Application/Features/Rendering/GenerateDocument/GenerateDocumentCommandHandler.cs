@@ -55,6 +55,7 @@ public sealed class GenerateDocumentCommandHandler(
 
     private async Task<SynthesizedArtifact> SynthesizeOrRecordFailureAsync(SynthesisContext ctx, CancellationToken ct)
     {
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             return await synthesizer.SynthesizeAndUploadAsync(
@@ -74,13 +75,15 @@ public sealed class GenerateDocumentCommandHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            stopwatch.Stop();
+            var elapsedMs = (int)Math.Clamp(stopwatch.ElapsedMilliseconds, 0, int.MaxValue);
             var classified = ExceptionClassifier.Classify(ex);
-            await TryPersistFailureLogAsync(ctx, classified.ErrorCode);
+            await TryPersistFailureLogAsync(ctx, classified.ErrorCode, elapsedMs);
             throw;
         }
     }
 
-    private async Task TryPersistFailureLogAsync(SynthesisContext ctx, string errorCode)
+    private async Task TryPersistFailureLogAsync(SynthesisContext ctx, string errorCode, int renderDurationMs)
     {
         AuditPayloadPreparation? audit = null;
         try
@@ -104,7 +107,7 @@ public sealed class GenerateDocumentCommandHandler(
                     PayloadSizeBytes = audit.PayloadSizeBytes,
                     PayloadInlineJson = audit.PayloadInlineJson,
                     PayloadStorageKey = audit.PayloadStorageKey,
-                    RenderDurationMs = 0,
+                    RenderDurationMs = Math.Max(0, renderDurationMs),
                     ErrorCode = errorCode,
                 },
                 ctx.Now));

@@ -4,6 +4,7 @@ using Scriban;
 using Scriban.Runtime;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Domain.Rendering;
+using SmkDoc.Infrastructure.Storage;
 
 namespace SmkDoc.Infrastructure.Rendering;
 
@@ -33,8 +34,17 @@ public sealed partial class XlsxRenderEngine : IRenderEngine
             return;
         }
 
-        workbook.SaveAs(destination);
-        destination.Position = 0;
+        if (destination.CanSeek && destination.CanRead)
+        {
+            workbook.SaveAs(destination);
+            destination.Position = 0;
+            return;
+        }
+
+        await using var spool = new HybridSpoolStream();
+        workbook.SaveAs(spool);
+        spool.Position = 0;
+        await spool.CopyToAsync(destination, ct);
     }
 
     private static void ProcessWorksheet(IXLWorksheet worksheet, TemplateContext context, bool isPreview)

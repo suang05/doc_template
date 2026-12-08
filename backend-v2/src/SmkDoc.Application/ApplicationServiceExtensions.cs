@@ -16,7 +16,6 @@ public static class ApplicationServiceExtensions
 
         services.AddScoped<ITemplateAuthoringPolicy, TemplateAuthoringPolicy>();
         services.AddScoped<IRenderingPolicy, RenderingPolicy>();
-        services.AddScoped<IBatchJobProcessor, BatchJobProcessor>();
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddMediatR(cfg =>
         {

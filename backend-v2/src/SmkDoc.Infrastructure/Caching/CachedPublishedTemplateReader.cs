@@ -38,18 +38,33 @@ public sealed class CachedPublishedTemplateReader(
         CancellationToken ct)
     {
         var id = (TemplateId)templateId;
-        var template = await RlsQueryRunner.RunAsync(
+        var row = await RlsQueryRunner.RunAsync(
             dbContext,
-            () => dbContext.Templates.AsNoTracking().Include(t => t.Versions).SingleOrDefaultAsync(t => t.Id == id, ct),
+            () => dbContext.TemplateVersions
+                .AsNoTracking()
+                .Where(v => v.TemplateId == id
+                    && v.VersionNumber == versionNumber
+                    && v.Status != TemplateVersionStatus.Draft)
+                .Join(
+                    dbContext.Templates.AsNoTracking(),
+                    v => v.TemplateId,
+                    t => t.Id,
+                    (v, t) => new ManifestProjection(
+                        t.Id.Value,
+                        t.TenantId.Value,
+                        t.Slug.Value,
+                        t.IsActive,
+                        v.VersionNumber,
+                        v.Format,
+                        v.StorageKey,
+                        v.Sha256Hex.Value,
+                        v.VariableSchema,
+                        v.RenderProfile,
+                        EF.Property<List<DatasetBinding>>(v, "_datasetBindings")))
+                .SingleOrDefaultAsync(ct),
             ct);
 
-        if (template is null)
-        {
-            return null;
-        }
-
-        var version = template.Versions.SingleOrDefault(v => v.VersionNumber == versionNumber);
-        return version is null ? null : MapManifest(template, version);
+        return row is null ? null : MapManifest(row);
     }
 
     private async Task<PublishedTemplateManifest?> LoadFromDbBySlugAsync(
@@ -58,48 +73,65 @@ public sealed class CachedPublishedTemplateReader(
         CancellationToken ct)
     {
         var slugVo = TemplateSlug.Create(normalizedSlug);
-        var template = await RlsQueryRunner.RunAsync(
+        var row = await RlsQueryRunner.RunAsync(
             dbContext,
-            () => dbContext.Templates.AsNoTracking().Include(t => t.Versions).SingleOrDefaultAsync(t => t.Slug == slugVo, ct),
+            () => dbContext.Templates
+                .AsNoTracking()
+                .Where(t => t.Slug == slugVo)
+                .Join(
+                    dbContext.TemplateVersions.AsNoTracking(),
+                    t => new { TemplateId = t.Id, VersionNumber = explicitVersion ?? t.PublishedVersionNumber },
+                    v => new { v.TemplateId, VersionNumber = (int?)v.VersionNumber },
+                    (t, v) => new { t, v })
+                .Where(x => x.v.Status != TemplateVersionStatus.Draft)
+                .Select(x => new ManifestProjection(
+                    x.t.Id.Value,
+                    x.t.TenantId.Value,
+                    x.t.Slug.Value,
+                    x.t.IsActive,
+                    x.v.VersionNumber,
+                    x.v.Format,
+                    x.v.StorageKey,
+                    x.v.Sha256Hex.Value,
+                    x.v.VariableSchema,
+                    x.v.RenderProfile,
+                    EF.Property<List<DatasetBinding>>(x.v, "_datasetBindings")))
+                .SingleOrDefaultAsync(ct),
             ct);
 
-        if (template is null)
-        {
-            return null;
-        }
-
-        var versionNumber = explicitVersion ?? template.PublishedVersionNumber;
-        if (versionNumber is null)
-        {
-            return null;
-        }
-
-        var version = template.Versions.SingleOrDefault(v => v.VersionNumber == versionNumber.Value);
-        if (version is null || version.Status == TemplateVersionStatus.Draft)
-        {
-            return null;
-        }
-
-        return MapManifest(template, version);
+        return row is null ? null : MapManifest(row);
     }
 
-    private static PublishedTemplateManifest MapManifest(Template template, TemplateVersion version) =>
+    private static PublishedTemplateManifest MapManifest(ManifestProjection row) =>
         new()
         {
-            TemplateId = template.Id.Value,
-            TenantId = template.TenantId.Value,
-            Slug = template.Slug.Value,
-            VersionNumber = version.VersionNumber,
-            Format = version.Format.ToString(),
-            StorageKey = version.StorageKey,
-            Sha256Hex = version.Sha256Hex.Value,
-            VariableSchemaJson = version.VariableSchema,
-            RenderProfile = version.RenderProfile.ToDto(),
-            DatasetBindings = [.. version.DatasetBindings.Select(b => new DatasetBindingDto
+            TemplateId = row.TemplateId,
+            TenantId = row.TenantId,
+            Slug = row.Slug,
+            VersionNumber = row.VersionNumber,
+            Format = row.Format.ToString(),
+            StorageKey = row.StorageKey,
+            Sha256Hex = row.Sha256Hex,
+            VariableSchemaJson = row.VariableSchema,
+            RenderProfile = row.RenderProfile.ToDto(),
+            DatasetBindings = [.. row.DatasetBindings.Select(b => new DatasetBindingDto
             {
                 Alias = b.Alias,
                 ParameterMap = b.ParameterMap,
             })],
-            IsActive = template.IsActive,
+            IsActive = row.IsActive,
         };
+
+    private sealed record ManifestProjection(
+        Guid TemplateId,
+        Guid TenantId,
+        string Slug,
+        bool IsActive,
+        int VersionNumber,
+        TemplateFormat Format,
+        string StorageKey,
+        string Sha256Hex,
+        string VariableSchema,
+        RenderProfile RenderProfile,
+        List<DatasetBinding> DatasetBindings);
 }

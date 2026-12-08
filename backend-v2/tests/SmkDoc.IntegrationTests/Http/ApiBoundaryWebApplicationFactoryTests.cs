@@ -9,7 +9,10 @@ using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.IdentityModel.Tokens;
+using SmkDoc.Domain.Authoring;
+using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Identity;
+using SmkDoc.Domain.Tenancy;
 using SmkDoc.IntegrationTests.Fixtures;
 using Xunit;
 
@@ -136,19 +139,125 @@ public sealed class ApiBoundaryWebApplicationFactoryTests(PostgresIntegrationFix
     }
 
     [Fact]
-    public async Task MissingRequiredBodyFields_Returns_Rfc9457_ProblemJson()
+    public async Task MissingRequiredBodyFields_Returns_422_ValidationFailed_With_Rfc6901_Pointers()
     {
         using var content = new StringContent("{}", Encoding.UTF8, "application/json");
         using var response = await _client.PostAsync(new Uri("/api/v1/auth/login", UriKind.Relative), content);
 
-        Assert.True(
-            response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity,
-            $"Expected 400 or 422, got {(int)response.StatusCode}.");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
 
         using var doc = await ParseJsonAsync(response);
-        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("errorCode").GetString()));
+        Assert.Equal("VALIDATION_FAILED", doc.RootElement.GetProperty("errorCode").GetString());
         Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("traceId").GetString()));
+        var errors = doc.RootElement.GetProperty("errors");
+        Assert.True(errors.GetArrayLength() >= 2);
+        var pointers = errors.EnumerateArray().Select(e => e.GetProperty("pointer").GetString()).ToList();
+        Assert.Contains("/email", pointers);
+        Assert.Contains("/password", pointers);
+    }
+
+    [Fact]
+    public async Task IfMatch_Missing_Returns_428_And_Stale_Returns_412_Rfc9457_ProblemJson()
+    {
+        var now = TimeProvider.System.GetUtcNow();
+        var tenant = Tenant.Create(TenantSlug.Create("http-ifmatch"), "HTTP IfMatch Tenant", quota: null, now);
+        var user = User.Create(
+            EmailAddress.Create("ifmatch-admin@example.com"),
+            "hashed-password-placeholder",
+            "IfMatch Admin",
+            SystemRole.SuperAdmin,
+            now);
+        var tplId = TemplateId.New();
+        var template = Template.CreateWithId(
+            tplId,
+            new TemplateCreationInput
+            {
+                TenantId = tenant.Id,
+                Slug = TemplateSlug.Create("ifmatch-tpl"),
+                Name = "IfMatch Template",
+                InitialVersion = new TemplateVersionCreationInput
+                {
+                    Format = TemplateFormat.Html,
+                    StorageKey = $"tenants/{tenant.Id.Value:D}/templates/{tplId.Value:D}/v1/template.html",
+                    Sha256 = Sha256Hash.Create(new string('5', 64)),
+                    VariableSchemaJson = "{}",
+                },
+            },
+            now);
+
+        await using (var migDb = pgFixture.CreateMigratorDbContext())
+        {
+            migDb.Tenants.Add(tenant);
+            migDb.Users.Add(user);
+            migDb.Templates.Add(template);
+            await migDb.SaveChangesAsync();
+        }
+
+        var token = MintPortalJwt(user.Id.Value);
+
+        // 1. Missing If-Match -> 428 PRECONDITION_REQUIRED
+        using var missingReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/templates/{tplId.Value:D}")
+        {
+            Content = new StringContent("""{"name":"Renamed"}""", Encoding.UTF8, "application/json"),
+        };
+        missingReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        missingReq.Headers.Add("Tenant-Id", tenant.Id.Value.ToString("D"));
+
+        using var missingResp = await _client.SendAsync(missingReq);
+        Assert.Equal(HttpStatusCode.PreconditionRequired, missingResp.StatusCode);
+        Assert.Equal("application/problem+json", missingResp.Content.Headers.ContentType?.MediaType);
+        using var missingDoc = await ParseJsonAsync(missingResp);
+        Assert.Equal("PRECONDITION_REQUIRED", missingDoc.RootElement.GetProperty("errorCode").GetString());
+
+        // 2. Stale If-Match -> 412 PRECONDITION_FAILED
+        using var staleReq = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/templates/{tplId.Value:D}")
+        {
+            Content = new StringContent("""{"name":"Renamed"}""", Encoding.UTF8, "application/json"),
+        };
+        staleReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        staleReq.Headers.Add("Tenant-Id", tenant.Id.Value.ToString("D"));
+        staleReq.Headers.TryAddWithoutValidation("If-Match", "\"999\"");
+
+        using var staleResp = await _client.SendAsync(staleReq);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, staleResp.StatusCode);
+        Assert.Equal("application/problem+json", staleResp.Content.Headers.ContentType?.MediaType);
+        using var staleDoc = await ParseJsonAsync(staleResp);
+        Assert.Equal("PRECONDITION_FAILED", staleDoc.RootElement.GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task MultipartEndpoint_JsonContentType_Returns_415_Rfc9457_ProblemJson()
+    {
+        var now = TimeProvider.System.GetUtcNow();
+        var tenant = Tenant.Create(TenantSlug.Create("http-multipart"), "HTTP Multipart Tenant", quota: null, now);
+        var user = User.Create(
+            EmailAddress.Create("multipart-admin@example.com"),
+            "hashed-password-placeholder",
+            "Multipart Admin",
+            SystemRole.SuperAdmin,
+            now);
+
+        await using (var migDb = pgFixture.CreateMigratorDbContext())
+        {
+            migDb.Tenants.Add(tenant);
+            migDb.Users.Add(user);
+            await migDb.SaveChangesAsync();
+        }
+
+        var token = MintPortalJwt(user.Id.Value);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/staged-templates")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("Tenant-Id", tenant.Id.Value.ToString("D"));
+
+        using var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var doc = await ParseJsonAsync(response);
+        Assert.Equal("UNSUPPORTED_MEDIA_TYPE", doc.RootElement.GetProperty("errorCode").GetString());
     }
 
     [Fact]

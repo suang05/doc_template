@@ -50,6 +50,7 @@ internal static class RenderingServiceExtensions
         services.AddSingleton<IRenderEngine, XlsxRenderEngine>();
         services.AddSingleton<IRenderEngineFactory, RenderEngineFactory>();
         services.AddScoped<IDocumentSynthesizer, DocumentSynthesizer>();
+        services.AddScoped<IBatchJobProcessor, ScopedBatchJobProcessor>();
 
         // Messaging, Outbox & Retention
         services.AddScoped<PostgresDocumentJobQueue>();

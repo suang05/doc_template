@@ -78,6 +78,7 @@ public sealed class CommitStagedTemplateCommandHandler(
     {
         var entity = await templateRepository.FindByIdWithVersionsAsync((TemplateId)targetTemplateId, ct)
             ?? throw NotFoundException.For<Template>(targetTemplateId);
+        entity.EnsureActive();
 
         var versionId = Guid.CreateVersion7();
         var permanentKey = await assetIngestor.PromoteStagedAsync(ctx.Staged, entity.Id.Value, versionId, ct);

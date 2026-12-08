@@ -17,10 +17,7 @@ public interface IBatchJobProcessor
         CancellationToken ct);
 
     Task RecordFailedItemLogAsync(
-        DocumentJob job,
-        DocumentJobItem item,
-        PublishedTemplateManifest manifest,
-        string errorCode,
+        BatchItemFailureLogInput input,
         CancellationToken ct);
 
     Task<BatchArchiveResult> PackageArchiveAsync(BatchArchiveInput input, CancellationToken ct);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using MediatR;
 using SmkDoc.Application.Common.Exceptions;
@@ -106,6 +107,7 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
 
     private async Task<string?> ProcessSingleItemAsync(BatchRunState state, DocumentJobItem item, CancellationToken ct)
     {
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             var outcome = await batchProcessor.ProcessItemAsync(state.Job, item, state.Manifest, ct);
@@ -125,14 +127,25 @@ public sealed class ProcessClaimedDocumentJobCommandHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            stopwatch.Stop();
+            var elapsedMs = (int)Math.Clamp(stopwatch.ElapsedMilliseconds, 0, int.MaxValue);
             var classified = ExceptionClassifier.Classify(ex);
             if (classified.RetryPolicy == WorkerRetryPolicy.Transient)
             {
                 return classified.ErrorCode;
             }
 
-            state.Job.RecordItemFailed(item.ItemIndex, classified.ErrorCode, classified.Detail, policy.UtcNow);
-            await batchProcessor.RecordFailedItemLogAsync(state.Job, item, state.Manifest, classified.ErrorCode, ct);
+            state.Job.RecordItemFailed(item.ItemIndex, classified.ErrorCode, classified.Detail, elapsedMs, policy.UtcNow);
+            await batchProcessor.RecordFailedItemLogAsync(
+                new BatchItemFailureLogInput
+                {
+                    Job = state.Job,
+                    Item = item,
+                    Manifest = state.Manifest,
+                    ErrorCode = classified.ErrorCode,
+                    RenderDurationMs = elapsedMs,
+                },
+                ct);
             await unitOfWork.CommitAsync(ct);
             state.FailedItems.Add(new BatchManifestFailedItem
             {
