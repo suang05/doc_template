@@ -103,6 +103,7 @@ Single source mapped by `GlobalExceptionHandler` (HTTP) and `DocumentJobWorker` 
 | `ForbiddenException` (Role / Scope / Suspended) | Middleware/App | `FORBIDDEN` / `INSUFFICIENT_KEY_SCOPE` / `TENANT_SUSPENDED` | `403` | Terminal | Explicit permission msg |
 | `SecurityViolationException` (SSRF / Egress) | Infra | `EGRESS_DENIED` | `403` | Terminal | **Coarsened** (no private IP/DNS) |
 | `NotFoundException` (Missing OR Foreign Tenant) | App | `NOT_FOUND` | `404` | Terminal | `"Resource '{id}' was not found."` |
+| Unsupported HTTP verb on matched route | Api | `METHOD_NOT_ALLOWED` | `405` | Terminal | Unsupported HTTP method message |
 | `ConflictException` / `BusinessRuleViolationException` | Domain/App | `RESOURCE_CONFLICT` / `DUPLICATE_SLUG` / `IDEMPOTENCY_IN_PROGRESS` | `409` | Terminal | Domain invariant msg (`Retry-After: 2` if in-progress) |
 | `ConcurrencyVersionMismatchException` / `PreconditionFailedException` | Domain/App/Infra | `PRECONDITION_FAILED` | `412` | Transient | Reload and retry message |
 | Body > 5 MB or upload > 20 MB | Kestrel/Api | `PAYLOAD_TOO_LARGE` | `413` | Terminal | Size limit message |

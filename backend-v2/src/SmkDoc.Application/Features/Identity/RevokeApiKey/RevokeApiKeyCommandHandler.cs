@@ -19,7 +19,7 @@ public sealed class RevokeApiKeyCommandHandler(
 
         apiKey.Revoke(timeProvider.GetUtcNow());
         await unitOfWork.CommitAsync(cancellationToken);
-        await apiKeyAuthenticator.InvalidatePrefixAsync(apiKey.KeyPrefix, cancellationToken);
+        await apiKeyAuthenticator.InvalidatePrefixAsync(apiKey.KeyPrefix, CancellationToken.None);
         return Unit.Value;
     }
 }

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
@@ -13,6 +14,7 @@ using SmkDoc.Domain.Authoring;
 using SmkDoc.Domain.Common;
 using SmkDoc.Domain.Identity;
 using SmkDoc.Domain.Tenancy;
+using SmkDoc.Infrastructure.Persistence.Entities;
 using SmkDoc.IntegrationTests.Fixtures;
 using Xunit;
 
@@ -277,9 +279,21 @@ public sealed class ApiBoundaryWebApplicationFactoryTests(PostgresIntegrationFix
             SystemRole.SuperAdmin,
             now);
 
+        const string rawRefreshToken = "lifecycle-refresh-token-secret-value-0123456789";
+        var tokenHashHex = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawRefreshToken)));
+
         await using (var migDb = pgFixture.CreateMigratorDbContext())
         {
             migDb.Users.AddRange(admin, target);
+            migDb.RefreshTokens.Add(new RefreshTokenEntity
+            {
+                Id = Guid.CreateVersion7(),
+                UserId = target.Id,
+                FamilyId = Guid.CreateVersion7(),
+                TokenHash = tokenHashHex,
+                ExpiresAt = now.AddDays(7),
+                CreatedAt = now,
+            });
             await migDb.SaveChangesAsync();
         }
 
@@ -294,11 +308,22 @@ public sealed class ApiBoundaryWebApplicationFactoryTests(PostgresIntegrationFix
         using var deactivateDoc = await ParseJsonAsync(deactivateResp);
         Assert.False(deactivateDoc.RootElement.GetProperty("data").GetProperty("isActive").GetBoolean());
 
+        // 1b. Repeated deactivate on already-inactive user -> 409 RESOURCE_CONFLICT
+        using var repeatDeactivateReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/management/users/{target.Id.Value:D}:deactivate");
+        repeatDeactivateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var repeatDeactivateResp = await _client.SendAsync(repeatDeactivateReq);
+        Assert.Equal(HttpStatusCode.Conflict, repeatDeactivateResp.StatusCode);
+
         // 2. Target user's existing JWT is immediately blocked (Tier A 0ms staleness) -> 401 UNAUTHORIZED
         using var blockedReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/management/users");
         blockedReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", targetToken);
         using var blockedResp = await _client.SendAsync(blockedReq);
         Assert.Equal(HttpStatusCode.Unauthorized, blockedResp.StatusCode);
+
+        // 2b. Target user's pre-existing refresh token was revoked on deactivation -> 401 UNAUTHORIZED
+        using var refreshContent = new StringContent($$"""{"refreshToken":"{{rawRefreshToken}}"}""", Encoding.UTF8, "application/json");
+        using var refreshResp = await _client.PostAsync(new Uri("/api/v1/auth/refresh", UriKind.Relative), refreshContent);
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshResp.StatusCode);
 
         // 3. Re-activate target user -> 200 OK, isActive == true
         using var activateReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/management/users/{target.Id.Value:D}:activate");
@@ -307,6 +332,11 @@ public sealed class ApiBoundaryWebApplicationFactoryTests(PostgresIntegrationFix
         Assert.Equal(HttpStatusCode.OK, activateResp.StatusCode);
         using var activateDoc = await ParseJsonAsync(activateResp);
         Assert.True(activateDoc.RootElement.GetProperty("data").GetProperty("isActive").GetBoolean());
+
+        // 3b. Even after re-activation, the refresh token revoked during deactivation stays revoked -> 401 UNAUTHORIZED
+        using var refreshAfterActivateContent = new StringContent($$"""{"refreshToken":"{{rawRefreshToken}}"}""", Encoding.UTF8, "application/json");
+        using var refreshAfterActivateResp = await _client.PostAsync(new Uri("/api/v1/auth/refresh", UriKind.Relative), refreshAfterActivateContent);
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterActivateResp.StatusCode);
 
         // 4. Target user's JWT works again -> 200 OK
         using var restoredReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/management/users");

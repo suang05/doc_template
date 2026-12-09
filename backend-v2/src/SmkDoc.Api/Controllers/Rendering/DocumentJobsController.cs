@@ -37,7 +37,7 @@ public sealed class DocumentJobsController(ISender sender) : ControllerBase
 
     /// <summary>Enqueues an asynchronous batch rendering job (1..500 items, Pipeline C, Idempotency-Key required).</summary>
     [HttpPost(Name = "Rendering_EnqueueDocumentJob")]
-    [RateLimitPolicy("rendering-batch", permitLimit: 20, windowSeconds: 60)]
+    [RateLimitPolicy(RateLimitPolicies.RenderingBatch, permitLimit: 20, windowSeconds: 60)]
     [RequestSizeLimit(MaxJsonBodyBytes)]
     [ProducesResponseType<ApiResponse<DocumentJobStatusDto>>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> Enqueue(

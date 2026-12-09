@@ -26,18 +26,9 @@ public sealed class DeactivateManagementUserCommandHandler(
         var now = timeProvider.GetUtcNow();
         user.Deactivate(now);
         await unitOfWork.CommitAsync(cancellationToken);
-        await refreshTokenStore.RevokeAllForUserAsync(request.UserId, now, cancellationToken);
-        await userStatusReader.InvalidateAsync(request.UserId, cancellationToken);
+        await refreshTokenStore.RevokeAllForUserAsync(request.UserId, now, CancellationToken.None);
+        await userStatusReader.InvalidateAsync(request.UserId, CancellationToken.None);
 
-        return new UserSummaryDto
-        {
-            Id = user.Id.Value,
-            Email = user.Email.Value,
-            DisplayName = user.DisplayName,
-            SystemRole = user.SystemRole.ToString(),
-            IsActive = user.IsActive,
-            Version = user.Version,
-            CreatedAt = user.CreatedAt,
-        };
+        return user.ToSummaryDto();
     }
 }

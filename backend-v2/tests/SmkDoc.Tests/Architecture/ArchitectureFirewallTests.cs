@@ -683,6 +683,20 @@ public sealed partial class ArchitectureFirewallTests
             .Where(t => t.IsInterface && t.IsPublic && !t.IsGenericTypeDefinition)
             .OrderBy(t => t.FullName, StringComparer.Ordinal);
 
+        Assembly[] prodAssemblies =
+        [
+            DomainAssembly,
+            ApplicationAssembly,
+            InfrastructureAssembly,
+            ApiAssembly,
+            WorkerAssembly,
+            MigratorAssembly,
+        ];
+        var prodClasses = prodAssemblies
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t.IsClass && !t.IsAbstract)
+            .ToList();
+
         var violations = new List<string>();
         foreach (var iface in portInterfaces)
         {
@@ -691,9 +705,14 @@ public sealed partial class ArchitectureFirewallTests
                 .ToList();
 
             var declarationPattern = new Regex($@"\binterface\s+{Regex.Escape(iface.Name)}\b", RegexOptions.Compiled);
-            var implementationPattern = new Regex($@":[^\{{\r\n]*\b{Regex.Escape(iface.Name)}\b", RegexOptions.Compiled);
+            var implementingTypePatterns = prodClasses
+                .Where(c => iface.IsAssignableFrom(c))
+                .Select(c => new Regex($@"\bclass\s+{Regex.Escape(c.Name)}\b", RegexOptions.Compiled))
+                .ToList();
+
             var consumerFiles = sourceFiles
-                .Where(f => !declarationPattern.IsMatch(f.Content) && !implementationPattern.IsMatch(f.Content))
+                .Where(f => !declarationPattern.IsMatch(f.Content)
+                    && !implementingTypePatterns.Any(p => p.IsMatch(f.Content)))
                 .ToList();
 
             foreach (var method in methods)

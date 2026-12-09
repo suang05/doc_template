@@ -79,12 +79,22 @@ public sealed class User : AggregateRoot<UserId>
 
     public void Deactivate(DateTimeOffset now)
     {
+        if (!IsActive)
+        {
+            throw new BusinessRuleViolationException("User is already inactive.", ErrorCodes.ResourceConflict);
+        }
+
         IsActive = false;
         SetUpdated(now);
     }
 
     public void Activate(DateTimeOffset now)
     {
+        if (IsActive)
+        {
+            throw new BusinessRuleViolationException("User is already active.", ErrorCodes.ResourceConflict);
+        }
+
         IsActive = true;
         SetUpdated(now);
     }

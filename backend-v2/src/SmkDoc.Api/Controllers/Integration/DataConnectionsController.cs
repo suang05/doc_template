@@ -96,7 +96,7 @@ public sealed class DataConnectionsController(ISender sender) : ControllerBase
 
     /// <summary>Validates egress policy, pins the resolved IP, and probes read-only database connectivity.</summary>
     [HttpPost("{id:guid}:test", Name = "Integration_TestDataConnection")]
-    [RateLimitPolicy("integration-probe", permitLimit: 20, windowSeconds: 60)]
+    [RateLimitPolicy(RateLimitPolicies.IntegrationProbe, permitLimit: 20, windowSeconds: 60)]
     [ProducesResponseType<ApiResponse<ConnectivityCheckDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Test(Guid id, CancellationToken ct)
     {

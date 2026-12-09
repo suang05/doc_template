@@ -20,7 +20,7 @@ public sealed class SuspendTenantCommandHandler(
 
         tenant.Suspend(timeProvider.GetUtcNow());
         await unitOfWork.CommitAsync(cancellationToken);
-        await tenantStatusReader.InvalidateAsync(request.TenantId, cancellationToken);
+        await tenantStatusReader.InvalidateAsync(request.TenantId, CancellationToken.None);
         return tenant.ToDto();
     }
 }

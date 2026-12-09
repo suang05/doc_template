@@ -43,7 +43,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     /// <summary>Creates a new template with its initial Draft version from a direct multipart upload.</summary>
     [HttpPost(Name = "Authoring_CreateTemplate")]
     [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
-    [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
+    [RateLimitPolicy(RateLimitPolicies.AuthoringUpload, permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxTemplateMultipartBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxTemplateMultipartBytes)]
@@ -126,7 +126,7 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     /// <summary>Uploads a new Draft version to an existing template.</summary>
     [HttpPost("{id:guid}/versions", Name = "Authoring_AddTemplateVersion")]
     [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
-    [RateLimitPolicy("authoring-upload", permitLimit: 30, windowSeconds: 60)]
+    [RateLimitPolicy(RateLimitPolicies.AuthoringUpload, permitLimit: 30, windowSeconds: 60)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxTemplateMultipartBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxTemplateMultipartBytes)]

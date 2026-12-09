@@ -28,7 +28,7 @@ public sealed class DocumentsController(ISender sender) : ControllerBase
 
     /// <summary>Synchronously generates, persists, and audits a document artifact (Pipeline A, Idempotency-Key required).</summary>
     [HttpPost(Name = "Rendering_GenerateDocument")]
-    [RateLimitPolicy("rendering-sync", permitLimit: 60, windowSeconds: 60)]
+    [RateLimitPolicy(RateLimitPolicies.RenderingSync, permitLimit: 60, windowSeconds: 60)]
     [RequestSizeLimit(MaxJsonBodyBytes)]
     [ProducesResponseType<ApiResponse<GenerateDocumentDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> Generate(
@@ -58,7 +58,7 @@ public sealed class DocumentsController(ISender sender) : ControllerBase
 
     /// <summary>Renders an ephemeral stateless document preview with zero DB/MinIO/Log persistence (Pipeline B).</summary>
     [HttpPost("preview", Name = "Rendering_PreviewDocument")]
-    [RateLimitPolicy("rendering-preview", permitLimit: 60, windowSeconds: 60)]
+    [RateLimitPolicy(RateLimitPolicies.RenderingPreview, permitLimit: 60, windowSeconds: 60)]
     [RequestSizeLimit(MaxJsonBodyBytes)]
     [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "application/pdf", "application/octet-stream", "text/html", "text/csv")]
     public async Task<IActionResult> Preview([FromBody] PreviewDocumentRequest request, CancellationToken ct)

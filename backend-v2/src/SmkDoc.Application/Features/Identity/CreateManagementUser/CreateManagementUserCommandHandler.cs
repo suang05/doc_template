@@ -30,15 +30,6 @@ public sealed class CreateManagementUserCommandHandler(
         userRepository.Add(user);
         await unitOfWork.CommitAsync(cancellationToken);
 
-        return new UserSummaryDto
-        {
-            Id = user.Id.Value,
-            Email = user.Email.Value,
-            DisplayName = user.DisplayName,
-            SystemRole = user.SystemRole.ToString(),
-            IsActive = user.IsActive,
-            Version = user.Version,
-            CreatedAt = user.CreatedAt,
-        };
+        return user.ToSummaryDto();
     }
 }

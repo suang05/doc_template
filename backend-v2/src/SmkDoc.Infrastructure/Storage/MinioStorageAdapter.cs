@@ -94,6 +94,7 @@ public sealed class MinioStorageAdapter(
         }
         catch (BucketNotFoundException)
         {
+            // Bucket is lazily created on first UploadAsync; a missing bucket on DownloadAsync means the object does not exist.
             await spool.DisposeAsync();
             throw new ResourceNotFoundException($"Storage object '{objectKey}' was not found.");
         }
