@@ -27,11 +27,11 @@ export const documentsApi = {
       buildTypedApiUrl('/api/v1/documents/{id}/versions', { pathParams: { id: documentId } }),
     ),
 
-  download: (documentId: string, versionNumber?: number) =>
+  download: (documentId: string, version?: number) =>
     apiClientBlob(
       buildTypedApiUrl('/api/v1/documents/{id}/download', {
         pathParams: { id: documentId },
-        query: versionNumber ? { versionNumber } : undefined,
+        query: version ? { version } : undefined,
       }),
     ),
 };

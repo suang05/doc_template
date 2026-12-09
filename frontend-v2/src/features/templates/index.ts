@@ -4,4 +4,5 @@ export {
   useTemplateDetail,
   useTemplateMutations,
   useTemplates,
+  useTemplateVersionSource,
 } from './hooks/useTemplates';

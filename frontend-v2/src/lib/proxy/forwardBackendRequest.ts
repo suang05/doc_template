@@ -1,12 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import type { JWT } from 'next-auth/jwt';
-import { auth } from '@/auth';
-import { shouldRefreshBackendToken } from '@/lib/auth/jwt';
 import {
   applyRotatedTokens,
   attachSessionCookie,
   bffProblemJson,
   clearSessionCookies,
+  ensureFreshSessionToken,
   getBackendInternalUrl,
   readSessionJwt,
   resolveCookieSecure,
@@ -87,39 +85,6 @@ function resolveUpstreamUrl(normalizedPath: string, search: string): string {
   return `${baseUrl}/api/${normalizedPath}${search}`;
 }
 
-interface ProactiveRefreshOutcome {
-  token: JWT | null;
-  rotatedCookie: { cookieName: string; token: JWT } | null;
-  failed: boolean;
-}
-
-async function tryProactiveRefresh(
-  sessionJwt: { token: JWT; cookieName: string } | null,
-): Promise<ProactiveRefreshOutcome> {
-  const token = sessionJwt?.token ?? null;
-  const needsRefresh =
-    sessionJwt &&
-    token?.refreshToken &&
-    typeof token.backendTokenExp === 'number' &&
-    shouldRefreshBackendToken(token.backendTokenExp);
-
-  if (!needsRefresh || !token?.refreshToken) {
-    return { token, rotatedCookie: null, failed: false };
-  }
-
-  try {
-    const rotated = await rotateBackendRefreshToken(token.refreshToken);
-    const updated = applyRotatedTokens(token, rotated);
-    return {
-      token: updated,
-      rotatedCookie: { cookieName: sessionJwt.cookieName, token: updated },
-      failed: false,
-    };
-  } catch {
-    return { token, rotatedCookie: null, failed: true };
-  }
-}
-
 export async function handleProxyRequest(
   req: NextRequest,
   pathSegments: string[],
@@ -131,19 +96,19 @@ export async function handleProxyRequest(
   const normalizedPath = pathSegments.join('/');
   const targetUrl = resolveUpstreamUrl(normalizedPath, req.nextUrl.search);
 
-  const [session, sessionJwt, preparedBody] = await Promise.all([
-    auth(),
+  // Single authoritative HttpOnly JWT read — never race against auth() callback.
+  const [sessionJwt, preparedBody] = await Promise.all([
     readSessionJwt(req),
     prepareRequestBody(req),
   ]);
 
-  const proactive = await tryProactiveRefresh(sessionJwt);
+  const proactive = await ensureFreshSessionToken(sessionJwt);
   const currentToken = proactive.token;
   let rotatedCookie = proactive.rotatedCookie;
   let shouldClearCookies = proactive.failed;
 
-  const accessToken = currentToken?.backendToken ?? session?.backendToken ?? null;
-  const fallbackTenantId = currentToken?.tenantId ?? session?.user?.tenantId ?? null;
+  const accessToken = currentToken?.backendToken ?? null;
+  const fallbackTenantId = currentToken?.tenantId ?? null;
   const initialHeaders = buildUpstreamHeaders(req, accessToken, fallbackTenantId, normalizedPath);
 
   let backendResponse: Response;

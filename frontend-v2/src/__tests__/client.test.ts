@@ -28,6 +28,12 @@ describe('API Client & RFC 9457 ProblemDetails Parity', () => {
     ).toBe(
       '/api/proxy/v1/management/audit-logs?tenantId=11111111-1111-1111-1111-111111111111&limit=25',
     );
+    expect(
+      buildTypedApiUrl('/api/v1/documents/{id}/download', {
+        pathParams: { id: 'doc-1' },
+        query: { version: 2 },
+      }),
+    ).toBe('/api/proxy/v1/documents/doc-1/download?version=2');
   });
 
   it('attaches Tenant-Id, If-Match, and Idempotency-Key headers cleanly', async () => {

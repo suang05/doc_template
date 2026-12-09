@@ -14,6 +14,7 @@ const HOP_BY_HOP_REQUEST_HEADERS = new Set([
   'proxy-authorization',
   'proxy-connection',
   'content-length',
+  'cookie',
 ]);
 
 const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
@@ -63,6 +64,8 @@ export function buildUpstreamHeaders(
   });
 
   headers.delete('x-api-key');
+  // Never trust client-supplied Tenant-Id; bind strictly from verified HttpOnly session/cookie.
+  headers.delete('Tenant-Id');
 
   if (accessToken) {
     headers.set('Authorization', `Bearer ${accessToken}`);
@@ -71,16 +74,13 @@ export function buildUpstreamHeaders(
   }
 
   if (isTenantContextExemptPath(normalizedPath)) {
-    headers.delete('Tenant-Id');
     return headers;
   }
 
-  if (!headers.has('Tenant-Id')) {
-    const activeTenantCookie = req.cookies.get(ACTIVE_TENANT_COOKIE)?.value;
-    const resolvedTenantId = activeTenantCookie || fallbackTenantId;
-    if (resolvedTenantId) {
-      headers.set('Tenant-Id', resolvedTenantId);
-    }
+  const activeTenantCookie = req.cookies.get(ACTIVE_TENANT_COOKIE)?.value;
+  const resolvedTenantId = activeTenantCookie || fallbackTenantId;
+  if (resolvedTenantId) {
+    headers.set('Tenant-Id', resolvedTenantId);
   }
 
   return headers;

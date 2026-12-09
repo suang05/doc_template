@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using SmkDoc.Api.Binders;
 using SmkDoc.Api.Contracts.Authoring;
 using SmkDoc.Api.Contracts.Common;
+using SmkDoc.Api.Filters;
 using SmkDoc.Api.Security;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Application.Features.Authoring.AddTemplateVersion;
 using SmkDoc.Application.Features.Authoring.CreateTemplate;
 using SmkDoc.Application.Features.Authoring.DeactivateTemplate;
 using SmkDoc.Application.Features.Authoring.DeleteTemplate;
+using SmkDoc.Application.Features.Authoring.DownloadTemplateVersionSource;
 using SmkDoc.Application.Features.Authoring.GetTemplateById;
 using SmkDoc.Application.Features.Authoring.ListTemplates;
 using SmkDoc.Application.Features.Authoring.ListTemplateVersions;
@@ -121,6 +123,23 @@ public sealed class TemplatesController(ISender sender) : ControllerBase
     {
         var versions = await sender.Send(new ListTemplateVersionsQuery(id), ct);
         return Ok(new ApiResponse<IReadOnlyList<TemplateVersionDto>>(versions));
+    }
+
+    /// <summary>Streams the raw source file (.html, .docx, or .xlsx) for a specific template version.</summary>
+    [HttpGet("{id:guid}/versions/{versionNumber:int}/source", Name = "Authoring_DownloadTemplateVersionSource")]
+    [Authorize(Policy = AuthorizationPolicies.CanManageTemplates)]
+    [ProducesResponseType(
+        typeof(FileStreamResult),
+        StatusCodes.Status200OK,
+        "text/html",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/octet-stream")]
+    public async Task<IActionResult> DownloadVersionSource(Guid id, int versionNumber, CancellationToken ct)
+    {
+        var binary = await sender.Send(new DownloadTemplateVersionSourceQuery(id, versionNumber), ct);
+        BinaryDownloadHeaders.Apply(Response, binary, inline: false);
+        return File(binary.Content, binary.ContentType);
     }
 
     /// <summary>Uploads a new Draft version to an existing template.</summary>

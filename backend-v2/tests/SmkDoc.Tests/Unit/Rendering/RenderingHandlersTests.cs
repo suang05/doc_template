@@ -3,6 +3,7 @@ using System.Text;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Common.Models;
 using SmkDoc.Application.Features.Authoring.Abstractions;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Application.Features.Rendering.CancelDocumentJob;

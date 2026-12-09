@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using MediatR;
 using SmkDoc.Application.Common.Interfaces;
+using SmkDoc.Application.Common.Models;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 using SmkDoc.Domain.Common.Exceptions;
 using SmkDoc.Domain.Rendering;

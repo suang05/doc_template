@@ -32,10 +32,14 @@ export function decodeBackendJwt(token: string): BackendJwtPayload | null {
 
 const TOKEN_REFRESH_THRESHOLD_SEC = 60;
 
+/**
+ * Returns true strictly when the backend access JWT is within 60s of expiry.
+ * Does NOT rotate on session `update()` calls so `/api/auth/active-tenant` and
+ * `/api/auth/refresh` never cause double refresh-token rotation.
+ */
 export function shouldRefreshBackendToken(
   backendTokenExp: number,
-  trigger?: string,
   nowMs: number = Date.now(),
 ): boolean {
-  return trigger === 'update' || nowMs >= (backendTokenExp - TOKEN_REFRESH_THRESHOLD_SEC) * 1000;
+  return nowMs >= (backendTokenExp - TOKEN_REFRESH_THRESHOLD_SEC) * 1000;
 }

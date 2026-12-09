@@ -806,6 +806,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/templates/{id}/versions/{versionNumber}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Streams the raw source file (.html, .docx, or .xlsx) for a specific template version. */
+        get: operations["Authoring_DownloadTemplateVersionSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/templates/{id}:publish": {
         parameters: {
             query?: never;
@@ -3385,9 +3402,9 @@ export interface operations {
     Rendering_ListDocumentJobs: {
         parameters: {
             query?: {
-                Cursor?: string;
-                Limit?: number;
-                Status?: string;
+                cursor?: string;
+                limit?: number;
+                status?: string;
             };
             header: {
                 /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
@@ -5099,10 +5116,10 @@ export interface operations {
     Rendering_ListGenerationLogs: {
         parameters: {
             query?: {
-                Cursor?: string;
-                Limit?: number;
-                TemplateSlug?: string;
-                Status?: string;
+                cursor?: string;
+                limit?: number;
+                templateSlug?: string;
+                status?: string;
             };
             header: {
                 /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
@@ -10808,11 +10825,11 @@ export interface operations {
     Authoring_ListTemplates: {
         parameters: {
             query?: {
-                Page?: number;
-                PageSize?: number;
-                Search?: string;
-                Category?: string;
-                Sort?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+                category?: string;
+                sort?: string;
             };
             header: {
                 /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
@@ -11777,6 +11794,161 @@ export interface operations {
                     "text/plain": components["schemas"]["ApiResponseOfTemplateVersionDto"];
                     "application/json": components["schemas"]["ApiResponseOfTemplateVersionDto"];
                     "text/json": components["schemas"]["ApiResponseOfTemplateVersionDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_DownloadTemplateVersionSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+                versionNumber: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": components["schemas"]["FileStreamResult"];
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": components["schemas"]["FileStreamResult"];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": components["schemas"]["FileStreamResult"];
+                    "application/octet-stream": components["schemas"]["FileStreamResult"];
                 };
             };
             /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */

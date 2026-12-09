@@ -1,4 +1,10 @@
-import { apiClient, apiRequestWithMeta, buildTypedApiUrl, formatIfMatch } from '@/lib/api/client';
+import {
+  apiClient,
+  apiClientText,
+  apiRequestWithMeta,
+  buildTypedApiUrl,
+  formatIfMatch,
+} from '@/lib/api/client';
 import type {
   ApiEnvelope,
   CommitStagedTemplateRequest,
@@ -39,6 +45,13 @@ export const templatesApi = {
         ifMatch: formatIfMatch(version),
         body: JSON.stringify(body),
       },
+    ),
+
+  downloadVersionSource: (id: string, versionNumber: number) =>
+    apiClientText(
+      buildTypedApiUrl('/api/v1/templates/{id}/versions/{versionNumber}/source', {
+        pathParams: { id, versionNumber },
+      }),
     ),
 
   uploadVersion: (id: string, version: number, formData: FormData) =>

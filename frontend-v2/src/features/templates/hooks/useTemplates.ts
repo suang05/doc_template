@@ -34,6 +34,19 @@ export function useTemplateDetail(templateId: string | null) {
   });
 }
 
+export function useTemplateVersionSource(
+  templateId: string | null,
+  versionNumber: number | null,
+  enabled: boolean,
+) {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'template-source', templateId, versionNumber],
+    queryFn: () => templatesApi.downloadVersionSource(templateId ?? '', versionNumber ?? 1),
+    enabled: Boolean(tenantId && templateId && versionNumber && enabled),
+  });
+}
+
 export function useTemplateMutations() {
   const { tenantId } = useAuthContext();
   const qc = useQueryClient();
@@ -41,6 +54,7 @@ export function useTemplateMutations() {
   const invalidateOne = (id: string) => {
     void invalidateAll();
     void qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'template', id] });
+    void qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'template-source', id] });
   };
 
   const createMultipart = useMutation({

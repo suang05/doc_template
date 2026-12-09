@@ -1,13 +1,13 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { encode, getToken, type JWT } from 'next-auth/jwt';
 import type { ApiEnvelope, AuthTokensDto } from '@/lib/api/types';
-import { decodeBackendJwt } from './jwt';
+import { decodeBackendJwt, shouldRefreshBackendToken } from './jwt';
 import { InMemoryRefreshLock, type IRefreshLock } from './refreshLock';
 
 export const ACTIVE_TENANT_COOKIE = 'smk_active_tenant_id';
 const STANDARD_SESSION_COOKIE = 'authjs.session-token';
 const SECURE_SESSION_COOKIE = '__Secure-authjs.session-token';
-const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 const DEFAULT_REPLAY_GRACE_MS = 3000;
 
 export function getBackendInternalUrl(): string {
@@ -120,6 +120,43 @@ export function applyRotatedTokens(token: JWT, rotated: RotatedBackendTokens): J
     systemRole: rotated.systemRole || token.systemRole,
     error: null,
   };
+}
+
+export interface FreshSessionOutcome {
+  token: JWT | null;
+  rotatedCookie: { cookieName: string; token: JWT } | null;
+  failed: boolean;
+}
+
+/**
+ * Shared proactive refresh helper (< 60s remaining) used by both BFF proxy and
+ * `/api/auth/active-tenant` so near-expiry tokens never fail spuriously.
+ */
+export async function ensureFreshSessionToken(
+  sessionJwt: ResolvedSessionJwt | null,
+): Promise<FreshSessionOutcome> {
+  const token = sessionJwt?.token ?? null;
+  const needsRefresh =
+    sessionJwt &&
+    token?.refreshToken &&
+    typeof token.backendTokenExp === 'number' &&
+    shouldRefreshBackendToken(token.backendTokenExp);
+
+  if (!needsRefresh || !token?.refreshToken) {
+    return { token, rotatedCookie: null, failed: false };
+  }
+
+  try {
+    const rotated = await rotateBackendRefreshToken(token.refreshToken);
+    const updated = applyRotatedTokens(token, rotated);
+    return {
+      token: updated,
+      rotatedCookie: { cookieName: sessionJwt.cookieName, token: updated },
+      failed: false,
+    };
+  } catch {
+    return { token, rotatedCookie: null, failed: true };
+  }
 }
 
 export function bffProblemJson(

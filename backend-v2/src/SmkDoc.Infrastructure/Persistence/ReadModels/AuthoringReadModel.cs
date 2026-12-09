@@ -120,6 +120,28 @@ public sealed class AuthoringReadModel(AppDbContext dbContext) : ITemplateReadMo
         return versions;
     }
 
+    public Task<TemplateVersionSourceTarget?> FindVersionSourceTargetAsync(
+        Guid templateId,
+        int versionNumber,
+        CancellationToken ct)
+    {
+        var id = (TemplateId)templateId;
+        return RlsQueryRunner.RunAsync(
+            dbContext,
+            () => (
+                from v in dbContext.TemplateVersions.AsNoTracking()
+                join t in dbContext.Templates.AsNoTracking() on v.TemplateId equals t.Id
+                where v.TemplateId == id && v.VersionNumber == versionNumber
+                select new TemplateVersionSourceTarget(
+                    t.Slug.Value,
+                    v.VersionNumber,
+                    v.Format.ToString(),
+                    v.StorageKey,
+                    v.Sha256Hex.Value))
+                .SingleOrDefaultAsync(ct),
+            ct);
+    }
+
     Task<PagedResult<FontDto>> IFontReadModel.ListAsync(int page, int pageSize, string? search, CancellationToken ct) =>
         ListFontsAsync(page, pageSize, search, ct);
 

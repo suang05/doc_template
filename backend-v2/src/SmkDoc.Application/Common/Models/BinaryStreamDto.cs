@@ -1,4 +1,4 @@
-namespace SmkDoc.Application.Features.Rendering.Abstractions;
+namespace SmkDoc.Application.Common.Models;
 
 public sealed record BinaryStreamDto
 {

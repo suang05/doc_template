@@ -9,4 +9,6 @@ public interface ITemplateReadModel
     Task<TemplateDto?> GetByIdAsync(Guid templateId, CancellationToken ct);
 
     Task<IReadOnlyList<TemplateVersionDto>?> ListVersionsAsync(Guid templateId, CancellationToken ct);
+
+    Task<TemplateVersionSourceTarget?> FindVersionSourceTargetAsync(Guid templateId, int versionNumber, CancellationToken ct);
 }

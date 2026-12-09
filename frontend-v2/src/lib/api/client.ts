@@ -58,16 +58,15 @@ export function toBffProxyUrl(urlOrPath: string): string {
 }
 
 /**
- * Type-safe URL builder verified against OpenAPI `paths` and query parameter contracts.
+ * Type-safe URL builder verified strictly against OpenAPI `paths` and query parameter contracts.
  */
 export function buildTypedApiUrl<P extends OpenApiPath>(
   templatePath: P,
   options?: {
     pathParams?: Record<string, string | number>;
-    query?: Partial<Record<string, string | number | boolean | null | undefined>> &
-      (PathQueryParams<P, 'get' & keyof Record<string, unknown>> extends never
-        ? object
-        : Partial<PathQueryParams<P, 'get' & keyof Record<string, unknown>>>);
+    query?: PathQueryParams<P, 'get' & keyof Record<string, unknown>> extends never
+      ? never
+      : Partial<PathQueryParams<P, 'get' & keyof Record<string, unknown>>>;
   },
 ): string {
   let resolved: string = templatePath;
@@ -81,7 +80,7 @@ export function buildTypedApiUrl<P extends OpenApiPath>(
   if (!options?.query) return base;
 
   const qs = new URLSearchParams();
-  for (const [key, value] of Object.entries(options.query)) {
+  for (const [key, value] of Object.entries(options.query as Record<string, unknown>)) {
     if (value !== undefined && value !== null && value !== '') {
       qs.set(key, String(value));
     }
@@ -217,6 +216,11 @@ export async function apiRequestWithMeta<T>(
 export async function apiClient<T>(endpoint: string, config: RequestConfig = {}): Promise<T> {
   const result = await apiRequestWithMeta<T>(endpoint, config);
   return result.data;
+}
+
+export async function apiClientText(endpoint: string, config: RequestConfig = {}): Promise<string> {
+  const response = await executeRequest(endpoint, config, false);
+  return response.text();
 }
 
 export async function apiClientBlob(

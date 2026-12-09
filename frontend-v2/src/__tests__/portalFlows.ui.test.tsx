@@ -171,8 +171,9 @@ describe('Portal UI Flows Integration (RTL + MSW)', () => {
     });
   });
 
-  it('preserves unsaved Monaco buffer and displays ConflictBanner on If-Match 412 in TemplateStudioView', async () => {
+  it('loads saved HTML source into Monaco, uploads Draft via POST /versions on save, and preserves buffer on 412', async () => {
     let capturedIfMatch: string | null = null;
+    let postedToVersions = false;
     server.use(
       http.get('/api/proxy/v1/templates', () =>
         HttpResponse.json({
@@ -221,6 +222,13 @@ describe('Portal UI Flows Integration (RTL + MSW)', () => {
           },
         }),
       ),
+      http.get(
+        '/api/proxy/v1/templates/tpl-1/versions/2/source',
+        () =>
+          new HttpResponse('<h1>Saved Server HTML v2</h1>', {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          }),
+      ),
       http.post(
         '/api/proxy/v1/documents/preview',
         () =>
@@ -228,7 +236,8 @@ describe('Portal UI Flows Integration (RTL + MSW)', () => {
             headers: { 'Content-Type': 'application/pdf' },
           }),
       ),
-      http.put('/api/proxy/v1/templates/tpl-1', ({ request }) => {
+      http.post('/api/proxy/v1/templates/tpl-1/versions', ({ request }) => {
+        postedToVersions = true;
         capturedIfMatch = request.headers.get('If-Match');
         return HttpResponse.json(
           {
@@ -246,11 +255,11 @@ describe('Portal UI Flows Integration (RTL + MSW)', () => {
     const user = userEvent.setup();
     render(withProviders(<TemplateStudioView templateId="tpl-1" />));
 
+    const editor = screen.getByTestId('mock-monaco-editor') as HTMLTextAreaElement;
     await waitFor(() => {
-      expect(screen.getByText('ETag v3')).toBeInTheDocument();
+      expect(editor.value).toBe('<h1>Saved Server HTML v2</h1>');
     });
 
-    const editor = screen.getByTestId('mock-monaco-editor') as HTMLTextAreaElement;
     fireEvent.change(editor, { target: { value: '<h1>Unsaved Draft Buffer</h1>' } });
     expect(editor.value).toBe('<h1>Unsaved Draft Buffer</h1>');
 
@@ -261,6 +270,7 @@ describe('Portal UI Flows Integration (RTL + MSW)', () => {
         screen.getByText('Template was modified by another author (expected v4).'),
       ).toBeInTheDocument();
     });
+    expect(postedToVersions).toBe(true);
     expect(capturedIfMatch).toBe('"v3"');
     // Unsaved editor buffer MUST remain intact after 412 conflict!
     expect(editor.value).toBe('<h1>Unsaved Draft Buffer</h1>');

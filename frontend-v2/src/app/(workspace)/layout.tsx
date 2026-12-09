@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import type React from 'react';
 import { auth } from '@/auth';
+import { NoTenantAssignedState } from '@/components/layout/NoTenantAssignedState';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { QueryProvider } from '@/contexts/QueryProvider';
@@ -15,11 +16,15 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     redirect('/management/tenants');
   }
 
+  const hasAssignedTenant = Boolean(session.user.tenantId);
+
   return (
     <QueryProvider>
       <AuthProvider>
         <ToastProvider>
-          <AuthGate showSupportBanner>{children}</AuthGate>
+          <AuthGate showSupportBanner>
+            {hasAssignedTenant ? children : <NoTenantAssignedState />}
+          </AuthGate>
         </ToastProvider>
       </AuthProvider>
     </QueryProvider>

@@ -15,6 +15,7 @@ import type {
   TenantSummaryDto,
   UserTenantMembershipDto,
 } from '@/lib/api/types';
+import { resolveHomeRoute } from '@/lib/auth/homeRoute';
 
 interface TenantOption {
   id: string;
@@ -61,6 +62,7 @@ export const TenantSwitcher: React.FC = () => {
     tenantId,
     tenantName,
     tenantRole,
+    systemRole,
     isSuperAdmin,
     isAuthenticated,
     hasUnsavedChanges,
@@ -114,9 +116,15 @@ export const TenantSwitcher: React.FC = () => {
   const executeSwitch = async (nextTenantId: string) => {
     setSwitching(true);
     try {
-      await switchTenant(nextTenantId);
+      const switched = await switchTenant(nextTenantId);
       setOpen(false);
-      router.push('/templates');
+      router.push(
+        resolveHomeRoute({
+          systemRole,
+          tenantRole: switched.tenantRole,
+          tenantId: switched.tenantId,
+        }),
+      );
       router.refresh();
     } catch (err) {
       toast(extractErrorMessage(err, 'ไม่สามารถสลับองค์กรได้'), 'error');

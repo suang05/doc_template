@@ -1,5 +1,5 @@
 using System.Net.Mime;
-using SmkDoc.Application.Features.Rendering.Abstractions;
+using SmkDoc.Application.Common.Models;
 
 namespace SmkDoc.Api.Filters;
 

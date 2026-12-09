@@ -1,4 +1,5 @@
 using MediatR;
+using SmkDoc.Application.Common.Models;
 using SmkDoc.Application.Features.Rendering.Abstractions;
 
 namespace SmkDoc.Application.Features.Rendering.PreviewDocument;

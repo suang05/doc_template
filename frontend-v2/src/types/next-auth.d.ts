@@ -13,7 +13,8 @@ declare module 'next-auth' {
   }
 
   interface Session {
-    backendToken: string;
+    /** Access JWT expiry (Unix seconds) used strictly to schedule proactive silent BFF refresh. */
+    accessTokenExpiresAt: number;
     error?: 'RefreshAccessTokenError' | null;
     user: {
       id: string;

@@ -1,3 +1,5 @@
+using SmkDoc.Application.Common.Models;
+
 namespace SmkDoc.Application.Features.Rendering.Abstractions;
 
 public interface IDocumentSynthesizer

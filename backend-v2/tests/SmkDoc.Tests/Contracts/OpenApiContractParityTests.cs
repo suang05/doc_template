@@ -97,6 +97,9 @@ public sealed class OpenApiContractParityTests
         AssertBinaryMediaTypes(paths.GetProperty("/api/v1/documents/preview").GetProperty("post"), "application/pdf");
         AssertBinaryMediaTypes(paths.GetProperty("/api/v1/documents/{id}/download").GetProperty("get"), "application/octet-stream");
         AssertBinaryMediaTypes(paths.GetProperty("/api/v1/document-jobs/{id}/archive").GetProperty("get"), "application/zip");
+        AssertBinaryMediaTypes(
+            paths.GetProperty("/api/v1/templates/{id}/versions/{versionNumber}/source").GetProperty("get"),
+            "text/html");
     }
 
     [Fact]

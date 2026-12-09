@@ -56,10 +56,13 @@ export function UploadTemplateView() {
     }
   };
 
+  const existingTemplates = templatesQuery.data?.data ?? [];
+  const effectiveTargetTemplateId = targetTemplateId || existingTemplates[0]?.id || '';
+
   const buildCommitBody = () => {
     const isNew = mode === 'new';
     return {
-      targetTemplateId: isNew ? null : targetTemplateId || null,
+      targetTemplateId: isNew ? null : effectiveTargetTemplateId || null,
       slug: isNew ? slug.trim() : null,
       name: isNew ? name.trim() : null,
       category: isNew ? category.trim() || null : null,
@@ -71,6 +74,10 @@ export function UploadTemplateView() {
     if (!staged) return;
     setErrors({});
     setExpiredError(null);
+    if (mode === 'version' && !effectiveTargetTemplateId) {
+      toast('กรุณาเลือกแม่แบบปลายทางก่อนยืนยัน Commit', 'error');
+      return;
+    }
 
     try {
       const res = await commitStaged.mutateAsync({
@@ -91,8 +98,6 @@ export function UploadTemplateView() {
       toast(extractErrorMessage(err, 'บันทึกแม่แบบไม่สำเร็จ'), 'error');
     }
   };
-
-  const existingTemplates = templatesQuery.data?.data ?? [];
 
   return (
     <div className="space-y-4">
@@ -222,7 +227,7 @@ export function UploadTemplateView() {
               ) : (
                 <Select
                   label="แม่แบบปลายทาง"
-                  value={targetTemplateId || existingTemplates[0]?.id || ''}
+                  value={effectiveTargetTemplateId}
                   onChange={(e) => setTargetTemplateId(e.target.value)}
                   options={existingTemplates.map((t) => ({
                     value: t.id,

@@ -1,12 +1,18 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sanitizeCallbackUrl } from '@/lib/auth/callbackUrl';
+import { shouldRefreshBackendToken } from '@/lib/auth/jwt';
 import {
+  ACTIVE_TENANT_COOKIE,
   resetRefreshCoordinator,
   resolveCookieSecure,
   rotateBackendRefreshToken,
 } from '@/lib/auth/refreshCoordinator';
-import { isAllowedProxyPath, isTenantContextExemptPath } from '@/lib/proxy/proxyHeaders';
+import {
+  buildUpstreamHeaders,
+  isAllowedProxyPath,
+  isTenantContextExemptPath,
+} from '@/lib/proxy/proxyHeaders';
 
 function makeFakeJwt(payload: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -110,5 +116,29 @@ describe('BFF Proxy, Single-Flight Refresh & Security Guards', () => {
     expect(sanitizeCallbackUrl('https://evil.example.com')).toBe('/');
     expect(sanitizeCallbackUrl('/\\evil.example.com')).toBe('/');
     expect(sanitizeCallbackUrl('/templates\r\nSet-Cookie: a=b')).toBe('/');
+  });
+
+  it('strips browser cookies and overrides spoofed Tenant-Id with verified HttpOnly cookie', () => {
+    const req = new NextRequest('http://localhost:3001/api/proxy/v1/templates', {
+      headers: {
+        cookie: `${ACTIVE_TENANT_COOKIE}=verified-tenant-id; authjs.session-token=secret-jwt`,
+        'Tenant-Id': 'spoofed-tenant-id',
+        'x-api-key': 'spoofed-key',
+      },
+    });
+
+    const headers = buildUpstreamHeaders(req, 'bearer-token', 'fallback-tenant', 'v1/templates');
+    expect(headers.get('cookie')).toBeNull();
+    expect(headers.get('x-api-key')).toBeNull();
+    expect(headers.get('Tenant-Id')).toBe('verified-tenant-id');
+    expect(headers.get('Authorization')).toBe('Bearer bearer-token');
+  });
+
+  it('refreshes strictly within the 60s expiry window (zero double rotation on session update)', () => {
+    const nowMs = 1_700_000_000_000;
+    const expIn10Min = Math.floor(nowMs / 1000) + 600;
+    const expIn30Sec = Math.floor(nowMs / 1000) + 30;
+    expect(shouldRefreshBackendToken(expIn10Min, nowMs)).toBe(false);
+    expect(shouldRefreshBackendToken(expIn30Sec, nowMs)).toBe(true);
   });
 });

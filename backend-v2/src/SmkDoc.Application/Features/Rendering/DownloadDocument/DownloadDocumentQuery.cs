@@ -1,5 +1,5 @@
 using MediatR;
-using SmkDoc.Application.Features.Rendering.Abstractions;
+using SmkDoc.Application.Common.Models;
 
 namespace SmkDoc.Application.Features.Rendering.DownloadDocument;
 

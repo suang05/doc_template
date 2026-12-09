@@ -9,6 +9,8 @@ import {
   rotateBackendRefreshToken,
 } from '@/lib/auth/refreshCoordinator';
 
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+
 async function loginAgainstBackend(email: string, password: string): Promise<AuthTokensDto | null> {
   const res = await fetch(`${getBackendInternalUrl()}/api/v1/auth/login`, {
     method: 'POST',
@@ -50,7 +52,7 @@ async function refreshBackendToken(token: JWT): Promise<JWT> {
 }
 
 const nextAuth = NextAuth({
-  session: { strategy: 'jwt' },
+  session: { strategy: 'jwt', maxAge: SESSION_MAX_AGE_SECONDS },
   pages: { signIn: '/' },
   providers: [
     Credentials({
@@ -92,7 +94,7 @@ const nextAuth = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, user, trigger }): Promise<JWT> {
+    async jwt({ token, user }): Promise<JWT> {
       if (user) {
         token.backendToken = user.backendToken;
         token.backendTokenExp = user.backendTokenExp;
@@ -106,15 +108,15 @@ const nextAuth = NextAuth({
         return token;
       }
 
-      if (shouldRefreshBackendToken(token.backendTokenExp, trigger) && token.refreshToken) {
+      if (shouldRefreshBackendToken(token.backendTokenExp) && token.refreshToken) {
         return await refreshBackendToken(token);
       }
 
       return token;
     },
     session({ session, token }: { session: Session; token: JWT }): Session {
-      session.backendToken = token.backendToken;
-      session.expires = new Date(token.backendTokenExp * 1000).toISOString() as Session['expires'];
+      // Never expose raw backendToken or refreshToken to browser client session payload.
+      session.accessTokenExpiresAt = token.backendTokenExp;
       session.error = token.error ?? null;
       session.user.id = token.sub ?? '';
       session.user.email = token.email ?? '';
