@@ -95,14 +95,19 @@ jobs:
         run: npm --prefix frontend-v2 ci
       - name: TypeScript type check
         run: npm --prefix frontend-v2 run typecheck
-      - name: ESLint strict check (zero warnings)
-        run: npm --prefix frontend-v2 run lint -- --max-warnings=0
-      - name: Run Vitest unit suite
+      - name: Biome format, lint & complexity check
+        run: npm --prefix frontend-v2 run lint:biome
+      - name: Next.js ESLint strict check (zero warnings)
+        run: npm --prefix frontend-v2 run lint:next
+      - name: Knip dead code & dependency hygiene check
+        run: npm --prefix frontend-v2 run knip
+      - name: Dependency Cruiser architecture boundary check
+        run: npm --prefix frontend-v2 run depcruise
+      - name: Run Vitest unit, firewall & RTL/MSW suite
         run: npm --prefix frontend-v2 test
       - name: Build Next.js production bundle
         env:
           AUTH_SECRET: ci-build-placeholder-secret-32-chars!!
-          NEXT_PUBLIC_API_URL: http://localhost:8080
         run: npm --prefix frontend-v2 run build
       - name: Validate Docker Compose v2 topology
         run: docker compose -f docker-compose.v2.yml config -q

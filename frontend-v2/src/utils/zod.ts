@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 
 /**
  * Flatten Zod validation issues into a dot-path keyed error map

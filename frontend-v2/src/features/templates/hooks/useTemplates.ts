@@ -1,78 +1,133 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TemplateDto } from '@/lib/api/types';
-import type { DocumentCategory } from '@/tokens';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthContext } from '@/contexts/AuthContext';
+import type {
+  CommitStagedTemplateRequest,
+  PublishTemplateVersionRequest,
+  RollbackTemplateVersionRequest,
+  UpdateTemplateRequest,
+  ValidateTemplatePayloadRequest,
+} from '@/lib/api/types';
 import { templatesApi } from '../api/templates.api';
-import { FETCH_TIMEOUT_MS } from '@/constants/timeouts';
 
-export const TEMPLATES_QUERY_KEY = ['templates'] as const;
+export function useTemplates(params: {
+  search?: string;
+  category?: string;
+  page: number;
+  pageSize: number;
+}) {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'templates', params],
+    queryFn: () => templatesApi.list(params),
+    enabled: Boolean(tenantId),
+  });
+}
 
-export function useTemplates() {
-  const queryClient = useQueryClient();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<DocumentCategory | 'all'>('all');
+export function useTemplateDetail(templateId: string | null) {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'template', templateId],
+    queryFn: () => templatesApi.getById(templateId ?? ''),
+    enabled: Boolean(tenantId && templateId),
+  });
+}
 
-  const {
-    data: templates = [],
-    isLoading: loading,
-    error: rawError,
-    refetch,
-  } = useQuery<TemplateDto[], Error>({
-    queryKey: TEMPLATES_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+export function useTemplateMutations() {
+  const { tenantId } = useAuthContext();
+  const qc = useQueryClient();
+  const invalidateAll = () => qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'templates'] });
+  const invalidateOne = (id: string) => {
+    void invalidateAll();
+    void qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'template', id] });
+  };
 
-      const abortHandler = () => controller.abort();
-      signal?.addEventListener('abort', abortHandler);
-
-      try {
-        const data = await templatesApi.listTemplates({ signal: controller.signal });
-        return data || [];
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          throw new Error('การเชื่อมต่อกับ Backend ใช้เวลานานเกินไป กรุณาลองใหม่อีกครั้ง');
-        }
-        throw err instanceof Error ? err : new Error('ไม่สามารถโหลดรายการแม่แบบได้');
-      } finally {
-        clearTimeout(timeoutId);
-        signal?.removeEventListener('abort', abortHandler);
-      }
-    },
+  const createMultipart = useMutation({
+    mutationFn: (formData: FormData) => templatesApi.createMultipart(formData),
+    onSuccess: invalidateAll,
   });
 
-  const error = rawError ? rawError.message : null;
+  const updateTemplate = useMutation({
+    mutationFn: ({
+      id,
+      version,
+      body,
+    }: {
+      id: string;
+      version: number;
+      body: UpdateTemplateRequest;
+    }) => templatesApi.update(id, version, body),
+    onSuccess: (_data, vars) => invalidateOne(vars.id),
+  });
 
-  const filteredTemplates = useMemo(() => {
-    return templates.filter((t) => {
-      const matchesSearch =
-        t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.slug.toLowerCase().includes(searchQuery.toLowerCase());
+  const uploadVersion = useMutation({
+    mutationFn: ({ id, version, formData }: { id: string; version: number; formData: FormData }) =>
+      templatesApi.uploadVersion(id, version, formData),
+    onSuccess: (_data, vars) => invalidateOne(vars.id),
+  });
 
-      const matchesCategory =
-        selectedCategory === 'all' ||
-        (t.category && t.category.toLowerCase() === selectedCategory.toLowerCase());
+  const publishVersion = useMutation({
+    mutationFn: ({
+      id,
+      version,
+      body,
+    }: {
+      id: string;
+      version: number;
+      body: PublishTemplateVersionRequest;
+    }) => templatesApi.publish(id, version, body),
+    onSuccess: (_data, vars) => invalidateOne(vars.id),
+  });
 
-      return matchesSearch && matchesCategory;
-    });
-  }, [templates, searchQuery, selectedCategory]);
+  const rollbackVersion = useMutation({
+    mutationFn: ({
+      id,
+      version,
+      body,
+    }: {
+      id: string;
+      version: number;
+      body: RollbackTemplateVersionRequest;
+    }) => templatesApi.rollback(id, version, body),
+    onSuccess: (_data, vars) => invalidateOne(vars.id),
+  });
 
-  const refresh = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
+  const deactivateTemplate = useMutation({
+    mutationFn: (id: string) => templatesApi.deactivate(id),
+    onSuccess: (_data, id) => invalidateOne(id),
+  });
+
+  const deleteTemplate = useMutation({
+    mutationFn: (id: string) => templatesApi.remove(id),
+    onSuccess: invalidateAll,
+  });
+
+  const validatePayload = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ValidateTemplatePayloadRequest }) =>
+      templatesApi.validatePayload(id, body),
+  });
+
+  const stageUpload = useMutation({
+    mutationFn: (formData: FormData) => templatesApi.stageUpload(formData),
+  });
+
+  const commitStaged = useMutation({
+    mutationFn: ({ stagedId, body }: { stagedId: string; body: CommitStagedTemplateRequest }) =>
+      templatesApi.commitStaged(stagedId, body),
+    onSuccess: invalidateAll,
+  });
 
   return {
-    templates,
-    filteredTemplates,
-    loading,
-    error,
-    searchQuery,
-    setSearchQuery,
-    selectedCategory,
-    setSelectedCategory,
-    refresh,
-    invalidate: () => queryClient.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY }),
+    createMultipart,
+    updateTemplate,
+    uploadVersion,
+    publishVersion,
+    rollbackVersion,
+    deactivateTemplate,
+    deleteTemplate,
+    validatePayload,
+    stageUpload,
+    commitStaged,
   };
 }

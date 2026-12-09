@@ -1,5 +1,5 @@
-import React from 'react';
-import { LucideIcon, Inbox } from 'lucide-react';
+import { Inbox, type LucideIcon } from 'lucide-react';
+import type React from 'react';
 import { Button } from './Button';
 
 export interface EmptyStateProps {
@@ -24,9 +24,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       </div>
 
       <h4 className="text-xs font-semibold text-textPrimary">{title}</h4>
-      {description && (
-        <p className="text-[11px] text-textMuted mt-1 max-w-sm">{description}</p>
-      )}
+      {description && <p className="text-[11px] text-textMuted mt-1 max-w-sm">{description}</p>}
 
       {actionLabel && onAction && (
         <div className="mt-4">

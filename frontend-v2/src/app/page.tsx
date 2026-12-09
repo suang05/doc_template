@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 import { auth } from '@/auth';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { QueryProvider } from '@/contexts/QueryProvider';
@@ -11,8 +12,8 @@ export default async function Home() {
     redirect(
       resolveHomeRoute({
         systemRole: session.user.systemRole,
-        role: session.user.role,
-        projectId: session.user.projectId,
+        tenantRole: session.user.tenantRole,
+        tenantId: session.user.tenantId,
       }),
     );
   }
@@ -20,9 +21,11 @@ export default async function Home() {
   return (
     <QueryProvider>
       <AuthProvider>
-        <AuthGate>
-          <RoleHomeRedirect />
-        </AuthGate>
+        <Suspense fallback={null}>
+          <AuthGate>
+            <RoleHomeRedirect />
+          </AuthGate>
+        </Suspense>
       </AuthProvider>
     </QueryProvider>
   );

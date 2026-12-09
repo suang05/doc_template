@@ -1,13 +1,15 @@
 import { z } from 'zod';
 
-export const CreateDatasetSchema = z.object({
-  name: z.string().trim().min(1, 'ต้องระบุชื่อ Dataset'),
-  description: z.string().nullable().optional(),
-  dataConnectionId: z.string().uuid('ต้องเลือก Data Connection'),
-  sqlQuery: z.string().trim().min(1, 'ต้องระบุ SQL Query'),
-  cacheSeconds: z.number().int().min(0).default(0),
+export const datasetFormSchema = z.object({
+  dataConnectionId: z.string().uuid('กรุณาเลือก Data Connection'),
+  alias: z
+    .string()
+    .trim()
+    .min(2, 'Alias ต้องยาวอย่างน้อย 2 ตัวอักษร')
+    .max(64)
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/, 'ใช้ตัวอักษร ตัวเลข หรือ _ และห้ามขึ้นต้นด้วยตัวเลข'),
+  name: z.string().trim().min(2, 'กรุณาระบุชื่อ Dataset').max(120),
+  sqlQueryTemplate: z.string().trim().min(10, 'กรุณาระบุคำสั่ง SQL SELECT แบบ parameterized'),
+  parameterSchema: z.string().optional(),
+  cacheTtlSeconds: z.coerce.number().int().min(0, 'ต้อง >= 0').max(86400, 'ต้อง <= 86400'),
 });
-export type CreateDatasetRequest = z.infer<typeof CreateDatasetSchema>;
-
-export const UpdateDatasetSchema = CreateDatasetSchema;
-export type UpdateDatasetRequest = z.infer<typeof UpdateDatasetSchema>;

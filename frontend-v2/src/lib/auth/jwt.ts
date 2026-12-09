@@ -1,50 +1,36 @@
-// Decodes the backend's JWT payload — SSoT for reading claims out of the raw token.
-// ClaimTypes.Role/GivenName/Surname serialize to these URLs when MapInboundClaims=true.
-const CLAIMS_ROLE = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
-const CLAIMS_GIVEN_NAME = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname';
-const CLAIMS_FAMILY_NAME = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname';
-
 export interface BackendJwtPayload {
   sub: string;
   email: string;
-  given_name?: string;
-  family_name?: string;
-  role?: string;
-  SystemRole?: string;
-  ProjectId?: string;
+  name?: string;
+  system_role?: string;
+  auth_channel?: string;
   exp: number;
-
-  [CLAIMS_ROLE]?: string;
-  [CLAIMS_GIVEN_NAME]?: string;
-  [CLAIMS_FAMILY_NAME]?: string;
 }
 
 export function decodeBackendJwt(token: string): BackendJwtPayload | null {
   try {
     const part = token.split('.')[1];
-    const json = Buffer.from(
-      part.replace(/-/g, '+').replace(/_/g, '/'),
-      'base64',
-    ).toString('utf-8');
-    return JSON.parse(json);
+    if (!part) return null;
+    const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = Buffer.from(normalized, 'base64').toString('utf-8');
+    const parsed = JSON.parse(json) as Partial<BackendJwtPayload>;
+    if (typeof parsed.sub !== 'string' || typeof parsed.exp !== 'number') {
+      return null;
+    }
+    return {
+      sub: parsed.sub,
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      name: typeof parsed.name === 'string' ? parsed.name : undefined,
+      system_role: typeof parsed.system_role === 'string' ? parsed.system_role : undefined,
+      auth_channel: typeof parsed.auth_channel === 'string' ? parsed.auth_channel : undefined,
+      exp: parsed.exp,
+    };
   } catch {
     return null;
   }
 }
 
-export function jwtRole(payload: BackendJwtPayload): string | null {
-  return payload.role ?? payload[CLAIMS_ROLE] ?? null;
-}
-
-export function jwtGivenName(payload: BackendJwtPayload): string {
-  return payload.given_name ?? payload[CLAIMS_GIVEN_NAME] ?? '';
-}
-
-export function jwtFamilyName(payload: BackendJwtPayload): string {
-  return payload.family_name ?? payload[CLAIMS_FAMILY_NAME] ?? '';
-}
-
-export const TOKEN_REFRESH_THRESHOLD_SEC = 60;
+const TOKEN_REFRESH_THRESHOLD_SEC = 60;
 
 export function shouldRefreshBackendToken(
   backendTokenExp: number,
@@ -53,4 +39,3 @@ export function shouldRefreshBackendToken(
 ): boolean {
   return trigger === 'update' || nowMs >= (backendTokenExp - TOKEN_REFRESH_THRESHOLD_SEC) * 1000;
 }
-

@@ -1,20 +1,7 @@
-import { apiClient } from '@/lib/api/client';
+import { apiClient, buildTypedApiUrl } from '@/lib/api/client';
+import type { HealthLiveResponse, HealthReadyResponse } from '@/lib/api/types';
 
-export type HealthStatus = 'healthy' | 'degraded' | 'unhealthy';
-
-export interface HealthCheck {
-  name: string;
-  status: HealthStatus;
-  durationMs: number;
-  description?: string | null;
-}
-
-export interface HealthReport {
-  status: HealthStatus;
-  totalDurationMs: number;
-  checks: HealthCheck[];
-}
-
-export async function checkHealth(): Promise<HealthReport> {
-  return apiClient<HealthReport>('/api/health');
-}
+export const healthApi = {
+  live: () => apiClient<HealthLiveResponse>(buildTypedApiUrl('/health/live')),
+  ready: () => apiClient<HealthReadyResponse>(buildTypedApiUrl('/health/ready')),
+};

@@ -1,23 +1,22 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import {
-  PanelLeftClose,
-  PanelLeftOpen,
   ChevronLeft,
   ChevronRight,
   Home,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
-  HelpCircle,
 } from 'lucide-react';
+import type React from 'react';
+import { useEffect } from 'react';
+import { TenantSwitcher } from './TenantSwitcher';
 
 export interface TopbarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   onNavigateHome?: () => void;
   onOpenSearch?: () => void;
-  onOpenDocs?: () => void;
   activeViewTitle?: string;
 }
 
@@ -26,12 +25,11 @@ export const Topbar: React.FC<TopbarProps> = ({
   onToggleSidebar,
   onNavigateHome,
   onOpenSearch,
-  onOpenDocs,
   activeViewTitle,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onOpenSearch?.();
       }
@@ -42,12 +40,13 @@ export const Topbar: React.FC<TopbarProps> = ({
 
   return (
     <header className="h-12 bg-surface border-b border-border px-3 flex items-center justify-between shrink-0 select-none z-20">
-      {/* Left controls */}
       <div className="flex items-center gap-1.5">
         <button
+          type="button"
           onClick={onToggleSidebar}
           className="p-1.5 rounded-sm text-textSecondary hover:text-textPrimary hover:bg-surfaceSubtle transition-colors cursor-pointer"
           title={isSidebarOpen ? 'ย่อแถบข้าง' : 'ขยายแถบข้าง'}
+          aria-label={isSidebarOpen ? 'ย่อแถบข้าง' : 'ขยายแถบข้าง'}
         >
           {isSidebarOpen ? (
             <PanelLeftClose className="w-4 h-4" />
@@ -59,17 +58,21 @@ export const Topbar: React.FC<TopbarProps> = ({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <button
+          type="button"
           onClick={() => window.history.back()}
           className="p-1.5 rounded-sm text-textMuted hover:text-textPrimary hover:bg-surfaceSubtle transition-colors cursor-pointer"
           title="ย้อนกลับ"
+          aria-label="ย้อนกลับ"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
 
         <button
+          type="button"
           onClick={() => window.history.forward()}
           className="p-1.5 rounded-sm text-textMuted hover:text-textPrimary hover:bg-surfaceSubtle transition-colors cursor-pointer"
           title="ไปข้างหน้า"
+          aria-label="ไปข้างหน้า"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -77,17 +80,18 @@ export const Topbar: React.FC<TopbarProps> = ({
         {onNavigateHome && (
           <div className="flex items-center ml-1">
             <button
+              type="button"
               onClick={onNavigateHome}
               className="p-1.5 rounded-sm text-textSecondary hover:text-primary hover:bg-surfaceSubtle transition-colors cursor-pointer flex items-center"
               title="หน้าแรก"
+              aria-label="หน้าแรก"
             >
               <Home className="w-4 h-4" />
             </button>
-            
             {activeViewTitle && (
               <>
                 <span className="text-textMuted text-xs select-none mx-1">/</span>
-                <span className="text-xs font-medium text-textSecondary hover:text-textPrimary transition-colors cursor-default px-2 py-1 rounded-sm hover:bg-surfaceSubtle">
+                <span className="text-xs font-medium text-textSecondary px-2 py-1 rounded-sm">
                   {activeViewTitle}
                 </span>
               </>
@@ -96,13 +100,10 @@ export const Topbar: React.FC<TopbarProps> = ({
         )}
       </div>
 
-      {/* Right controls */}
       <div className="flex items-center gap-2">
-        {/* Active Project Context */}
-        <WorkspaceSwitcher />
-
-        {/* Quick search shortcut */}
+        <TenantSwitcher />
         <button
+          type="button"
           onClick={onOpenSearch}
           className="hidden md:flex items-center gap-1.5 bg-surfaceSubtle border border-border rounded-sm px-2 py-1 text-xs text-textMuted hover:border-slate-300 hover:text-textPrimary transition-colors cursor-pointer"
         >
@@ -112,18 +113,6 @@ export const Topbar: React.FC<TopbarProps> = ({
             ⌘K
           </kbd>
         </button>
-
-        {onOpenDocs && (
-          <button
-            type="button"
-            onClick={onOpenDocs}
-            className="p-1.5 rounded-sm text-textSecondary hover:text-textPrimary hover:bg-surfaceSubtle transition-colors cursor-pointer"
-            title="คู่มือ API (Developer Reference)"
-            aria-label="เปิดคู่มือ API"
-          >
-            <HelpCircle className="w-4 h-4" />
-          </button>
-        )}
       </div>
     </header>
   );

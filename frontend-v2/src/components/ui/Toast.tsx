@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { CheckCircle, AlertCircle, Info, X } from 'lucide-react';
+import { AlertCircle, CheckCircle, Info, X } from 'lucide-react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+
+export type ToastType = 'success' | 'error' | 'info';
 
 export interface ToastProps {
-  type?: 'success' | 'error' | 'info';
+  type?: ToastType;
   message: string;
   onClose: () => void;
   duration?: number;
@@ -47,8 +50,7 @@ export const Toast: React.FC<ToastProps> = ({
   const isError = type === 'error';
 
   return (
-    <div
-      role="region"
+    <section
       aria-label="การแจ้งเตือน"
       className="fixed bottom-4 right-4 z-50"
       onMouseEnter={() => setPaused(true)}
@@ -72,6 +74,41 @@ export const Toast: React.FC<ToastProps> = ({
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-    </div>
+    </section>
   );
 };
+
+interface ToastContextValue {
+  toast: (message: string, type?: ToastType) => void;
+}
+
+const ToastContext = createContext<ToastContextValue>({
+  toast: () => undefined,
+});
+
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [active, setActive] = useState<{ id: number; message: string; type: ToastType } | null>(
+    null,
+  );
+
+  const toast = useCallback((message: string, type: ToastType = 'info') => {
+    setActive({ id: Date.now(), message, type });
+  }, []);
+
+  const handleClose = useCallback(() => {
+    setActive(null);
+  }, []);
+
+  return (
+    <ToastContext.Provider value={{ toast }}>
+      {children}
+      {active && (
+        <Toast key={active.id} type={active.type} message={active.message} onClose={handleClose} />
+      )}
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast(): ToastContextValue {
+  return useContext(ToastContext);
+}

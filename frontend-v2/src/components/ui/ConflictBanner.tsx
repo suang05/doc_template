@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
 import { AlertTriangle, RefreshCw, X } from 'lucide-react';
-import type { ConflictState } from '@/hooks/useConflictRecovery';
+import type React from 'react';
 import { Button } from './Button';
 
 export interface ConflictBannerProps {
-  conflict: ConflictState | null;
+  message?: string | null;
+  status?: number;
+  traceId?: string | null;
   onReload: () => void | Promise<void>;
   onDismiss?: () => void;
   isReloading?: boolean;
@@ -15,14 +16,16 @@ export interface ConflictBannerProps {
 }
 
 export const ConflictBanner: React.FC<ConflictBannerProps> = ({
-  conflict,
+  message,
+  status = 412,
+  traceId,
   onReload,
   onDismiss,
   isReloading = false,
   reloadLabel = 'โหลดข้อมูลล่าสุด',
   className = '',
 }) => {
-  if (!conflict) return null;
+  if (!message) return null;
 
   return (
     <div
@@ -33,14 +36,12 @@ export const ConflictBanner: React.FC<ConflictBannerProps> = ({
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
         <div className="space-y-0.5">
           <p className="font-semibold">
-            {conflict.status === 428
+            {status === 428
               ? 'จำเป็นต้องยืนยันเวอร์ชันข้อมูล (428 Precondition Required)'
               : 'พบการแก้ไขทับซ้อน (412 Precondition Failed)'}
           </p>
-          <p className="text-[11px] text-amber-900">{conflict.message}</p>
-          {conflict.traceId && (
-            <p className="font-mono text-[10px] text-amber-700">Trace ID: {conflict.traceId}</p>
-          )}
+          <p className="text-[11px] text-amber-900">{message}</p>
+          {traceId && <p className="font-mono text-[10px] text-amber-700">Trace ID: {traceId}</p>}
         </div>
       </div>
 

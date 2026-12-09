@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import type React from 'react';
 import { Button } from './Button';
 import { Modal } from './Modal';
 
@@ -12,7 +12,7 @@ export interface ConfirmModalProps {
   message: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
-  variant?: 'danger' | 'primary';
+  variant?: 'danger' | 'primary' | 'warning';
   loading?: boolean;
 }
 
@@ -27,6 +27,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   variant = 'danger',
   loading = false,
 }) => {
+  const buttonVariant = variant === 'danger' ? 'danger' : 'primary';
+
   return (
     <Modal
       isOpen={isOpen}
@@ -38,7 +40,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <Button variant="outline" onClick={onClose} disabled={loading}>
             {cancelLabel}
           </Button>
-          <Button variant={variant} onClick={onConfirm} loading={loading}>
+          <Button variant={buttonVariant} onClick={() => void onConfirm()} loading={loading}>
             {confirmLabel}
           </Button>
         </>

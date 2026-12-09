@@ -1,153 +1,138 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { documentsApi } from '@/features/generator/api/documents.api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { documentsApi } from '@/features/generator';
 import { ApiError } from '@/lib/api/client';
+import type { PreviewDocumentRequest } from '@/lib/api/types';
 
 export interface PreviewErrorDetails {
   code?: string;
   detail?: string;
-  errors?: Record<string, string[]>;
+  errors?: Record<string, string>;
 }
 
-export function useLivePreview(slug?: string, html?: string, sampleDataJson?: string) {
+export interface UseLivePreviewOptions {
+  request: PreviewDocumentRequest | null;
+  enabled: boolean;
+  debounceMs?: number;
+}
+
+function toPreviewError(err: unknown): { message: string; details: PreviewErrorDetails } {
+  if (err instanceof ApiError) {
+    const message = err.detail ?? err.message;
+    return {
+      message,
+      details: { code: err.errorCode, detail: message, errors: err.fieldErrors },
+    };
+  }
+  const message = err instanceof Error ? err.message : 'ไม่สามารถสร้างพรีวิวได้';
+  return { message, details: { detail: message } };
+}
+
+async function fetchPreviewBlob(
+  parsedRequest: PreviewDocumentRequest,
+  signal: AbortSignal,
+): Promise<{ blob: Blob; sizeBytes: number; latencyMs: number }> {
+  const started = performance.now();
+  const result = await documentsApi.preview(parsedRequest, signal);
+  if (result.blob.type && !result.blob.type.toLowerCase().includes('pdf')) {
+    throw new Error(`Unexpected preview MIME type: ${result.blob.type}`);
+  }
+  return {
+    blob: result.blob,
+    sizeBytes: result.contentLength ?? result.blob.size,
+    latencyMs: Math.round(performance.now() - started),
+  };
+}
+
+export function useLivePreview({ request, enabled, debounceMs = 800 }: UseLivePreviewOptions) {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<PreviewErrorDetails | null>(null);
-  const [renderLatencyMs, setRenderLatencyMs] = useState<number | null>(null);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [contentSizeBytes, setContentSizeBytes] = useState<number | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const previousUrlRef = useRef<string | null>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const urlRef = useRef<string | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const generatePreview = useCallback(async () => {
-    // If we have no html, we can't preview anything for a new template
-    if (!slug && !html) return;
-
-    // Abort any pending in-flight preview request to prevent race conditions
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
+  const revokeUrl = useCallback(() => {
+    if (urlRef.current) {
+      URL.revokeObjectURL(urlRef.current);
+      urlRef.current = null;
     }
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+  }, []);
 
+  const triggerRefresh = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  const requestKey = request ? `${refreshTick}:${JSON.stringify(request)}` : null;
+
+  useEffect(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+
+    if (!enabled || !requestKey) {
+      setLoading(false);
+      return;
+    }
+
+    const jsonPart = requestKey.slice(requestKey.indexOf(':') + 1);
+    const parsedRequest = JSON.parse(jsonPart) as PreviewDocumentRequest;
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setLoading(true);
     setError(null);
     setErrorDetails(null);
-    const startTime = performance.now();
 
-    try {
-      let parsedData: Record<string, unknown> = {};
-      if (sampleDataJson) {
-        try {
-          parsedData = JSON.parse(sampleDataJson);
-        } catch {
-          // ignore parse error during typing
-        }
-      }
-
-      const blob = await documentsApi.previewDocument(
-        slug,
-        {
-          payload: parsedData,
-          html: html || undefined,
-        },
-        { signal: controller.signal }
-      );
-
-      // If aborted while reading/processing, bail out early
-      if (controller.signal.aborted) return;
-
-      const durationMs = Math.round(performance.now() - startTime);
-      setRenderLatencyMs(durationMs);
-      setContentSizeBytes(blob.size);
-
-      if (previousUrlRef.current) {
-        URL.revokeObjectURL(previousUrlRef.current);
-      }
-
-      const newUrl = URL.createObjectURL(blob);
-      previousUrlRef.current = newUrl;
-      setPdfUrl(newUrl);
-    } catch (err: unknown) {
-      if (
-        (err instanceof Error && err.name === 'AbortError') ||
-        controller.signal.aborted
-      ) {
-        // Intentionally aborted by newer keystroke, do not show error
-        return;
-      }
-
-      if (err instanceof ApiError) {
-        const mappedErrors =
-          Object.keys(err.fieldErrors).length > 0
-            ? Object.fromEntries(
-                Object.entries(err.fieldErrors).map(([k, msg]) => [k, [msg]]),
-              )
-            : undefined;
-        setError(err.message || 'เกิดข้อผิดพลาดในการสร้าง PDF พรีวิว');
-        setErrorDetails({
-          code: err.errorCode,
-          detail: err.detail,
-          errors: mappedErrors,
-        });
-      } else {
-        setError(
-          err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการสร้าง PDF พรีวิว',
-        );
-        setErrorDetails(null);
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-      }
-    }
-  }, [slug, html, sampleDataJson]);
-
-  // Debounced auto-preview when html or sampleData changes
-  useEffect(() => {
-    // We allow preview if there is a slug OR if there is html content
-    if (!slug && !html) return;
-
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-
-    timerRef.current = setTimeout(() => {
-      generatePreview();
-    }, 800); // 800ms debounce
-
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
+    const run = async () => {
+      try {
+        const result = await fetchPreviewBlob(parsedRequest, controller.signal);
+        if (controller.signal.aborted) return;
+        revokeUrl();
+        const nextUrl = URL.createObjectURL(result.blob);
+        urlRef.current = nextUrl;
+        setPdfUrl(nextUrl);
+        setLatencyMs(result.latencyMs);
+        setContentSizeBytes(result.sizeBytes);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const formatted = toPreviewError(err);
+        setError(formatted.message);
+        setErrorDetails(formatted.details);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
-  }, [slug, html, sampleDataJson, generatePreview]);
 
-  // Clean up on unmount
-  useEffect(() => {
+    timerRef.current = setTimeout(() => void run(), Math.max(800, debounceMs));
+
     return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-      if (previousUrlRef.current) {
-        URL.revokeObjectURL(previousUrlRef.current);
-      }
+      if (timerRef.current) clearTimeout(timerRef.current);
+      controller.abort();
     };
-  }, []);
+  }, [debounceMs, enabled, requestKey, revokeUrl]);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      controllerRef.current?.abort();
+      revokeUrl();
+    },
+    [revokeUrl],
+  );
 
   return {
     pdfUrl,
     loading,
     error,
     errorDetails,
-    renderLatencyMs,
+    latencyMs,
     contentSizeBytes,
-    refreshPreview: generatePreview,
+    triggerRefresh,
   };
 }

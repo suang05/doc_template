@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 
 export interface TabItem {
   id: string;
@@ -13,18 +13,16 @@ export interface TabsProps {
   className?: string;
 }
 
-export const Tabs: React.FC<TabsProps> = ({
-  tabs,
-  activeTab,
-  onChange,
-  className = '',
-}) => {
+export const Tabs: React.FC<TabsProps> = ({ tabs, activeTab, onChange, className = '' }) => {
   return (
-    <div className={`flex items-center gap-1 border-b border-border bg-surfaceSubtle/50 px-2 pt-1 ${className}`}>
+    <div
+      className={`flex items-center gap-1 border-b border-border bg-surfaceSubtle/50 px-2 pt-1 ${className}`}
+    >
       {tabs.map((tab) => {
         const isActive = tab.id === activeTab;
         return (
           <button
+            type="button"
             key={tab.id}
             onClick={() => onChange(tab.id)}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border-b-2 transition-all cursor-pointer rounded-t-sm ${

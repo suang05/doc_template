@@ -1,29 +1,27 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Search, ArrowRight } from 'lucide-react';
-import { Modal } from '../ui/Modal';
+import { ArrowRight, Search } from 'lucide-react';
+import type React from 'react';
+import { useState } from 'react';
+import type { NavigationItemId } from '@/constants/domain';
 import { useAuthContext } from '@/contexts/AuthContext';
-import { canAccess } from '@/lib/rbac';
-import { NavigationItemId, navSections } from './Sidebar';
+import { canAccessNav } from '@/lib/rbac';
+import { Modal } from '../ui/Modal';
+import { navSections } from './navConfig';
 
-// Build unique searchItems strictly from navSections so CommandPalette and Sidebar stay SSoT
-export const commandSearchItems: { id: NavigationItemId; title: string; category: string }[] = (() => {
-  const seen = new Set<NavigationItemId>();
-  const items: { id: NavigationItemId; title: string; category: string }[] = [];
-  navSections.forEach((section) => {
-    section.items.forEach((item) => {
-      if (seen.has(item.id)) return;
-      seen.add(item.id);
-      items.push({
-        id: item.id,
-        title: item.label,
-        category: section.title,
-      });
-    });
-  });
-  return items;
-})();
+const commandSearchItems: {
+  id: NavigationItemId;
+  title: string;
+  category: string;
+  plane: 'management' | 'workspace';
+}[] = navSections.flatMap((section) =>
+  section.items.map((item) => ({
+    id: item.id,
+    title: item.label,
+    category: section.title,
+    plane: section.plane,
+  })),
+);
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -32,15 +30,15 @@ export interface CommandPaletteProps {
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, onNavigate }) => {
-  const { role, systemRole } = useAuthContext();
+  const { tenantRole, tenantId, systemRole } = useAuthContext();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const filteredItems = commandSearchItems.filter(
-    (item) =>
-      canAccess(role, item.id, systemRole) &&
-      (item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.category.toLowerCase().includes(searchQuery.toLowerCase())),
-  );
+  const filteredItems = commandSearchItems.filter((item) => {
+    if (item.plane === 'workspace' && !tenantId) return false;
+    if (!canAccessNav(tenantRole, item.id, systemRole)) return false;
+    const q = searchQuery.toLowerCase();
+    return item.title.toLowerCase().includes(q) || item.category.toLowerCase().includes(q);
+  });
 
   const handleClose = () => {
     onClose();
@@ -59,7 +57,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
           <Search className="w-4 h-4 text-textMuted" />
           <input
             type="text"
-            autoFocus
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="พิมพ์คำค้นหาเมนู หรือการทำงาน..."
@@ -74,6 +71,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
             filteredItems.map((item) => (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => {
                   onNavigate(item.id);
                   handleClose();

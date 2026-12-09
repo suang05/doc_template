@@ -1,79 +1,33 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ApiKeyDto, CreateApiKeyRequest, CreateApiKeyResultDto } from '@/lib/api/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthContext } from '@/contexts/AuthContext';
+import type { CreateApiKeyRequest } from '@/lib/api/types';
 import { apiKeysApi } from '../api/apikeys.api';
 
-export const API_KEYS_QUERY_KEY = ['apikeys'] as const;
-
 export function useApiKeys() {
-  const queryClient = useQueryClient();
-  const [newlyCreatedKey, setNewlyCreatedKey] = useState<CreateApiKeyResultDto | null>(null);
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'api-keys'],
+    queryFn: () => apiKeysApi.list(),
+    enabled: Boolean(tenantId),
+  });
+}
 
-  const {
-    data: keys = [],
-    isLoading: loading,
-    error: rawError,
-    refetch,
-  } = useQuery<ApiKeyDto[], Error>({
-    queryKey: API_KEYS_QUERY_KEY,
-    queryFn: () => apiKeysApi.listKeys(),
+export function useApiKeyMutations() {
+  const { tenantId } = useAuthContext();
+  const qc = useQueryClient();
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'api-keys'] });
+
+  const createKey = useMutation({
+    mutationFn: (body: CreateApiKeyRequest) => apiKeysApi.create(body),
+    onSuccess: invalidate,
   });
 
-  const createMutation = useMutation({
-    mutationFn: ({
-      request,
-      idempotencyKey,
-    }: {
-      request: CreateApiKeyRequest;
-      idempotencyKey: string;
-    }) => apiKeysApi.createKey(request, idempotencyKey),
-    onSuccess: (res) => {
-      setNewlyCreatedKey(res);
-      void queryClient.invalidateQueries({ queryKey: API_KEYS_QUERY_KEY });
-    },
+  const revokeKey = useMutation({
+    mutationFn: (id: string) => apiKeysApi.revoke(id),
+    onSuccess: invalidate,
   });
 
-  const revokeMutation = useMutation({
-    mutationFn: ({ id, ifMatch }: { id: string; ifMatch?: string | null }) =>
-      apiKeysApi.revokeKey(id, ifMatch),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: API_KEYS_QUERY_KEY });
-    },
-  });
-
-  const createKey = useCallback(
-    async (request: CreateApiKeyRequest, idempotencyKey?: string) => {
-      return await createMutation.mutateAsync({
-        request,
-        idempotencyKey: idempotencyKey || crypto.randomUUID(),
-      });
-    },
-    [createMutation],
-  );
-
-  const revokeKey = useCallback(
-    async (id: string, ifMatch?: string | null) => {
-      await revokeMutation.mutateAsync({ id, ifMatch });
-    },
-    [revokeMutation],
-  );
-
-  const refresh = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
-
-  const error = rawError ? rawError.message || 'ไม่สามารถโหลดรายการ API Keys ได้' : null;
-
-  return {
-    keys,
-    loading: loading || createMutation.isPending || revokeMutation.isPending,
-    error,
-    newlyCreatedKey,
-    setNewlyCreatedKey,
-    createKey,
-    revokeKey,
-    refresh,
-  };
+  return { createKey, revokeKey };
 }

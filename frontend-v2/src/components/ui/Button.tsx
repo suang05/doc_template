@@ -1,6 +1,6 @@
-import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { LucideIcon, Loader2 } from 'lucide-react';
+import { Loader2, type LucideIcon } from 'lucide-react';
+import * as React from 'react';
 import { cn } from '@/utils/cn';
 
 export const buttonVariants = cva(
@@ -11,10 +11,12 @@ export const buttonVariants = cva(
         primary: 'bg-primary text-white hover:bg-primaryDark border border-transparent shadow-sm',
         secondary: 'bg-surfaceSubtle text-textSecondary hover:bg-slate-200/70 border border-border',
         outline: 'bg-surface text-textPrimary hover:bg-surfaceSubtle border border-border',
-        ghost: 'bg-transparent text-textSecondary hover:bg-surfaceSubtle hover:text-textPrimary border border-transparent',
+        ghost:
+          'bg-transparent text-textSecondary hover:bg-surfaceSubtle hover:text-textPrimary border border-transparent',
         danger: 'bg-red-600 text-white hover:bg-red-700 border border-transparent shadow-sm',
         destructive: 'bg-red-600 text-white hover:bg-red-700 border border-transparent shadow-sm',
-        success: 'bg-emerald-600 text-white hover:bg-emerald-700 border border-transparent shadow-sm',
+        success:
+          'bg-emerald-600 text-white hover:bg-emerald-700 border border-transparent shadow-sm',
       },
       size: {
         sm: 'h-7 px-2.5 text-xs gap-1.5',
@@ -27,7 +29,7 @@ export const buttonVariants = cva(
       variant: 'primary',
       size: 'md',
     },
-  }
+  },
 );
 
 export interface ButtonProps
@@ -51,7 +53,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       iconPosition = 'left',
       ...props
     },
-    ref
+    ref,
   ) => {
     return (
       <button
@@ -68,12 +70,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
         {children && <span>{children}</span>}
 
-        {!loading && Icon && iconPosition === 'right' && (
-          <Icon className="w-3.5 h-3.5 shrink-0" />
-        )}
+        {!loading && Icon && iconPosition === 'right' && <Icon className="w-3.5 h-3.5 shrink-0" />}
       </button>
     );
-  }
+  },
 );
 
 Button.displayName = 'Button';

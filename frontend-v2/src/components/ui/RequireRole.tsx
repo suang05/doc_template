@@ -1,21 +1,18 @@
 'use client';
 
-import React from 'react';
-import Link from 'next/link';
 import { Home, ShieldOff } from 'lucide-react';
+import Link from 'next/link';
+import type React from 'react';
+import type { TenantRole } from '@/constants/domain';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { resolveHomeRoute } from '@/lib/auth/homeRoute';
-import { hasRole, isSuperAdmin as checkSuperAdmin } from '@/lib/rbac';
-import type { UserRole } from '@/constants/domain';
+import { isSuperAdmin as checkSuperAdmin, hasTenantRole } from '@/lib/rbac';
 import { buttonVariants } from './Button';
 
 interface RequireRoleProps {
-  /** Minimum project role required — enforced against UserRole union */
-  role?: UserRole;
-  /** Require platform-wide SystemRole.SuperAdmin */
+  minRole?: TenantRole;
   superAdminOnly?: boolean;
   children: React.ReactNode;
-  /** Custom fallback — defaults to AccessDenied card */
   fallback?: React.ReactNode;
 }
 
@@ -23,14 +20,12 @@ function AccessDenied({ message, homeHref }: { message?: string; homeHref: strin
   return (
     <div className="flex h-full items-center justify-center pt-20">
       <div className="text-center space-y-3">
-        <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-red-50 border border-red-200">
+        <div className="inline-flex items-center justify-center w-10 h-10 rounded-sm bg-red-50 border border-red-200">
           <ShieldOff className="w-5 h-5 text-red-500" />
         </div>
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-textPrimary">ไม่มีสิทธิ์เข้าถึง</h3>
-          <p className="text-xs text-textMuted">
-            {message || 'บัญชีของคุณไม่มีสิทธิ์ดูหน้านี้'}
-          </p>
+          <p className="text-xs text-textMuted">{message || 'บัญชีของคุณไม่มีสิทธิ์ดูหน้านี้'}</p>
         </div>
         <div className="pt-1">
           <Link href={homeHref} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -44,13 +39,13 @@ function AccessDenied({ message, homeHref }: { message?: string; homeHref: strin
 }
 
 export function RequireRole({
-  role = 'Viewer',
+  minRole = 'Viewer',
   superAdminOnly = false,
   children,
   fallback,
 }: RequireRoleProps) {
-  const { role: userRole, systemRole, projectId } = useAuthContext();
-  const homeHref = resolveHomeRoute({ systemRole, role: userRole, projectId });
+  const { tenantRole, systemRole, tenantId } = useAuthContext();
+  const homeHref = resolveHomeRoute({ systemRole, tenantRole, tenantId });
 
   if (superAdminOnly && !checkSuperAdmin(systemRole)) {
     return (
@@ -65,7 +60,7 @@ export function RequireRole({
     );
   }
 
-  if (!superAdminOnly && !hasRole(userRole, role)) {
+  if (!superAdminOnly && !hasTenantRole(tenantRole, minRole, systemRole)) {
     return <>{fallback ?? <AccessDenied homeHref={homeHref} />}</>;
   }
 

@@ -1,27 +1,18 @@
+import { sanitizeCallbackUrl } from '@/lib/auth/callbackUrl';
 import {
-  mapPointerErrors,
-  parseRetryAfterSeconds,
-  problemDetailsSchema,
-  type ProblemDetailsErrorItem,
-  type ProblemDetailsPayload,
-} from './problemDetails';
-import type { ResourceWithETag } from './types';
+  ApiError,
+  extractErrorMessage,
+  getHeaderCaseInsensitive,
+  parseErrorResponse,
+} from './errorParser';
+import type { OpenApiPath, PathQueryParams, ResourceWithETag } from './types';
 
-export type ProblemDetails = ProblemDetailsPayload;
-export type { ProblemDetailsErrorItem };
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
+export { ApiError, extractErrorMessage };
 
 export interface RequestConfig extends RequestInit {
   ifMatch?: string | null;
   idempotencyKey?: string;
-  projectId?: string;
-}
-
-export interface ErrorRateLimitMeta {
-  retryAfterSeconds?: number;
-  rateLimitRemaining?: number;
-  rateLimitResetSeconds?: number;
+  tenantId?: string;
 }
 
 export interface BlobDownloadResult {
@@ -29,71 +20,18 @@ export interface BlobDownloadResult {
   fileName: string | null;
   contentType: string;
   contentLength: number | null;
+  sha256: string | null;
   etag: string | null;
   headers: Headers;
 }
 
-export interface StreamDownloadResult {
-  stream: ReadableStream<Uint8Array>;
-  fileName: string | null;
-  contentType: string;
-  etag: string | null;
-  headers: Headers;
-}
-
-export class ApiError extends Error {
-  status: number;
-  problemDetails?: ProblemDetailsPayload;
-  errorCode?: string;
-  traceId?: string;
-  detail?: string;
-  fieldErrors: Record<string, string>;
-  rawErrors: ProblemDetailsErrorItem[];
-  retryAfterSeconds?: number;
-  rateLimitRemaining?: number;
-  rateLimitResetSeconds?: number;
-
-  constructor(
-    status: number,
-    message: string,
-    problemDetails?: ProblemDetailsPayload,
-    meta?: ErrorRateLimitMeta,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.problemDetails = problemDetails;
-    this.errorCode = problemDetails?.errorCode;
-    this.traceId = problemDetails?.traceId;
-    this.detail = problemDetails?.detail;
-    this.rawErrors = problemDetails?.errors ?? [];
-    this.fieldErrors = mapPointerErrors(problemDetails?.errors);
-    this.retryAfterSeconds = meta?.retryAfterSeconds;
-    this.rateLimitRemaining = meta?.rateLimitRemaining;
-    this.rateLimitResetSeconds = meta?.rateLimitResetSeconds;
-  }
-}
-
-export function extractErrorMessage(
-  err: unknown,
-  fallback = 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบ',
-): string {
-  if (err instanceof ApiError) {
-    return err.detail || err.message || fallback;
-  }
-  if (err instanceof Error && err.message.trim().length > 0) {
-    return err.message;
-  }
-  if (typeof err === 'string' && err.trim().length > 0) {
-    return err;
-  }
-  return fallback;
+export function formatIfMatch(version: number): string {
+  return `"v${version}"`;
 }
 
 /**
- * Rewrites backend-relative `/api/v1/*` paths cleanly to Next.js BFF `/api/proxy/v1/*`
- * streaming proxy endpoints while leaving already-proxied URLs, `blob:`, `data:`,
- * `/api/auth/*`, and `/api/health` untouched.
+ * Rewrites backend-relative `/api/v1/*` and `/health/*` paths cleanly to
+ * Next.js BFF `/api/proxy/*` endpoints. Direct browser backend URLs are banned.
  */
 export function toBffProxyUrl(urlOrPath: string): string {
   const trimmed = urlOrPath.trim();
@@ -103,8 +41,7 @@ export function toBffProxyUrl(urlOrPath: string): string {
     trimmed.startsWith('blob:') ||
     trimmed.startsWith('data:') ||
     trimmed.startsWith('/api/proxy/') ||
-    trimmed.startsWith('/api/auth/') ||
-    trimmed === '/api/health'
+    trimmed.startsWith('/api/auth/')
   ) {
     return trimmed;
   }
@@ -113,28 +50,44 @@ export function toBffProxyUrl(urlOrPath: string): string {
     return `/api/proxy${trimmed.slice(4)}`;
   }
 
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    try {
-      const parsed = new URL(trimmed);
-      if (parsed.pathname.startsWith('/api/v1/')) {
-        return `/api/proxy${parsed.pathname.slice(4)}${parsed.search}${parsed.hash}`;
-      }
-    } catch {
-      return trimmed;
-    }
+  if (trimmed.startsWith('/health/')) {
+    return `/api/proxy${trimmed}`;
   }
 
   return trimmed;
 }
 
-function resolveRequestUrl(endpoint: string): string {
-  if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
-    return endpoint;
+/**
+ * Type-safe URL builder verified against OpenAPI `paths` and query parameter contracts.
+ */
+export function buildTypedApiUrl<P extends OpenApiPath>(
+  templatePath: P,
+  options?: {
+    pathParams?: Record<string, string | number>;
+    query?: Partial<Record<string, string | number | boolean | null | undefined>> &
+      (PathQueryParams<P, 'get' & keyof Record<string, unknown>> extends never
+        ? object
+        : Partial<PathQueryParams<P, 'get' & keyof Record<string, unknown>>>);
+  },
+): string {
+  let resolved: string = templatePath;
+  if (options?.pathParams) {
+    for (const [key, value] of Object.entries(options.pathParams)) {
+      resolved = resolved.replace(`{${key}}`, encodeURIComponent(String(value)));
+    }
   }
-  if (endpoint.startsWith('/api/')) {
-    return toBffProxyUrl(endpoint);
+
+  const base = toBffProxyUrl(resolved);
+  if (!options?.query) return base;
+
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(options.query)) {
+    if (value !== undefined && value !== null && value !== '') {
+      qs.set(key, String(value));
+    }
   }
-  return `${API_BASE_URL}${endpoint}`;
+  const queryStr = qs.toString();
+  return queryStr ? `${base}?${queryStr}` : base;
 }
 
 function buildPlainHeaders(
@@ -157,96 +110,22 @@ function buildPlainHeaders(
     }
   }
 
-  const hasContentType = Object.keys(headers).some(
-    (k) => k.toLowerCase() === 'content-type',
-  );
-  if (
-    defaultJsonContentType &&
-    !hasContentType &&
-    !(config.body instanceof FormData)
-  ) {
+  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
+  if (defaultJsonContentType && !hasContentType && !(config.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
 
-  if (config.ifMatch && config.ifMatch.trim().length > 0) {
+  if (config.ifMatch?.trim()) {
     headers['If-Match'] = config.ifMatch.trim();
   }
-  if (config.idempotencyKey && config.idempotencyKey.trim().length > 0) {
+  if (config.idempotencyKey?.trim()) {
     headers['Idempotency-Key'] = config.idempotencyKey.trim();
   }
-  if (config.projectId && config.projectId.trim().length > 0) {
-    headers['Project-Id'] = config.projectId.trim();
+  if (config.tenantId?.trim()) {
+    headers['Tenant-Id'] = config.tenantId.trim();
   }
 
   return headers;
-}
-
-function parseOptionalInt(value: string | null): number | undefined {
-  if (!value) return undefined;
-  const parsed = Number.parseInt(value.trim(), 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
-}
-
-function extractFallbackMessage(raw: unknown): string | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const record = raw as Record<string, unknown>;
-  if (typeof record.detail === 'string' && record.detail.length > 0) {
-    return record.detail;
-  }
-  if (typeof record.message === 'string' && record.message.length > 0) {
-    return record.message;
-  }
-  if (typeof record.title === 'string' && record.title.length > 0) {
-    return record.title;
-  }
-  if (typeof record.error === 'string' && record.error.length > 0) {
-    return record.error;
-  }
-  return undefined;
-}
-
-function getHeaderCaseInsensitive(headers: Headers | undefined, name: string): string | null {
-  if (!headers || typeof headers.get !== 'function') return null;
-  return headers.get(name) ?? headers.get(name.toLowerCase());
-}
-
-async function parseErrorResponse(response: Response): Promise<ApiError> {
-  const defaultMessage = `HTTP Error ${response.status}: ${response.statusText || 'Request failed'}`;
-  const retryAfterSeconds = parseRetryAfterSeconds(
-    getHeaderCaseInsensitive(response.headers, 'Retry-After'),
-  );
-  const rateLimitRemaining = parseOptionalInt(
-    getHeaderCaseInsensitive(response.headers, 'RateLimit-Remaining') ??
-      getHeaderCaseInsensitive(response.headers, 'X-RateLimit-Remaining'),
-  );
-  const rateLimitResetSeconds = parseOptionalInt(
-    getHeaderCaseInsensitive(response.headers, 'RateLimit-Reset') ??
-      getHeaderCaseInsensitive(response.headers, 'X-RateLimit-Reset'),
-  );
-  const meta: ErrorRateLimitMeta = {
-    retryAfterSeconds,
-    rateLimitRemaining,
-    rateLimitResetSeconds,
-  };
-
-  let problemDetails: ProblemDetailsPayload | undefined;
-  let message = defaultMessage;
-
-  try {
-    const raw: unknown = await response.json();
-    const parsed = problemDetailsSchema.safeParse(raw);
-    if (parsed.success) {
-      problemDetails = parsed.data;
-    }
-    const resolvedMessage = extractFallbackMessage(raw);
-    if (resolvedMessage) {
-      message = resolvedMessage;
-    }
-  } catch {
-    // Response body is not JSON; retain HTTP status message.
-  }
-
-  return new ApiError(response.status, message, problemDetails, meta);
 }
 
 function handleUnauthorizedSession(endpoint: string, status: number): void {
@@ -255,12 +134,10 @@ function handleUnauthorizedSession(endpoint: string, status: number): void {
     typeof window !== 'undefined' &&
     !endpoint.includes('/auth/login') &&
     !endpoint.includes('/auth/refresh') &&
-    !window.location.pathname.startsWith('/login') &&
-    !window.location.pathname.startsWith('/register')
+    window.location.pathname !== '/'
   ) {
-    const redirectTarget = `/login?expired=true&callbackUrl=${encodeURIComponent(
-      window.location.pathname + window.location.search,
-    )}`;
+    const safeCallback = sanitizeCallbackUrl(window.location.pathname + window.location.search);
+    const redirectTarget = `/?expired=true&callbackUrl=${encodeURIComponent(safeCallback)}`;
     window.location.assign(redirectTarget);
   }
 }
@@ -280,12 +157,14 @@ function parseContentDispositionFilename(disposition: string | null): string | n
 }
 
 function toFetchInit(config: RequestConfig, headers: Record<string, string>): RequestInit {
-  const { ifMatch: _ifMatch, idempotencyKey: _idemp, projectId: _pid, headers: _h, ...rest } =
-    config;
-  return {
-    ...rest,
-    headers,
-  };
+  const {
+    ifMatch: _ifMatch,
+    idempotencyKey: _idemp,
+    tenantId: _tid,
+    headers: _h,
+    ...rest
+  } = config;
+  return { ...rest, headers };
 }
 
 async function executeRequest(
@@ -293,7 +172,7 @@ async function executeRequest(
   config: RequestConfig = {},
   defaultJsonContentType = true,
 ): Promise<Response> {
-  const url = resolveRequestUrl(endpoint);
+  const url = toBffProxyUrl(endpoint);
   const headers = buildPlainHeaders(config, defaultJsonContentType);
   const response = await fetch(url, toFetchInit(config, headers));
 
@@ -310,6 +189,7 @@ function extractDownloadMetadata(headers: Headers) {
   return {
     fileName: parseContentDispositionFilename(disposition),
     contentType: getHeaderCaseInsensitive(headers, 'content-type') || 'application/octet-stream',
+    sha256: getHeaderCaseInsensitive(headers, 'X-Content-SHA256'),
     etag: getHeaderCaseInsensitive(headers, 'ETag'),
   };
 }
@@ -334,20 +214,9 @@ export async function apiRequestWithMeta<T>(
   return { data, etag, headers: response.headers };
 }
 
-export async function apiClient<T>(
-  endpoint: string,
-  config: RequestConfig = {},
-): Promise<T> {
+export async function apiClient<T>(endpoint: string, config: RequestConfig = {}): Promise<T> {
   const result = await apiRequestWithMeta<T>(endpoint, config);
   return result.data;
-}
-
-export async function apiClientText(
-  endpoint: string,
-  config: RequestConfig = {},
-): Promise<string> {
-  const response = await executeRequest(endpoint, config, false);
-  return response.text();
 }
 
 export async function apiClientBlob(
@@ -355,32 +224,11 @@ export async function apiClientBlob(
   config: RequestConfig = {},
 ): Promise<BlobDownloadResult> {
   const response = await executeRequest(endpoint, config, true);
-  const { fileName, contentType, etag } = extractDownloadMetadata(response.headers);
+  const { fileName, contentType, sha256, etag } = extractDownloadMetadata(response.headers);
   const lengthStr = getHeaderCaseInsensitive(response.headers, 'content-length');
-  const parsedLen = lengthStr ? Number.parseInt(lengthStr, 10) : NaN;
+  const parsedLen = lengthStr ? Number.parseInt(lengthStr, 10) : Number.NaN;
   const contentLength = Number.isFinite(parsedLen) ? parsedLen : null;
 
   const blob = await response.blob();
-  return { blob, fileName, contentType, contentLength, etag, headers: response.headers };
-}
-
-export async function apiClientStream(
-  endpoint: string,
-  config: RequestConfig = {},
-): Promise<StreamDownloadResult> {
-  const response = await executeRequest(endpoint, config, true);
-
-  if (!response.body) {
-    throw new ApiError(response.status, 'Response body is empty');
-  }
-
-  const { fileName, contentType, etag } = extractDownloadMetadata(response.headers);
-
-  return {
-    stream: response.body,
-    fileName,
-    contentType,
-    etag,
-    headers: response.headers,
-  };
+  return { blob, fileName, contentType, contentLength, sha256, etag, headers: response.headers };
 }

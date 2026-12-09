@@ -1,88 +1,88 @@
-import React from 'react';
-import { CheckCircle, Copy, ExternalLink, Download, AlertCircle } from 'lucide-react';
-import { CardBlock, Badge, Button } from '@/components/ui';
-import { toBffProxyUrl } from '@/lib/api/client';
-import type { GenerateDocumentResultDto } from '@/lib/api/types';
+'use client';
 
-export interface GeneratorResultCardProps {
-  result: GenerateDocumentResultDto | null;
-  error: string | null;
-  onCopy: (url: string) => void;
+import { CheckCircle2, Download } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { CardBlock } from '@/components/ui/CardBlock';
+import { useToast } from '@/components/ui/Toast';
+import { extractErrorMessage } from '@/lib/api/client';
+import type { GenerateDocumentDto } from '@/lib/api/types';
+import { downloadBlobFile } from '@/utils/download';
+import { formatDateTime } from '@/utils/format';
+import { documentsApi } from '../api/documents.api';
+import { useDocumentVersions } from '../hooks/useDocumentGenerator';
+
+interface GeneratorResultCardProps {
+  result: GenerateDocumentDto;
 }
 
-export const GeneratorResultCard: React.FC<GeneratorResultCardProps> = ({
-  result,
-  error,
-  onCopy,
-}) => {
-  const proxyDownloadUrl = result ? toBffProxyUrl(result.url) : '#';
+export function GeneratorResultCard({ result }: GeneratorResultCardProps) {
+  const { toast } = useToast();
+  const versionsQuery = useDocumentVersions(result.id);
+
+  const handleDownload = async (versionNumber?: number) => {
+    try {
+      const res = await documentsApi.download(result.id, versionNumber);
+      const ext = result.outputFormat.toLowerCase();
+      downloadBlobFile(
+        res.blob,
+        res.fileName ?? `${result.documentRef}-v${versionNumber ?? result.versionNumber}.${ext}`,
+      );
+    } catch (err) {
+      toast(extractErrorMessage(err, 'ดาวน์โหลดเอกสารไม่สำเร็จ'), 'error');
+    }
+  };
 
   return (
-    <>
-      {result && (
-        <CardBlock
-          category="financial"
-          className="p-4 space-y-3 animate-in fade-in-50 duration-150 shrink-0"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
-              <div>
-                <p className="text-xs font-bold text-textPrimary">สร้างเอกสารสำเร็จ</p>
-                <p className="text-[11px] text-textMuted font-mono">ID: {result.generationId}</p>
-              </div>
-            </div>
-            <Badge status="success" dot size="sm">
-              พร้อมดาวน์โหลด
-            </Badge>
-          </div>
-
-          <div className="p-2 bg-surfaceSubtle border border-border rounded-sm flex items-center gap-2 overflow-hidden">
-            <span className="text-[11px] font-mono text-textSecondary truncate flex-1">
-              {result.url}
-            </span>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => onCopy(result.url)}
-                className="p-1 rounded-sm text-textMuted hover:text-textPrimary hover:bg-surface transition-colors cursor-pointer"
-                aria-label="คัดลอกลิงก์"
-                title="คัดลอกลิงก์"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
-              <a
-                href={proxyDownloadUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="p-1 rounded-sm text-textMuted hover:text-textPrimary hover:bg-surface transition-colors"
-                aria-label="เปิดในแท็บใหม่"
-                title="เปิดในแท็บใหม่"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <a href={proxyDownloadUrl} target="_blank" rel="noreferrer">
-              <Button variant="success" size="sm" icon={Download}>
-                ดาวน์โหลด ({result.outputFormat.toUpperCase()})
-              </Button>
-            </a>
-          </div>
-        </CardBlock>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 p-2.5 bg-red-50 border border-red-200 text-red-800 text-xs rounded-sm shrink-0"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-          <span>{error}</span>
+    <CardBlock
+      title="ผลลัพธ์เอกสาร (Pipeline A Committed)"
+      action={
+        <Button size="sm" icon={Download} onClick={() => void handleDownload()}>
+          ดาวน์โหลด v{result.versionNumber}
+        </Button>
+      }
+    >
+      <div className="space-y-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <span className="font-mono font-semibold text-textPrimary">{result.documentRef}</span>
+          <Badge variant="success">v{result.versionNumber}</Badge>
+          <Badge variant="neutral">{result.outputFormat}</Badge>
+          <span className="font-mono text-[11px] text-textMuted">
+            {(result.fileSizeBytes / 1024).toFixed(1)} KB · {result.renderDurationMs} ms
+          </span>
         </div>
-      )}
-    </>
+
+        <p className="text-[11px] font-mono text-textMuted break-all">
+          SHA-256: {result.sha256Hex}
+        </p>
+
+        {(versionsQuery.data?.data ?? []).length > 0 && (
+          <div className="border-t border-border pt-2 space-y-1">
+            <p className="text-[11px] font-semibold text-textSecondary">
+              ประวัติรุ่นเอกสาร (Revisions)
+            </p>
+            {(versionsQuery.data?.data ?? []).map((v) => (
+              <div
+                key={v.id}
+                className="flex items-center justify-between py-1 border-b border-border/50 last:border-b-0"
+              >
+                <span className="font-mono text-[11px]">
+                  v{v.versionNumber} · {v.outputFormat} · {formatDateTime(v.createdAt)}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={Download}
+                  onClick={() => void handleDownload(v.versionNumber)}
+                >
+                  โหลด
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </CardBlock>
   );
-};
+}

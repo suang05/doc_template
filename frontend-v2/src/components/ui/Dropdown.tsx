@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { LucideIcon, MoreVertical } from 'lucide-react';
+import { type LucideIcon, MoreVertical } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface DropdownItem {
   id: string;
@@ -69,6 +70,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
               const Icon = item.icon;
               return (
                 <button
+                  type="button"
                   key={item.id}
                   onClick={(e) => {
                     e.stopPropagation();

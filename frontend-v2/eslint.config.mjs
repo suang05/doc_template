@@ -1,6 +1,7 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FlatCompat } from '@eslint/eslintrc';
+import pluginQuery from '@tanstack/eslint-plugin-query';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -11,47 +12,47 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   {
-    ignores: ["src/lib/api/schema.d.ts"],
+    ignores: ['.next/**', 'node_modules/**', 'src/lib/api/schema.d.ts', '.dependency-cruiser.cjs'],
   },
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
+  ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  ...pluginQuery.configs['flat/recommended'],
   {
     linterOptions: {
-      reportUnusedDisableDirectives: "error",
+      reportUnusedDisableDirectives: 'error',
     },
     rules: {
-      "@typescript-eslint/no-unused-vars": [
-        "error",
+      '@typescript-eslint/no-unused-vars': [
+        'error',
         {
-          argsIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
-          caughtErrorsIgnorePattern: "^_",
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
         },
       ],
-      // Phase 3 debt cap: keep @typescript-eslint/no-explicit-any tracked at warn with --max-warnings=24 in CI
-      "@typescript-eslint/no-explicit-any": "warn",
-      "@typescript-eslint/naming-convention": [
-        "error",
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/naming-convention': [
+        'error',
         {
-          selector: "typeLike",
-          format: ["PascalCase"],
+          selector: 'typeLike',
+          format: ['PascalCase'],
         },
         {
-          selector: "function",
-          format: ["camelCase", "PascalCase"],
+          selector: 'function',
+          format: ['camelCase', 'PascalCase'],
         },
         {
-          selector: "variable",
-          format: ["camelCase", "PascalCase", "UPPER_CASE"],
-          leadingUnderscore: "allow",
+          selector: 'variable',
+          format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
+          leadingUnderscore: 'allow',
         },
       ],
-      "react/no-danger": "error",
-      "no-restricted-properties": [
-        "warn",
+      'react/no-danger': 'error',
+      'no-restricted-properties': [
+        'error',
         {
-          object: "localStorage",
+          object: 'localStorage',
           message:
-            "TRAP / Security Guard: Never persist API keys or auth secrets in localStorage; keep preferences server-side or in React state.",
+            'Security Guard: Never persist API keys, JWTs, or auth secrets in localStorage; keep state server-side or in React state.',
         },
       ],
     },

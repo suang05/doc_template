@@ -1,45 +1,33 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import type { JWT } from 'next-auth/jwt';
 import { auth } from '@/auth';
+import { shouldRefreshBackendToken } from '@/lib/auth/jwt';
 import {
-  ACTIVE_PROJECT_COOKIE,
   applyRotatedTokens,
   attachSessionCookie,
-  BACKEND_INTERNAL_URL,
   bffProblemJson,
+  clearSessionCookies,
+  getBackendInternalUrl,
   readSessionJwt,
+  resolveCookieSecure,
   rotateBackendRefreshToken,
 } from '@/lib/auth/refreshCoordinator';
+import {
+  buildUpstreamHeaders,
+  copyUpstreamResponseHeaders,
+  isAllowedProxyPath,
+} from './proxyHeaders';
 
 const MAX_REPLAYABLE_MULTIPART_BYTES = 2 * 1024 * 1024;
-
-const HOP_BY_HOP_REQUEST_HEADERS = new Set([
-  'host',
-  'connection',
-  'keep-alive',
-  'transfer-encoding',
-  'te',
-  'trailer',
-  'upgrade',
-  'proxy-authorization',
-  'proxy-connection',
-  'content-length',
-]);
-
-const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
-  'connection',
-  'keep-alive',
-  'transfer-encoding',
-  'te',
-  'trailer',
-  'upgrade',
-  'content-encoding',
-]);
 
 interface PreparedBody {
   buffer?: ArrayBuffer;
   stream?: ReadableStream<Uint8Array>;
   isReplayable: boolean;
+}
+
+interface NodeDuplexRequestInit extends RequestInit {
+  duplex?: 'half';
 }
 
 async function prepareRequestBody(req: NextRequest): Promise<PreparedBody> {
@@ -48,86 +36,22 @@ async function prepareRequestBody(req: NextRequest): Promise<PreparedBody> {
   }
 
   const contentType = (req.headers.get('content-type') || '').toLowerCase();
-  const isMultipart = contentType.includes('multipart/form-data');
-
-  if (isMultipart) {
+  if (contentType.includes('multipart/form-data')) {
     const lengthHeader = req.headers.get('content-length');
-    const parsedLength = lengthHeader ? Number.parseInt(lengthHeader, 10) : NaN;
+    const parsedLength = lengthHeader ? Number.parseInt(lengthHeader, 10) : Number.NaN;
     if (
       Number.isFinite(parsedLength) &&
       parsedLength > 0 &&
       parsedLength <= MAX_REPLAYABLE_MULTIPART_BYTES
     ) {
       const ab = await req.arrayBuffer();
-      return {
-        buffer: ab.byteLength > 0 ? ab : undefined,
-        isReplayable: true,
-      };
+      return { buffer: ab.byteLength > 0 ? ab : undefined, isReplayable: true };
     }
-
-    return {
-      stream: req.body ?? undefined,
-      isReplayable: false,
-    };
+    return { stream: req.body ?? undefined, isReplayable: false };
   }
 
   const ab = await req.arrayBuffer();
-  return {
-    buffer: ab.byteLength > 0 ? ab : undefined,
-    isReplayable: true,
-  };
-}
-
-function buildUpstreamHeaders(
-  req: NextRequest,
-  accessToken: string | null | undefined,
-  defaultProjectId: string | null | undefined,
-  normalizedPath: string,
-): Headers {
-  const headers = new Headers();
-  req.headers.forEach((value, key) => {
-    if (!HOP_BY_HOP_REQUEST_HEADERS.has(key.toLowerCase())) {
-      headers.set(key, value);
-    }
-  });
-
-  headers.delete('x-api-key');
-
-  const isM2mTest = req.headers.get('x-m2m-test') === 'true';
-  const incomingAuth = req.headers.get('authorization');
-  const hasApiKeyAuth = Boolean(incomingAuth && /^ApiKey\s+\S+/i.test(incomingAuth));
-
-  if (isM2mTest && hasApiKeyAuth && incomingAuth) {
-    headers.set('authorization', incomingAuth);
-  } else if (accessToken) {
-    headers.set('Authorization', `Bearer ${accessToken}`);
-  } else {
-    headers.delete('authorization');
-  }
-
-  const isManagementRoute =
-    normalizedPath.startsWith('v1/management/') || normalizedPath === 'v1/management';
-  const activeProjectCookie = req.cookies.get(ACTIVE_PROJECT_COOKIE)?.value;
-
-  if (!headers.has('Project-Id') && !isManagementRoute) {
-    const resolvedProjectId = activeProjectCookie || defaultProjectId;
-    if (resolvedProjectId) {
-      headers.set('Project-Id', resolvedProjectId);
-    }
-  }
-
-  return headers;
-}
-
-function copyUpstreamResponseHeaders(upstreamHeaders: Headers): Headers {
-  const out = new Headers();
-  upstreamHeaders.forEach((value, key) => {
-    const lower = key.toLowerCase();
-    if (!HOP_BY_HOP_RESPONSE_HEADERS.has(lower)) {
-      out.set(key, value);
-    }
-  });
-  return out;
+  return { buffer: ab.byteLength > 0 ? ab : undefined, isReplayable: true };
 }
 
 function dispatchBackendRequest(
@@ -137,42 +61,75 @@ function dispatchBackendRequest(
   preparedBody: PreparedBody,
 ): Promise<Response> {
   if (method === 'GET' || method === 'HEAD') {
-    return fetch(targetUrl, {
-      method,
-      headers,
-      redirect: 'manual',
-    });
+    return fetch(targetUrl, { method, headers, redirect: 'manual' });
   }
 
   if (preparedBody.stream) {
-    return fetch(targetUrl, {
+    const streamInit: NodeDuplexRequestInit = {
       method,
       headers,
       body: preparedBody.stream,
-      // @ts-expect-error Node fetch supports duplex for streamed uploads
       duplex: 'half',
       redirect: 'manual',
-    });
+    };
+    return fetch(targetUrl, streamInit);
   }
 
-  const bodyBytes = preparedBody.buffer
-    ? preparedBody.buffer.slice(0)
-    : undefined;
+  const bodyBytes = preparedBody.buffer ? preparedBody.buffer.slice(0) : undefined;
+  return fetch(targetUrl, { method, headers, body: bodyBytes, redirect: 'manual' });
+}
 
-  return fetch(targetUrl, {
-    method,
-    headers,
-    body: bodyBytes,
-    redirect: 'manual',
-  });
+function resolveUpstreamUrl(normalizedPath: string, search: string): string {
+  const baseUrl = getBackendInternalUrl();
+  if (normalizedPath.startsWith('health/')) {
+    return `${baseUrl}/${normalizedPath}${search}`;
+  }
+  return `${baseUrl}/api/${normalizedPath}${search}`;
+}
+
+interface ProactiveRefreshOutcome {
+  token: JWT | null;
+  rotatedCookie: { cookieName: string; token: JWT } | null;
+  failed: boolean;
+}
+
+async function tryProactiveRefresh(
+  sessionJwt: { token: JWT; cookieName: string } | null,
+): Promise<ProactiveRefreshOutcome> {
+  const token = sessionJwt?.token ?? null;
+  const needsRefresh =
+    sessionJwt &&
+    token?.refreshToken &&
+    typeof token.backendTokenExp === 'number' &&
+    shouldRefreshBackendToken(token.backendTokenExp);
+
+  if (!needsRefresh || !token?.refreshToken) {
+    return { token, rotatedCookie: null, failed: false };
+  }
+
+  try {
+    const rotated = await rotateBackendRefreshToken(token.refreshToken);
+    const updated = applyRotatedTokens(token, rotated);
+    return {
+      token: updated,
+      rotatedCookie: { cookieName: sessionJwt.cookieName, token: updated },
+      failed: false,
+    };
+  } catch {
+    return { token, rotatedCookie: null, failed: true };
+  }
 }
 
 export async function handleProxyRequest(
   req: NextRequest,
   pathSegments: string[],
 ): Promise<NextResponse> {
+  if (!isAllowedProxyPath(pathSegments)) {
+    return bffProblemJson(400, 'Bad Request', 'Unsupported proxy path', 'INVALID_PROXY_PATH');
+  }
+
   const normalizedPath = pathSegments.join('/');
-  const targetUrl = `${BACKEND_INTERNAL_URL}/api/${normalizedPath}${req.nextUrl.search}`;
+  const targetUrl = resolveUpstreamUrl(normalizedPath, req.nextUrl.search);
 
   const [session, sessionJwt, preparedBody] = await Promise.all([
     auth(),
@@ -180,15 +137,14 @@ export async function handleProxyRequest(
     prepareRequestBody(req),
   ]);
 
-  const initialAccessToken = sessionJwt?.token?.backendToken ?? session?.backendToken ?? null;
-  const fallbackProjectId = sessionJwt?.token?.projectId ?? session?.user?.projectId ?? null;
+  const proactive = await tryProactiveRefresh(sessionJwt);
+  const currentToken = proactive.token;
+  let rotatedCookie = proactive.rotatedCookie;
+  let shouldClearCookies = proactive.failed;
 
-  const initialHeaders = buildUpstreamHeaders(
-    req,
-    initialAccessToken,
-    fallbackProjectId,
-    normalizedPath,
-  );
+  const accessToken = currentToken?.backendToken ?? session?.backendToken ?? null;
+  const fallbackTenantId = currentToken?.tenantId ?? session?.user?.tenantId ?? null;
+  const initialHeaders = buildUpstreamHeaders(req, accessToken, fallbackTenantId, normalizedPath);
 
   let backendResponse: Response;
   try {
@@ -199,31 +155,32 @@ export async function handleProxyRequest(
       preparedBody,
     );
   } catch {
-    return bffProblemJson(502, 'Backend Service Unavailable', 'Cannot connect to backend service');
+    return bffProblemJson(
+      502,
+      'Backend Service Unavailable',
+      'Cannot connect to backend service',
+      'UPSTREAM_UNAVAILABLE',
+    );
   }
 
-  let rotatedTokenCookiePayload: { cookieName: string; token: JWT } | null = null;
-
-  if (
+  const canRetry401 =
     backendResponse.status === 401 &&
     preparedBody.isReplayable &&
-    sessionJwt?.token?.refreshToken
-  ) {
-    try {
-      const rotated = await rotateBackendRefreshToken(sessionJwt.token.refreshToken);
-      const updatedToken = applyRotatedTokens(sessionJwt.token, rotated);
-      rotatedTokenCookiePayload = {
-        cookieName: sessionJwt.cookieName,
-        token: updatedToken,
-      };
+    Boolean(sessionJwt) &&
+    Boolean(currentToken?.refreshToken) &&
+    !rotatedCookie;
 
+  if (canRetry401 && sessionJwt && currentToken?.refreshToken) {
+    try {
+      const rotated = await rotateBackendRefreshToken(currentToken.refreshToken);
+      const updatedToken = applyRotatedTokens(currentToken, rotated);
+      rotatedCookie = { cookieName: sessionJwt.cookieName, token: updatedToken };
       const retryHeaders = buildUpstreamHeaders(
         req,
         rotated.accessToken,
-        updatedToken.projectId,
+        updatedToken.tenantId,
         normalizedPath,
       );
-
       await backendResponse.body?.cancel();
       backendResponse = await dispatchBackendRequest(
         targetUrl,
@@ -232,22 +189,24 @@ export async function handleProxyRequest(
         preparedBody,
       );
     } catch {
-      // Refresh failed; return the original 401 response downstream.
+      shouldClearCookies = true;
     }
   }
 
-  const responseHeaders = copyUpstreamResponseHeaders(backendResponse.headers);
   const nextRes = new NextResponse(backendResponse.body, {
     status: backendResponse.status,
     statusText: backendResponse.statusText,
-    headers: responseHeaders,
+    headers: copyUpstreamResponseHeaders(backendResponse.headers),
   });
 
-  if (rotatedTokenCookiePayload) {
+  if (shouldClearCookies && backendResponse.status === 401) {
+    clearSessionCookies(nextRes);
+  } else if (rotatedCookie) {
     await attachSessionCookie(
       nextRes,
-      rotatedTokenCookiePayload.cookieName,
-      rotatedTokenCookiePayload.token,
+      rotatedCookie.cookieName,
+      rotatedCookie.token,
+      resolveCookieSecure(req),
     );
   }
 

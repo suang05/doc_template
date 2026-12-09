@@ -1,7 +1,17 @@
 'use client';
 
-import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import type React from 'react';
+import { useEffect, useId, useRef } from 'react';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
 
 export interface ModalProps {
   isOpen: boolean;
@@ -10,6 +20,34 @@ export interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '4xl' | '5xl';
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.offsetParent !== null || el === document.activeElement,
+  );
+}
+
+function trapTabKey(e: KeyboardEvent, container: HTMLElement): void {
+  const focusables = getFocusableElements(container);
+  if (focusables.length === 0) {
+    e.preventDefault();
+    container.focus();
+    return;
+  }
+
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (!first || !last) return;
+
+  const isAtStart = document.activeElement === first || document.activeElement === container;
+  if (e.shiftKey && isAtStart) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -31,8 +69,11 @@ export const Modal: React.FC<ModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
+      } else if (e.key === 'Tab' && dialogRef.current) {
+        trapTabKey(e, dialogRef.current);
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
 
     const frame = window.requestAnimationFrame(() => {
@@ -42,7 +83,8 @@ export const Modal: React.FC<ModalProps> = ({
       if (autoTarget) {
         autoTarget.focus();
       } else if (!container.contains(document.activeElement)) {
-        container.focus();
+        const focusables = getFocusableElements(container);
+        (focusables[0] ?? container).focus();
       }
     });
 
@@ -50,7 +92,7 @@ export const Modal: React.FC<ModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       window.cancelAnimationFrame(frame);
       const prev = previousFocusRef.current;
-      if (prev && prev.isConnected) {
+      if (prev?.isConnected) {
         prev.focus();
       }
     };
@@ -78,7 +120,6 @@ export const Modal: React.FC<ModalProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surfaceSubtle">
           <h3 id={titleId} className="text-sm font-semibold text-textPrimary">
             {title}
@@ -93,12 +134,8 @@ export const Modal: React.FC<ModalProps> = ({
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-4 overflow-y-auto space-y-3 text-xs text-textSecondary">
-          {children}
-        </div>
+        <div className="p-4 overflow-y-auto space-y-3 text-xs text-textSecondary">{children}</div>
 
-        {/* Footer */}
         {footer && (
           <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-border bg-surfaceSubtle">
             {footer}

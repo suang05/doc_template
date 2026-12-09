@@ -1,26 +1,25 @@
-export type AppHomeRoute = '/projects' | '/logs' | '/templates' | '/generator';
+export type AppHomeRoute = '/management/tenants' | '/templates' | '/generator' | '/logs';
 
 export interface HomeRouteIdentity {
   systemRole?: string | null;
-  role?: string | null;
-  projectId?: string | null;
+  tenantRole?: string | null;
+  tenantId?: string | null;
 }
 
 /**
- * Resolves the role-appropriate default workspace route:
- * - Workspace-less SuperAdmin -> Control Plane (/projects)
- * - Project Admin / Application Support -> Support Overview & API Logs (/logs)
- * - Developer -> Template Library (/templates)
- * - Viewer / fallback -> Document Generator (/generator)
+ * Resolves the role-appropriate default route:
+ * - SuperAdmin (without active support tenant) -> Control Plane (/management/tenants)
+ * - Tenant Admin / Author -> Template Catalog (/templates)
+ * - Tenant Viewer -> Document Generator (/generator)
  */
 export function resolveHomeRoute(identity: HomeRouteIdentity): AppHomeRoute {
-  if (identity.systemRole === 'SuperAdmin' && !identity.projectId) {
-    return '/projects';
+  if (identity.systemRole === 'SuperAdmin' && !identity.tenantId) {
+    return '/management/tenants';
   }
-  if (identity.role === 'Admin') {
-    return '/logs';
+  if (identity.tenantRole === 'Admin' || identity.tenantRole === 'Author') {
+    return '/templates';
   }
-  if (identity.role === 'Developer') {
+  if (identity.systemRole === 'SuperAdmin') {
     return '/templates';
   }
   return '/generator';

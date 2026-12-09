@@ -1,86 +1,40 @@
-import { apiClient, apiRequestWithMeta } from '@/lib/api/client';
+import { apiClient, buildTypedApiUrl, formatIfMatch } from '@/lib/api/client';
 import type {
   ApiEnvelope,
+  ConnectivityCheckDto,
   CreateDataConnectionRequest,
   DataConnectionDto,
-  ResourceWithETag,
-  TestDataConnectionRequest,
-  TestDataConnectionResultDto,
   UpdateDataConnectionRequest,
 } from '@/lib/api/types';
 
-export const dataconnectionsApi = {
-  getAll: async (): Promise<DataConnectionDto[]> => {
-    const res = await apiClient<ApiEnvelope<DataConnectionDto[]>>('/api/v1/data-connections', {
-      method: 'GET',
-    });
-    return res.data;
-  },
+export const dataConnectionsApi = {
+  list: () =>
+    apiClient<ApiEnvelope<DataConnectionDto[]>>(buildTypedApiUrl('/api/v1/data-connections')),
 
-  getById: async (id: string): Promise<DataConnectionDto> => {
-    const res = await apiClient<ApiEnvelope<DataConnectionDto>>(`/api/v1/data-connections/${id}`, {
-      method: 'GET',
-    });
-    return res.data;
-  },
-
-  getWithETag: async (id: string): Promise<ResourceWithETag<DataConnectionDto>> => {
-    const res = await apiRequestWithMeta<ApiEnvelope<DataConnectionDto>>(
-      `/api/v1/data-connections/${id}`,
-      { method: 'GET' },
-    );
-    return { ...res, data: res.data.data };
-  },
-
-  create: async (data: CreateDataConnectionRequest): Promise<DataConnectionDto> => {
-    const res = await apiClient<ApiEnvelope<DataConnectionDto>>('/api/v1/data-connections', {
+  create: (body: CreateDataConnectionRequest) =>
+    apiClient<ApiEnvelope<DataConnectionDto>>(buildTypedApiUrl('/api/v1/data-connections'), {
       method: 'POST',
-      body: JSON.stringify(data),
-    });
-    return res.data;
-  },
+      body: JSON.stringify(body),
+    }),
 
-  update: async (
-    id: string,
-    data: UpdateDataConnectionRequest,
-    ifMatch?: string | null,
-  ): Promise<DataConnectionDto> => {
-    const res = await apiClient<ApiEnvelope<DataConnectionDto>>(
-      `/api/v1/data-connections/${id}`,
+  update: (id: string, version: number, body: UpdateDataConnectionRequest) =>
+    apiClient<ApiEnvelope<DataConnectionDto>>(
+      buildTypedApiUrl('/api/v1/data-connections/{id}', { pathParams: { id } }),
       {
         method: 'PUT',
-        body: JSON.stringify(data),
-        ifMatch,
+        ifMatch: formatIfMatch(version),
+        body: JSON.stringify(body),
       },
-    );
-    return res.data;
-  },
+    ),
 
-  delete: async (id: string, ifMatch?: string | null): Promise<void> => {
-    await apiClient<void>(`/api/v1/data-connections/${id}`, {
+  test: (id: string) =>
+    apiClient<ApiEnvelope<ConnectivityCheckDto>>(
+      buildTypedApiUrl('/api/v1/data-connections/{id}:test', { pathParams: { id } }),
+      { method: 'POST' },
+    ),
+
+  remove: (id: string) =>
+    apiClient<void>(buildTypedApiUrl('/api/v1/data-connections/{id}', { pathParams: { id } }), {
       method: 'DELETE',
-      ifMatch,
-    });
-  },
-
-  test: async (data: TestDataConnectionRequest): Promise<TestDataConnectionResultDto> => {
-    const res = await apiClient<ApiEnvelope<TestDataConnectionResultDto>>(
-      '/api/v1/data-connections/connectivity-checks',
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      },
-    );
-    return res.data;
-  },
-
-  checkConnectivity: async (id: string): Promise<TestDataConnectionResultDto> => {
-    const res = await apiClient<ApiEnvelope<TestDataConnectionResultDto>>(
-      `/api/v1/data-connections/${id}/connectivity-checks`,
-      {
-        method: 'POST',
-      },
-    );
-    return res.data;
-  },
+    }),
 };

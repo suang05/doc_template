@@ -1,8 +1,8 @@
 'use client';
 
-import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import * as React from 'react';
 import { cn } from '@/utils/cn';
 
 export const inputVariants = cva(
@@ -22,7 +22,7 @@ export const inputVariants = cva(
       hasError: false,
       hasIcon: false,
     },
-  }
+  },
 );
 
 export interface InputProps
@@ -35,16 +35,26 @@ export interface InputProps
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, icon: Icon, helperText, className, id, 'aria-describedby': ariaDescribedBy, ...props }, ref) => {
+  (
+    {
+      label,
+      error,
+      icon: Icon,
+      helperText,
+      className,
+      id,
+      'aria-describedby': ariaDescribedBy,
+      ...props
+    },
+    ref,
+  ) => {
     const generatedId = React.useId();
-    const inputId = id || (label ? `${label.toLowerCase().replace(/\s+/g, '-')}-${generatedId}` : generatedId);
+    const inputId =
+      id || (label ? `${label.toLowerCase().replace(/\s+/g, '-')}-${generatedId}` : generatedId);
     const errorId = `${inputId}-error`;
     const helperId = `${inputId}-helper`;
     const describedBy =
-      [
-        ariaDescribedBy,
-        error ? errorId : helperText ? helperId : undefined,
-      ]
+      [ariaDescribedBy, error ? errorId : helperText ? helperId : undefined]
         .filter(Boolean)
         .join(' ') || undefined;
 
@@ -73,7 +83,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 hasError: Boolean(error),
                 hasIcon: Boolean(Icon),
               }),
-              className
+              className,
             )}
             {...props}
           />
@@ -90,7 +100,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         ) : null}
       </div>
     );
-  }
+  },
 );
 
 Input.displayName = 'Input';

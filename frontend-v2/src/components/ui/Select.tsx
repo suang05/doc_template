@@ -15,16 +15,26 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, helperText, className = '', id, 'aria-describedby': ariaDescribedBy, ...props }, ref) => {
+  (
+    {
+      label,
+      error,
+      options,
+      helperText,
+      className = '',
+      id,
+      'aria-describedby': ariaDescribedBy,
+      ...props
+    },
+    ref,
+  ) => {
     const generatedId = React.useId();
-    const selectId = id || (label ? `${label.toLowerCase().replace(/\s+/g, '-')}-${generatedId}` : generatedId);
+    const selectId =
+      id || (label ? `${label.toLowerCase().replace(/\s+/g, '-')}-${generatedId}` : generatedId);
     const errorId = `${selectId}-error`;
     const helperId = `${selectId}-helper`;
     const describedBy =
-      [
-        ariaDescribedBy,
-        error ? errorId : helperText ? helperId : undefined,
-      ]
+      [ariaDescribedBy, error ? errorId : helperText ? helperId : undefined]
         .filter(Boolean)
         .join(' ') || undefined;
 
@@ -66,7 +76,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         ) : null}
       </div>
     );
-  }
+  },
 );
 
 Select.displayName = 'Select';

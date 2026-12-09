@@ -1,278 +1,93 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
-import {
-  Database,
-  Trash2,
-  Edit2,
-  Play,
-  CheckCircle2,
-  XCircle,
-  Plus,
-  Activity,
-} from 'lucide-react';
-import {
-  Button,
-  CardBlock,
-  ConfirmModal,
-  Input,
-  Select,
-  Modal,
-  Table,
-  EmptyState,
-  ConflictBanner,
-  Toast,
-} from '@/components/ui';
-import { ApiError, extractErrorMessage } from '@/lib/api/client';
-import type { DataConnectionDto } from '@/lib/api/types';
-import { databaseProviders, type DatabaseProvider } from '@/constants/domain';
-import { useConflictRecovery } from '@/hooks/useConflictRecovery';
-import { formatThaiDate } from '@/utils/format';
-import { dataconnectionsApi } from '../api/dataconnections.api';
-import { useDataConnections } from '../hooks/useDataConnections';
+import { Pencil, PlugZap, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { type Column, Table } from '@/components/ui/Table';
+import { useToast } from '@/components/ui/Toast';
+import { extractErrorMessage } from '@/lib/api/client';
+import type { ConnectivityCheckDto, DataConnectionDto } from '@/lib/api/types';
+import { useDataConnectionMutations, useDataConnections } from '../hooks/useDataConnections';
+import { ConnectionFormModal } from './ConnectionFormModal';
 
-const PROVIDER_LABELS: Record<DatabaseProvider, string> = {
-  PostgreSQL: 'PostgreSQL',
-  SqlServer: 'SQL Server',
-  MySQL: 'MySQL',
-  Oracle: 'Oracle',
-};
+export function ConnectionsSection() {
+  const { toast } = useToast();
+  const listQuery = useDataConnections();
+  const { testConnection, deleteConnection } = useDataConnectionMutations();
 
-const PROVIDER_OPTIONS = databaseProviders.map((value) => ({
-  value,
-  label: PROVIDER_LABELS[value],
-}));
-
-function normalizeProvider(provider: string): DatabaseProvider {
-  const lower = provider.trim().toLowerCase();
-  const matched = databaseProviders.find((candidate) => candidate.toLowerCase() === lower);
-  return matched ?? 'PostgreSQL';
-}
-
-export const ConnectionsSection: React.FC = () => {
-  const {
-    connections,
-    isLoading,
-    fetchConnections,
-    createConnection,
-    updateConnection,
-    deleteConnection,
-    testConnection,
-    checkSavedConnection,
-  } = useDataConnections();
-
-  const { conflict, captureConflict, clearConflict } = useConflictRecovery();
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingConnection, setEditingConnection] = useState<DataConnectionDto | null>(null);
-  const [editingEtag, setEditingEtag] = useState<string | null>(null);
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [name, setName] = useState('');
-  const [provider, setProvider] = useState<DatabaseProvider>('PostgreSQL');
-  const [connectionString, setConnectionString] = useState('');
-  const [isTesting, setIsTesting] = useState(false);
-  const [checkingId, setCheckingId] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<DataConnectionDto | null>(null);
+  const [probeResult, setProbeResult] = useState<{
+    name: string;
+    result: ConnectivityCheckDto;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DataConnectionDto | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(
-    null,
-  );
 
-
-  const openModal = async (connection?: DataConnectionDto) => {
-    clearConflict();
-    setFieldErrors({});
-    setTestResult(null);
-
-    if (connection) {
-      setEditingConnection(connection);
-      setName(connection.name);
-      setProvider(normalizeProvider(connection.provider));
-      setConnectionString('');
-      setEditingEtag(null);
-      setIsModalOpen(true);
-      setIsLoadingDetail(true);
-      try {
-        const latest = await dataconnectionsApi.getWithETag(connection.id);
-        setEditingConnection(latest.data);
-        setEditingEtag(latest.etag);
-        setName(latest.data.name);
-        setProvider(normalizeProvider(latest.data.provider));
-      } catch (err) {
-        setToast({ type: 'error', message: extractErrorMessage(err) });
-      } finally {
-        setIsLoadingDetail(false);
-      }
-    } else {
-      setEditingConnection(null);
-      setEditingEtag(null);
-      setName('');
-      setProvider('PostgreSQL');
-      setConnectionString('');
-      setIsModalOpen(true);
-    }
-  };
-
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setEditingConnection(null);
-    setEditingEtag(null);
-    setFieldErrors({});
-    clearConflict();
-  };
-
-  const handleReloadAfterConflict = useCallback(async () => {
-    clearConflict();
-    await fetchConnections();
-    if (editingConnection) {
-      try {
-        const latest = await dataconnectionsApi.getWithETag(editingConnection.id);
-        setEditingConnection(latest.data);
-        setEditingEtag(latest.etag);
-        setName(latest.data.name);
-        setProvider(normalizeProvider(latest.data.provider));
-        setToast({ type: 'info', message: 'โหลดข้อมูลการเชื่อมต่อล่าสุดแล้ว' });
-      } catch (err) {
-        setToast({ type: 'error', message: extractErrorMessage(err) });
-      }
-    }
-  }, [clearConflict, editingConnection, fetchConnections]);
-
-  const handleSave = async () => {
-    if (!name.trim() || !provider) return;
-    if (!editingConnection && !connectionString) return;
-
-    setIsSaving(true);
-    setFieldErrors({});
+  const handleTest = async (item: DataConnectionDto) => {
     try {
-      if (editingConnection) {
-        await updateConnection(
-          editingConnection.id,
-          {
-            name: name.trim(),
-            provider,
-            connectionString: connectionString || '',
-          },
-          editingEtag,
-        );
-        setToast({ type: 'success', message: 'อัปเดตการเชื่อมต่อฐานข้อมูลสำเร็จ' });
-      } else {
-        await createConnection({
-          name: name.trim(),
-          provider,
-          connectionString,
-        });
-        setToast({ type: 'success', message: 'เพิ่มการเชื่อมต่อฐานข้อมูลสำเร็จ' });
-      }
-      closeModal();
+      const res = await testConnection.mutateAsync(item.id);
+      setProbeResult({ name: item.name, result: res.data });
     } catch (err) {
-      if (captureConflict(err)) return;
-      if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
-        setFieldErrors(err.fieldErrors);
-      }
-      setToast({ type: 'error', message: extractErrorMessage(err) });
-    } finally {
-      setIsSaving(false);
+      toast(extractErrorMessage(err, 'ทดสอบการเชื่อมต่อไม่สำเร็จ'), 'error');
     }
   };
 
-  const handleTest = async () => {
-    if (!provider || !connectionString) return;
-    setIsTesting(true);
-    setTestResult(null);
-    try {
-      const result = await testConnection({ provider, connectionString });
-      setTestResult({
-        success: result.success,
-        message:
-          result.message ||
-          result.error ||
-          (result.success ? 'เชื่อมต่อฐานข้อมูลสำเร็จ' : 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ'),
-      });
-    } catch (err) {
-      setTestResult({ success: false, message: extractErrorMessage(err, 'Connection failed') });
-    } finally {
-      setIsTesting(false);
-    }
-  };
-
-  const handleCheckSaved = async (row: DataConnectionDto) => {
-    setCheckingId(row.id);
-    try {
-      const result = await checkSavedConnection(row.id);
-      setToast({
-        type: result.success ? 'success' : 'error',
-        message: `${row.name}: ${
-          result.message ||
-          result.error ||
-          (result.success ? 'เชื่อมต่อสำเร็จ' : 'เชื่อมต่อไม่สำเร็จ')
-        }`,
-      });
-    } catch (err) {
-      setToast({ type: 'error', message: `${row.name}: ${extractErrorMessage(err)}` });
-    } finally {
-      setCheckingId(null);
-    }
-  };
-
-  const executeDelete = async () => {
-    if (!deleteTarget) return;
-    const row = deleteTarget;
-    setIsDeleting(true);
-    clearConflict();
-    try {
-      const latest = await dataconnectionsApi.getWithETag(row.id);
-      await deleteConnection(row.id, latest.etag);
-      setDeleteTarget(null);
-      setToast({ type: 'success', message: `ลบการเชื่อมต่อ "${row.name}" สำเร็จ` });
-    } catch (err) {
-      setDeleteTarget(null);
-      if (captureConflict(err)) return;
-      setToast({ type: 'error', message: extractErrorMessage(err) });
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  const columns = [
-    { header: 'ชื่อการเชื่อมต่อ', accessor: (row: DataConnectionDto) => row.name },
-    { header: 'ประเภท (Provider)', accessor: (row: DataConnectionDto) => row.provider },
+  const columns: Column<DataConnectionDto>[] = [
     {
-      header: 'วันที่สร้าง',
-      accessor: (row: DataConnectionDto) => formatThaiDate(row.createdAt),
+      header: 'ชื่อการเชื่อมต่อ',
+      accessor: (c) => (
+        <div>
+          <p className="font-semibold text-textPrimary">{c.name}</p>
+          <p className="text-[10px] font-mono text-textMuted">v{c.version}</p>
+        </div>
+      ),
+    },
+    { header: 'Provider', accessor: (c) => <Badge variant="neutral">{c.provider}</Badge> },
+    {
+      header: 'สถานะ',
+      accessor: (c) => (
+        <Badge variant={c.isActive ? 'success' : 'error'}>
+          {c.isActive ? 'Active' : 'Inactive'}
+        </Badge>
+      ),
     },
     {
-      header: 'จัดการ',
-      accessor: (row: DataConnectionDto) => (
-        <div className="flex items-center gap-1.5">
+      header: 'Credentials',
+      accessor: (c) => (
+        <span className="text-[11px] font-mono text-textMuted">
+          {c.hasCredentialsConfigured ? 'Encrypted (AES-GCM)' : 'Not configured'}
+        </span>
+      ),
+    },
+    {
+      header: 'การจัดการ',
+      align: 'right',
+      accessor: (c) => (
+        <div className="inline-flex items-center gap-1">
           <Button
-            variant="ghost"
             size="sm"
-            onClick={() => void handleCheckSaved(row)}
-            loading={checkingId === row.id}
-            title="ตรวจสอบการเชื่อมต่อ"
-            aria-label={`ตรวจสอบการเชื่อมต่อ ${row.name}`}
+            variant="outline"
+            icon={PlugZap}
+            loading={testConnection.isPending && testConnection.variables === c.id}
+            onClick={() => void handleTest(c)}
           >
-            <Activity className="w-3.5 h-3.5" />
+            ทดสอบ
           </Button>
           <Button
+            size="sm"
             variant="ghost"
-            size="sm"
-            onClick={() => void openModal(row)}
-            aria-label={`แก้ไข ${row.name}`}
+            icon={Pencil}
+            onClick={() => {
+              setEditing(c);
+              setModalOpen(true);
+            }}
           >
-            <Edit2 className="w-4 h-4" />
+            แก้ไข
           </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => setDeleteTarget(row)}
-            aria-label={`ลบ ${row.name}`}
-          >
-            <Trash2 className="w-4 h-4" />
+          <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDeleteTarget(c)}>
+            ลบ
           </Button>
         </div>
       ),
@@ -280,153 +95,81 @@ export const ConnectionsSection: React.FC = () => {
   ];
 
   return (
-    <>
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
-
-      {!isModalOpen && conflict && (
-        <ConflictBanner conflict={conflict} onReload={handleReloadAfterConflict} onDismiss={clearConflict} />
-      )}
-
-      <div className="flex items-center justify-between pb-3 border-b border-border">
-        <span className="text-xs text-textMuted">
-          จัดการการเชื่อมต่อฐานข้อมูลสำหรับดึงข้อมูลมาใช้ใน Dataset และ FieldMapping
-        </span>
-        <Button onClick={() => void openModal()} size="sm" className="gap-2">
-          <Plus className="w-4 h-4" />
-          เพิ่มฐานข้อมูล
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          icon={Plus}
+          onClick={() => {
+            setEditing(null);
+            setModalOpen(true);
+          }}
+        >
+          เพิ่ม Data Connection
         </Button>
       </div>
 
-      <CardBlock>
-        {connections.length === 0 && !isLoading ? (
-          <EmptyState
-            icon={Database}
-            title="ยังไม่มีการเชื่อมต่อฐานข้อมูล"
-            description="เพิ่มการเชื่อมต่อฐานข้อมูลของคุณเพื่อใช้ใน Dataset และ FieldMapping"
-            actionLabel="เพิ่มการเชื่อมต่อ"
-            onAction={() => void openModal()}
-          />
-        ) : (
-          <Table
-            columns={columns}
-            data={connections}
-            loading={isLoading}
-            keyExtractor={(row: DataConnectionDto) => row.id}
-            emptyMessage="ไม่พบข้อมูล"
-          />
-        )}
-      </CardBlock>
-
-      <Modal
-        isOpen={isModalOpen}
-        onClose={closeModal}
-        title={editingConnection ? 'แก้ไขการเชื่อมต่อ' : 'เพิ่มการเชื่อมต่อใหม่'}
-      >
-        <div className="space-y-4">
-          {conflict && (
-            <ConflictBanner
-              conflict={conflict}
-              onReload={handleReloadAfterConflict}
-              onDismiss={clearConflict}
-            />
-          )}
-
-          <Input
-            label="ชื่อการเชื่อมต่อ"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="เช่น Production DB, CRM System"
-            error={fieldErrors.name}
-            required
-          />
-          <Select
-            label="ประเภทฐานข้อมูล"
-            value={provider}
-            onChange={(e) => setProvider(e.target.value as DatabaseProvider)}
-            options={PROVIDER_OPTIONS}
-            error={fieldErrors.provider}
-          />
-          <div className="space-y-1">
-            <Input
-              label="Connection String"
-              type="password"
-              value={connectionString}
-              onChange={(e) => setConnectionString(e.target.value)}
-              placeholder={
-                editingConnection
-                  ? 'ปล่อยว่างหากไม่ต้องการเปลี่ยน'
-                  : provider === 'PostgreSQL'
-                    ? 'เช่น Host=localhost;Port=5432;Database=mydb;Username=user;Password=pass;'
-                    : 'เช่น Server=myServer;Database=myDb;User Id=user;Password=pass;'
-              }
-              error={fieldErrors.connectionString}
-              required={!editingConnection}
-            />
-            <p className="text-[10px] text-textMuted">
-              ระบบจะเข้ารหัส (Encrypt) ข้อมูลนี้ด้วย AES-256 ก่อนบันทึกลงฐานข้อมูล
+      {probeResult && (
+        <div
+          className={`p-3 rounded-sm border text-xs flex items-center justify-between ${
+            probeResult.result.reachable
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-red-50 border-red-200 text-red-900'
+          }`}
+        >
+          <div>
+            <p className="font-semibold">
+              ผลทดสอบ &ldquo;{probeResult.name}&rdquo;:{' '}
+              {probeResult.result.reachable ? 'เชื่อมต่อสำเร็จ' : 'เชื่อมต่อไม่ได้'} (
+              {probeResult.result.latencyMs} ms)
+            </p>
+            <p className="text-[11px] font-mono mt-0.5">
+              {probeResult.result.serverVersion
+                ? `Server: ${probeResult.result.serverVersion} · `
+                : ''}
+              Read-Only Verified: {probeResult.result.readOnlyVerified ? 'Yes' : 'No'}
+              {probeResult.result.message ? ` · ${probeResult.result.message}` : ''}
             </p>
           </div>
-
-          {testResult && (
-            <div
-              className={`p-3 rounded-sm text-xs flex items-start gap-2 ${
-                testResult.success
-                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                  : 'bg-red-50 text-red-800 border border-red-200'
-              }`}
-            >
-              {testResult.success ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              ) : (
-                <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              )}
-              <span>{testResult.message}</span>
-            </div>
-          )}
-
-          <div className="pt-4 flex items-center justify-between border-t border-border">
-            <Button
-              variant="secondary"
-              onClick={() => void handleTest()}
-              disabled={isTesting || !connectionString}
-              className="gap-2"
-            >
-              <Play className="w-4 h-4" />
-              {isTesting ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ'}
-            </Button>
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={closeModal}>
-                ยกเลิก
-              </Button>
-              <Button
-                onClick={() => void handleSave()}
-                loading={isSaving || isLoadingDetail}
-                disabled={!name.trim() || (!editingConnection && !connectionString)}
-              >
-                บันทึก
-              </Button>
-            </div>
-          </div>
+          <Button size="sm" variant="ghost" onClick={() => setProbeResult(null)}>
+            ปิด
+          </Button>
         </div>
-      </Modal>
+      )}
+
+      <Table
+        columns={columns}
+        data={listQuery.data?.data ?? []}
+        keyExtractor={(c) => c.id}
+        loading={listQuery.isLoading}
+        emptyMessage="ยังไม่มี Data Connection ในองค์กรนี้"
+      />
+
+      <ConnectionFormModal
+        isOpen={modalOpen}
+        editing={editing}
+        onClose={() => setModalOpen(false)}
+        onConflictReload={() => void listQuery.refetch()}
+      />
 
       <ConfirmModal
-        isOpen={deleteTarget !== null}
-        onClose={() => {
-          if (!isDeleting) setDeleteTarget(null);
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          try {
+            await deleteConnection.mutateAsync(deleteTarget.id);
+            toast('ลบ Data Connection สำเร็จ', 'success');
+            setDeleteTarget(null);
+          } catch (err) {
+            toast(extractErrorMessage(err, 'ลบ Data Connection ไม่สำเร็จ'), 'error');
+          }
         }}
-        onConfirm={executeDelete}
-        title="ยืนยันการลบการเชื่อมต่อฐานข้อมูล"
-        message={
-          <>
-            คุณแน่ใจหรือไม่ว่าต้องการลบการเชื่อมต่อ{' '}
-            <strong className="text-textPrimary">&ldquo;{deleteTarget?.name}&rdquo;</strong>?
-          </>
-        }
-        confirmLabel="ลบการเชื่อมต่อ"
+        title="ยืนยันการลบ Data Connection"
+        message={`ต้องการลบ "${deleteTarget?.name ?? ''}" ใช่หรือไม่?`}
+        confirmLabel="ลบ"
         variant="danger"
-        loading={isDeleting}
       />
-    </>
+    </div>
   );
-};
+}

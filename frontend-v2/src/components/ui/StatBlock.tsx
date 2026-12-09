@@ -1,6 +1,6 @@
-import React from 'react';
-import { LucideIcon } from 'lucide-react';
-import { DocumentCategory, tokens } from '@/tokens';
+import type { LucideIcon } from 'lucide-react';
+import type React from 'react';
+import { type DocumentCategory, tokens } from '@/tokens';
 
 export interface StatBlockProps {
   label: string;

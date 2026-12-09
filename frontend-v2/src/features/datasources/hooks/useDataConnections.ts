@@ -1,116 +1,51 @@
 'use client';
 
-import { useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { dataconnectionsApi } from '../api/dataconnections.api';
-import type {
-  CreateDataConnectionRequest,
-  DataConnectionDto,
-  TestDataConnectionRequest,
-  UpdateDataConnectionRequest,
-} from '@/lib/api/types';
-
-export const DATA_CONNECTIONS_QUERY_KEY = ['dataconnections'] as const;
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthContext } from '@/contexts/AuthContext';
+import type { CreateDataConnectionRequest, UpdateDataConnectionRequest } from '@/lib/api/types';
+import { dataConnectionsApi } from '../api/dataconnections.api';
 
 export function useDataConnections() {
-  const queryClient = useQueryClient();
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'data-connections'],
+    queryFn: () => dataConnectionsApi.list(),
+    enabled: Boolean(tenantId),
+  });
+}
 
-  const {
-    data: connections = [],
-    isLoading,
-    error: queryError,
-    refetch,
-  } = useQuery<DataConnectionDto[], Error>({
-    queryKey: DATA_CONNECTIONS_QUERY_KEY,
-    queryFn: async () => {
-      const data = await dataconnectionsApi.getAll();
-      return Array.isArray(data) ? data : [];
-    },
+export function useDataConnectionMutations() {
+  const { tenantId } = useAuthContext();
+  const qc = useQueryClient();
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'data-connections'] });
+
+  const createConnection = useMutation({
+    mutationFn: (body: CreateDataConnectionRequest) => dataConnectionsApi.create(body),
+    onSuccess: invalidate,
   });
 
-  const createMutation = useMutation({
-    mutationFn: (data: CreateDataConnectionRequest) => dataconnectionsApi.create(data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DATA_CONNECTIONS_QUERY_KEY });
-    },
-  });
-
-  const updateMutation = useMutation({
+  const updateConnection = useMutation({
     mutationFn: ({
       id,
-      data,
-      ifMatch,
+      version,
+      body,
     }: {
       id: string;
-      data: UpdateDataConnectionRequest;
-      ifMatch?: string | null;
-    }) => dataconnectionsApi.update(id, data, ifMatch),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DATA_CONNECTIONS_QUERY_KEY });
-    },
+      version: number;
+      body: UpdateDataConnectionRequest;
+    }) => dataConnectionsApi.update(id, version, body),
+    onSuccess: invalidate,
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: ({ id, ifMatch }: { id: string; ifMatch?: string | null }) =>
-      dataconnectionsApi.delete(id, ifMatch),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DATA_CONNECTIONS_QUERY_KEY });
-    },
+  const testConnection = useMutation({
+    mutationFn: (id: string) => dataConnectionsApi.test(id),
   });
 
-  const fetchConnections = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
+  const deleteConnection = useMutation({
+    mutationFn: (id: string) => dataConnectionsApi.remove(id),
+    onSuccess: invalidate,
+  });
 
-  const createConnection = useCallback(
-    async (data: CreateDataConnectionRequest) => {
-      return await createMutation.mutateAsync(data);
-    },
-    [createMutation],
-  );
-
-  const updateConnection = useCallback(
-    async (id: string, data: UpdateDataConnectionRequest, ifMatch?: string | null) => {
-      return await updateMutation.mutateAsync({ id, data, ifMatch });
-    },
-    [updateMutation],
-  );
-
-  const deleteConnection = useCallback(
-    async (id: string, ifMatch?: string | null) => {
-      await deleteMutation.mutateAsync({ id, ifMatch });
-    },
-    [deleteMutation],
-  );
-
-  const testConnection = useCallback(async (data: TestDataConnectionRequest) => {
-    return await dataconnectionsApi.test(data);
-  }, []);
-
-  const checkSavedConnection = useCallback(async (id: string) => {
-    return await dataconnectionsApi.checkConnectivity(id);
-  }, []);
-
-  const error =
-    queryError?.message ||
-    createMutation.error?.message ||
-    updateMutation.error?.message ||
-    deleteMutation.error?.message ||
-    null;
-
-  return {
-    connections,
-    isLoading:
-      isLoading ||
-      createMutation.isPending ||
-      updateMutation.isPending ||
-      deleteMutation.isPending,
-    error,
-    fetchConnections,
-    createConnection,
-    updateConnection,
-    deleteConnection,
-    testConnection,
-    checkSavedConnection,
-  };
+  return { createConnection, updateConnection, testConnection, deleteConnection };
 }

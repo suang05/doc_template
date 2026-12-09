@@ -1,22 +1,31 @@
 'use client';
 
+import { Loader2 } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { useAuthContext } from '@/contexts/AuthContext';
+import { sanitizeCallbackUrl } from '@/lib/auth/callbackUrl';
 import { resolveHomeRoute } from '@/lib/auth/homeRoute';
 
 export function RoleHomeRedirect() {
   const router = useRouter();
-  const { systemRole, role, projectId, isAuthenticated, isLoading } = useAuthContext();
+  const searchParams = useSearchParams();
+  const { systemRole, tenantRole, tenantId, isAuthenticated, isLoading } = useAuthContext();
 
   useEffect(() => {
     if (isLoading || !isAuthenticated) return;
-    router.replace(resolveHomeRoute({ systemRole, role, projectId }));
-  }, [isAuthenticated, isLoading, projectId, role, router, systemRole]);
+    const rawCallback = searchParams.get('callbackUrl');
+    const safeCallback = rawCallback ? sanitizeCallbackUrl(rawCallback, '') : '';
+    const target =
+      safeCallback && safeCallback !== '/'
+        ? safeCallback
+        : resolveHomeRoute({ systemRole, tenantRole, tenantId });
+    router.replace(target);
+  }, [isAuthenticated, isLoading, router, searchParams, systemRole, tenantId, tenantRole]);
 
   return (
     <div className="flex h-full min-h-[240px] items-center justify-center">
-      <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      <Loader2 className="w-5 h-5 animate-spin text-primary" />
     </div>
   );
 }

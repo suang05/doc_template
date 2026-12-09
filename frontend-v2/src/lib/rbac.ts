@@ -1,63 +1,65 @@
-import type { NavigationItemId } from '@/components/layout/Sidebar';
-import type { UserRole } from '@/constants/domain';
+import type { NavigationItemId, TenantRole } from '@/constants/domain';
 
-// Higher number = higher privilege — Record<UserRole> ensures compile-time sync with schema
-const ROLE_LEVEL: Record<UserRole, number> = {
+const ROLE_LEVEL: Record<TenantRole, number> = {
   Viewer: 1,
-  Developer: 2,
+  Author: 2,
   Admin: 3,
 };
 
-export function normalizeProjectRole(role: string | null | undefined): UserRole | null {
+export function normalizeTenantRole(role: string | null | undefined): TenantRole | null {
   if (!role) return null;
-  if (role === 'BreakGlassAdmin') return 'Admin';
-  if (role in ROLE_LEVEL) return role as UserRole;
+  if (role in ROLE_LEVEL) {
+    return role as TenantRole;
+  }
   return null;
 }
 
-export const SUPER_ADMIN_ONLY_ITEMS: ReadonlySet<NavigationItemId> = new Set([
-  'projects',
+const SUPER_ADMIN_ONLY_ITEMS: ReadonlySet<NavigationItemId> = new Set([
+  'management-tenants',
+  'management-users',
+  'management-audit-logs',
 ]);
 
-/** Minimum project role required to access each nav item */
-const NAV_MIN_ROLE: Record<NavigationItemId, UserRole> = {
+const NAV_MIN_ROLE: Record<NavigationItemId, TenantRole> = {
+  'management-tenants': 'Admin',
+  'management-users': 'Admin',
+  'management-audit-logs': 'Admin',
   generator: 'Viewer',
-  jobs: 'Viewer',
-  audit: 'Viewer',
-  apidocs: 'Viewer',
-  templates: 'Developer',
-  studio: 'Developer',
-  upload: 'Developer',
-  mapping: 'Developer',
-  'version-history': 'Developer',
-  datasources: 'Developer',
+  'document-jobs': 'Viewer',
+  templates: 'Author',
+  upload: 'Author',
+  studio: 'Author',
+  datasources: 'Author',
+  fonts: 'Author',
   logs: 'Admin',
-  analytics: 'Admin',
+  'audit-logs': 'Admin',
   'api-keys': 'Admin',
-  projects: 'Admin',
   users: 'Admin',
-  settings: 'Admin',
+  settings: 'Viewer',
 };
 
 export function isSuperAdmin(systemRole: string | null | undefined): boolean {
   return systemRole === 'SuperAdmin';
 }
 
-/** True if userRole meets or exceeds the required role */
-export function hasRole(userRole: string | null, required: UserRole): boolean {
-  const normalized = normalizeProjectRole(userRole);
+export function hasTenantRole(
+  userRole: string | null | undefined,
+  required: TenantRole,
+  systemRole?: string | null,
+): boolean {
+  if (isSuperAdmin(systemRole)) return true;
+  const normalized = normalizeTenantRole(userRole);
   if (!normalized) return false;
   return ROLE_LEVEL[normalized] >= ROLE_LEVEL[required];
 }
 
-/** True if user can access the given nav item */
-export function canAccess(
-  userRole: string | null,
+export function canAccessNav(
+  tenantRole: string | null | undefined,
   id: NavigationItemId,
   systemRole?: string | null,
 ): boolean {
   if (SUPER_ADMIN_ONLY_ITEMS.has(id)) {
     return isSuperAdmin(systemRole);
   }
-  return hasRole(userRole, NAV_MIN_ROLE[id] ?? 'Admin');
+  return hasTenantRole(tenantRole, NAV_MIN_ROLE[id], systemRole);
 }

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -22,7 +20,10 @@
 body {
   background-color: var(--color-canvas);
   color: var(--color-text-primary);
-  font-family: 'Sarabun', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    var(--font-sarabun), var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+  letter-spacing: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -47,13 +48,15 @@ body {
 }
 
 /* Fix Monaco Editor Find Widget Tooltip Blocking Clicks */
+.monaco-hover,
+.monaco-tooltip,
+.shadow-root-host {
+  pointer-events: none !important;
+}
 .monaco-editor .monaco-hover {
   pointer-events: none !important;
 }
-/* Generic Monaco tooltip fix */
-.monaco-hover, .monaco-tooltip, .shadow-root-host { pointer-events: none !important; }
 
-/* Fix Monaco Editor Codicons (missing icons like the close button) */
 .monaco-editor .codicon {
-  font-family: 'codicon' !important;
+  font-family: "codicon", sans-serif !important;
 }

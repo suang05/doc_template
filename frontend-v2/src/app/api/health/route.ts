@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { BACKEND_INTERNAL_URL } from '@/lib/auth/refreshCoordinator';
+import { getBackendInternalUrl } from '@/lib/auth/refreshCoordinator';
 
 export async function GET() {
   try {
-    const res = await fetch(`${BACKEND_INTERNAL_URL}/health`, {
+    const res = await fetch(`${getBackendInternalUrl()}/health/ready`, {
       method: 'GET',
       cache: 'no-store',
     });
@@ -21,7 +21,7 @@ export async function GET() {
   } catch {
     return NextResponse.json(
       {
-        status: 'unhealthy',
+        status: 'Unhealthy',
         checks: [],
         error: 'Cannot connect to backend service',
       },

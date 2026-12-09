@@ -1,59 +1,37 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { extractErrorMessage } from '@/lib/api/client';
-import {
-  normalizePagination,
-  type GenerationLogDto,
-  type PagedEnvelope,
-} from '@/lib/api/types';
+import { useQuery } from '@tanstack/react-query';
+import { useAuthContext } from '@/contexts/AuthContext';
 import { logsApi } from '../api/logs.api';
 
-export const generationLogsQueryKey = (page: number, limit: number, appFilter: string) =>
-  ['logs', { page, limit, appFilter }] as const;
-
-export function useGenerationLogs() {
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
-  const [appFilter, setAppFilter] = useState<string>('');
-
-  const normalizedApp = appFilter.trim();
-
-  const {
-    data,
-    isLoading,
-    isFetching,
-    error: rawError,
-    refetch,
-  } = useQuery<PagedEnvelope<GenerationLogDto>, Error>({
-    queryKey: generationLogsQueryKey(page, limit, normalizedApp),
-    queryFn: () => logsApi.listLogs(page, limit, normalizedApp || undefined, true),
-    placeholderData: keepPreviousData,
+export function useGenerationLogs(params: {
+  templateSlug?: string;
+  status?: string;
+  cursor?: string;
+  limit: number;
+}) {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'logs', params],
+    queryFn: () => logsApi.listGenerationLogs(params),
+    enabled: Boolean(tenantId),
   });
+}
 
-  const logs = data?.data ?? [];
-  const total = normalizePagination(data?.pagination, limit, page).totalCount;
-  const loading = isLoading || isFetching;
-  const error = rawError
-    ? extractErrorMessage(rawError, 'ไม่สามารถโหลดประวัติการสร้างเอกสารได้')
-    : null;
+export function useGenerationLogPayload(logId: string | null) {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'log-payload', logId],
+    queryFn: () => logsApi.getGenerationLogPayload(logId ?? ''),
+    enabled: Boolean(tenantId && logId),
+  });
+}
 
-  const refresh = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
-
-  return {
-    logs,
-    total,
-    page,
-    setPage,
-    limit,
-    setLimit,
-    appFilter,
-    setAppFilter,
-    loading,
-    error,
-    refresh,
-  };
+export function useTenantAuditLogs(params: { cursor?: string; limit: number }) {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'audit-logs', params],
+    queryFn: () => logsApi.listTenantAuditLogs(params),
+    enabled: Boolean(tenantId),
+  });
 }

@@ -1,4 +1,5 @@
-import React from 'react';
+import { Loader2 } from 'lucide-react';
+import type React from 'react';
 
 export interface Column<T> {
   header: string;
@@ -15,6 +16,12 @@ export interface TableProps<T> {
   loading?: boolean;
 }
 
+const ALIGN_CLASSES: Record<'left' | 'center' | 'right', string> = {
+  left: 'text-left',
+  center: 'text-center',
+  right: 'text-right',
+};
+
 export function Table<T>({
   columns,
   data,
@@ -27,19 +34,14 @@ export function Table<T>({
       <table className="w-full text-left text-xs text-textSecondary border-collapse">
         <thead className="bg-surfaceSubtle border-b border-border text-[11px] font-semibold text-textMuted uppercase tracking-wider">
           <tr>
-            {columns.map((col, idx) => {
-              const alignClass = {
-                left: 'text-left',
-                center: 'text-center',
-                right: 'text-right',
-              }[col.align || 'left'];
-
-              return (
-                <th key={idx} className={`px-3 py-2.5 ${alignClass} ${col.className || ''}`}>
-                  {col.header}
-                </th>
-              );
-            })}
+            {columns.map((col) => (
+              <th
+                key={col.header}
+                className={`px-3 py-2.5 ${ALIGN_CLASSES[col.align ?? 'left']} ${col.className ?? ''}`}
+              >
+                {col.header}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -47,7 +49,7 @@ export function Table<T>({
             <tr>
               <td colSpan={columns.length} className="px-3 py-8 text-center text-textMuted">
                 <div className="flex items-center justify-center gap-2">
-                  <span className="w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                   <span>กำลังโหลดข้อมูล...</span>
                 </div>
               </td>
@@ -60,17 +62,8 @@ export function Table<T>({
             </tr>
           ) : (
             data.map((item) => (
-              <tr
-                key={keyExtractor(item)}
-                className="hover:bg-slate-50/70 transition-colors"
-              >
-                {columns.map((col, idx) => {
-                  const alignClass = {
-                    left: 'text-left',
-                    center: 'text-center',
-                    right: 'text-right',
-                  }[col.align || 'left'];
-
+              <tr key={keyExtractor(item)} className="hover:bg-slate-50/70 transition-colors">
+                {columns.map((col) => {
                   let content: React.ReactNode;
                   if (typeof col.accessor === 'function') {
                     content = col.accessor(item);
@@ -79,7 +72,10 @@ export function Table<T>({
                   }
 
                   return (
-                    <td key={idx} className={`px-3 py-2 text-textPrimary ${alignClass} ${col.className || ''}`}>
+                    <td
+                      key={col.header}
+                      className={`px-3 py-2 text-textPrimary ${ALIGN_CLASSES[col.align ?? 'left']} ${col.className ?? ''}`}
+                    >
                       {content}
                     </td>
                   );

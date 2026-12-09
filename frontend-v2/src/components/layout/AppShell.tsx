@@ -1,52 +1,51 @@
 'use client';
 
-import React, { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import type React from 'react';
+import { useState } from 'react';
+import type { NavigationItemId } from '@/constants/domain';
 import { useAuthContext } from '@/contexts/AuthContext';
 import { resolveHomeRoute } from '@/lib/auth/homeRoute';
-import { Topbar } from './Topbar';
-import { Sidebar, NavigationItemId, navLabels } from './Sidebar';
 import { CommandPalette } from './CommandPalette';
+import { navLabels, navRoutes, resolveActiveNavItem } from './navConfig';
+import { Sidebar } from './Sidebar';
+import { SupportModeBanner } from './SupportModeBanner';
+import { Topbar } from './Topbar';
 
 export interface AppShellProps {
   children: React.ReactNode;
+  showSupportBanner?: boolean;
 }
 
-const titles = navLabels;
-
-export const AppShell: React.FC<AppShellProps> = ({ children }) => {
+export const AppShell: React.FC<AppShellProps> = ({ children, showSupportBanner = true }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { systemRole, role, projectId } = useAuthContext();
-  const activeTab = (pathname.split('/')[1] || 'templates') as NavigationItemId;
-  const navigate = (id: NavigationItemId) => router.push(`/${id}`);
-  const homeRoute = resolveHomeRoute({ systemRole, role, projectId });
+  const { systemRole, tenantRole, tenantId } = useAuthContext();
+  const activeTab = resolveActiveNavItem(pathname);
+  const navigate = (id: NavigationItemId) => router.push(navRoutes[id]);
+  const homeRoute = resolveHomeRoute({ systemRole, tenantRole, tenantId });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const isFixedViewport =
-    pathname.startsWith('/studio/') ||
-    pathname.startsWith('/generator') ||
-    pathname.startsWith('/mapping');
+    (pathname.startsWith('/templates/') && !pathname.startsWith('/templates/upload')) ||
+    pathname.startsWith('/studio') ||
+    pathname.startsWith('/generator');
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas font-sans antialiased text-textPrimary">
-      <Sidebar
-        isOpen={isSidebarOpen}
-        activeItem={activeTab}
-        onSelectItem={navigate}
-      />
+      <Sidebar isOpen={isSidebarOpen} activeItem={activeTab} onSelectItem={navigate} />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden">
         <Topbar
           isSidebarOpen={isSidebarOpen}
-          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+          onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
           onNavigateHome={() => router.push(homeRoute)}
           onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenDocs={() => navigate('apidocs')}
-          activeViewTitle={titles[activeTab]}
+          activeViewTitle={navLabels[activeTab]}
         />
+        {showSupportBanner && <SupportModeBanner />}
 
         {isFixedViewport ? (
           <main className="flex-1 overflow-hidden p-2 md:p-3 bg-canvas flex flex-col min-h-0">

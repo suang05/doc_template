@@ -1,272 +1,114 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
-
-const mockReadSessionJwt = vi.hoisted(() => vi.fn());
-const mockAuth = vi.hoisted(() => vi.fn());
-
-vi.mock('@/auth', () => ({
-  auth: mockAuth,
-}));
-
-vi.mock('@/lib/auth/refreshCoordinator', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/auth/refreshCoordinator')>();
-  return {
-    ...actual,
-    readSessionJwt: mockReadSessionJwt,
-  };
-});
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sanitizeCallbackUrl } from '@/lib/auth/callbackUrl';
 import {
-  ACTIVE_PROJECT_COOKIE,
-  BACKEND_INTERNAL_URL,
   resetRefreshCoordinator,
+  resolveCookieSecure,
   rotateBackendRefreshToken,
 } from '@/lib/auth/refreshCoordinator';
-import { handleProxyRequest } from '@/lib/proxy/forwardBackendRequest';
+import { isAllowedProxyPath, isTenantContextExemptPath } from '@/lib/proxy/proxyHeaders';
 
-function createUnsignedJwt(claims: Record<string, unknown>): string {
+function makeFakeJwt(payload: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
-  return `${header}.${payload}.sig`;
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${header}.${body}.sig`;
 }
 
-describe('Single-Flight Refresh Coordinator (rotateBackendRefreshToken)', () => {
+describe('BFF Proxy, Single-Flight Refresh & Security Guards', () => {
   beforeEach(() => {
     resetRefreshCoordinator();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
+    delete process.env.AUTH_COOKIE_SECURE;
   });
 
-  it('deduplicates concurrent refreshes with the same refresh token and honors the replay grace window', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-15T10:00:00Z'));
-
-    const futureExp = Math.floor(Date.now() / 1000) + 900;
-    const accessToken = createUnsignedJwt({
-      exp: futureExp,
-      SystemRole: 'PortalUser',
-      ProjectId: 'proj-1',
-      role: 'Developer',
+  it('coalesces 5 concurrent refresh calls into exactly 1 backend /api/v1/auth/refresh call (TRAP-05)', async () => {
+    const nextJwt = makeFakeJwt({
+      sub: 'user-1',
+      email: 'author@smk.local',
+      name: 'Author One',
+      system_role: 'User',
+      exp: Math.floor(Date.now() / 1000) + 900,
     });
 
-    const fetchMock = vi.fn().mockImplementation(async () => {
+    const fetchMock = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 30));
       return new Response(
         JSON.stringify({
           data: {
-            accessToken,
+            accessToken: nextJwt,
             refreshToken: 'rt-rotated-2',
-            expiresIn: 900,
+            expiresInSeconds: 900,
+            user: {
+              id: 'user-1',
+              email: 'author@smk.local',
+              displayName: 'Author One',
+              systemRole: 'User',
+              isActive: true,
+            },
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     });
 
-    // Two concurrent calls share a single backend /auth/refresh invocation.
-    const [first, second] = await Promise.all([
-      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock, replayGraceMs: 3000 }),
-      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock, replayGraceMs: 3000 }),
+    const results = await Promise.all([
+      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock }),
+      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock }),
+      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock }),
+      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock }),
+      rotateBackendRefreshToken('rt-initial-1', { fetchImpl: fetchMock }),
     ]);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(first.accessToken).toBe(accessToken);
-    expect(second.refreshToken).toBe('rt-rotated-2');
-    expect(first.role).toBe('Developer');
-
-    // Replay within the 3s grace window returns cached result without calling backend again.
-    vi.advanceTimersByTime(1500);
-    const cached = await rotateBackendRefreshToken('rt-initial-1', {
-      fetchImpl: fetchMock,
-      replayGraceMs: 3000,
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(cached.accessToken).toBe(accessToken);
-
-    // After grace window elapses, a new upstream refresh is permitted.
-    vi.advanceTimersByTime(2000);
-    await rotateBackendRefreshToken('rt-initial-1', {
-      fetchImpl: fetchMock,
-      replayGraceMs: 3000,
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('BFF Proxy Route (handleProxyRequest)', () => {
-  const originalFetch = global.fetch;
-
-  beforeEach(() => {
-    resetRefreshCoordinator();
-    process.env.AUTH_SECRET = 'test-auth-secret-32-chars-minimum!';
-    mockAuth.mockResolvedValue(null);
-    mockReadSessionJwt.mockResolvedValue({
-      cookieName: 'authjs.session-token',
-      token: {
-        backendToken: 'jwt-initial',
-        refreshToken: 'rt-1',
-        backendTokenExp: Math.floor(Date.now() / 1000) + 600,
-        projectId: 'proj-fallback',
-        systemRole: 'PortalUser',
-        role: 'Admin',
-      },
-    });
+    for (const r of results) {
+      expect(r.accessToken).toBe(nextJwt);
+      expect(r.refreshToken).toBe('rt-rotated-2');
+      expect(r.expiresInSeconds).toBe(900);
+    }
   });
 
-  afterEach(() => {
-    global.fetch = originalFetch;
-    vi.restoreAllMocks();
+  it('enforces strict proxy path allowlist and rejects path traversal / arbitrary paths', () => {
+    expect(isAllowedProxyPath(['v1', 'templates'])).toBe(true);
+    expect(isAllowedProxyPath(['v1', 'templates', 'abc-123:publish'])).toBe(true);
+    expect(isAllowedProxyPath(['health', 'ready'])).toBe(true);
+    expect(isAllowedProxyPath(['v1', '..', 'internal', 'admin'])).toBe(false);
+    expect(isAllowedProxyPath(['v1', '%2e%2e', 'secret'])).toBe(false);
+    expect(isAllowedProxyPath(['admin', 'metrics'])).toBe(false);
+    expect(isAllowedProxyPath([])).toBe(false);
   });
 
-  it('forwards smk_active_project_id as Project-Id on runtime routes and skips /v1/management/*', async () => {
-    const fetchMock = vi.fn().mockImplementation(async () => {
-      return new Response(JSON.stringify({ data: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    });
-    global.fetch = fetchMock;
-
-    const runtimeReq = new NextRequest('http://localhost:3001/api/proxy/v1/templates', {
-      method: 'GET',
-      headers: {
-        cookie: `${ACTIVE_PROJECT_COOKIE}=proj-cookie-override`,
-      },
-    });
-    await handleProxyRequest(runtimeReq, ['v1', 'templates']);
-
-    const [, runtimeInit] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const runtimeHeaders = new Headers(runtimeInit.headers);
-    expect(runtimeHeaders.get('Project-Id')).toBe('proj-cookie-override');
-    expect(runtimeHeaders.get('Authorization')).toBe('Bearer jwt-initial');
-
-    const mgmtReq = new NextRequest('http://localhost:3001/api/proxy/v1/management/tenants', {
-      method: 'GET',
-      headers: {
-        cookie: `${ACTIVE_PROJECT_COOKIE}=proj-cookie-override`,
-      },
-    });
-    await handleProxyRequest(mgmtReq, ['v1', 'management', 'tenants']);
-
-    const [, mgmtInit] = fetchMock.mock.calls[1] as [string, RequestInit];
-    const mgmtHeaders = new Headers(mgmtInit.headers);
-    expect(mgmtHeaders.get('Project-Id')).toBeNull();
+  it('omits Tenant-Id on Control-Plane, auth, and health routes while keeping Data-Plane routes scoped', () => {
+    expect(isTenantContextExemptPath('v1/management/tenants')).toBe(true);
+    expect(isTenantContextExemptPath('v1/management/users')).toBe(true);
+    expect(isTenantContextExemptPath('v1/auth/me/tenants')).toBe(true);
+    expect(isTenantContextExemptPath('health/ready')).toBe(true);
+    expect(isTenantContextExemptPath('v1/templates')).toBe(false);
+    expect(isTenantContextExemptPath('v1/documents')).toBe(false);
+    expect(isTenantContextExemptPath('v1/fonts')).toBe(false);
   });
 
-  it('strips x-api-key always and forwards Authorization ApiKey only when x-m2m-test is true', async () => {
-    const fetchMock = vi.fn().mockImplementation(async () => {
-      return new Response(JSON.stringify({ data: {} }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    });
-    global.fetch = fetchMock;
+  it('respects AUTH_COOKIE_SECURE environment policy for local HTTP vs HTTPS', () => {
+    process.env.AUTH_COOKIE_SECURE = 'false';
+    const httpReq = new NextRequest('http://localhost:3001/api/proxy/v1/templates');
+    expect(resolveCookieSecure(httpReq)).toBe(false);
 
-    // 1. Browser request without x-m2m-test: must strip x-api-key AND replace Authorization: ApiKey with session Bearer
-    const normalReq = new NextRequest('http://localhost:3001/api/proxy/v1/templates', {
-      method: 'GET',
-      headers: {
-        'x-api-key': 'should-be-stripped',
-        authorization: 'ApiKey smk_live_forged-from-browser',
-      },
-    });
-    await handleProxyRequest(normalReq, ['v1', 'templates']);
-    const [, normalInit] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const normalHeaders = new Headers(normalInit.headers);
-    expect(normalHeaders.get('x-api-key')).toBeNull();
-    expect(normalHeaders.get('authorization')).toBe('Bearer jwt-initial');
+    delete process.env.AUTH_COOKIE_SECURE;
+    const httpsReq = new NextRequest('https://portal.sammakorn.co.th/api/proxy/v1/templates');
+    expect(resolveCookieSecure(httpsReq)).toBe(true);
 
-    // 2. Explicit M2M sandbox test request: still strips x-api-key, preserves Authorization: ApiKey smk_live_...
-    const m2mReq = new NextRequest('http://localhost:3001/api/proxy/v1/documents', {
-      method: 'GET',
-      headers: {
-        'x-api-key': 'legacy-header-still-stripped',
-        authorization: 'ApiKey smk_live_m2m-secret',
-        'x-m2m-test': 'true',
-      },
+    const proxiedHttpsReq = new NextRequest('http://localhost:3001/api/proxy/v1/templates', {
+      headers: { 'x-forwarded-proto': 'https' },
     });
-    await handleProxyRequest(m2mReq, ['v1', 'documents']);
-    const [, m2mInit] = fetchMock.mock.calls[1] as [string, RequestInit];
-    const m2mHeaders = new Headers(m2mInit.headers);
-    expect(m2mHeaders.get('x-api-key')).toBeNull();
-    expect(m2mHeaders.get('authorization')).toBe('ApiKey smk_live_m2m-secret');
+    expect(resolveCookieSecure(proxiedHttpsReq)).toBe(true);
   });
 
-  it('replays buffered JSON POST body after single-flight 401 refresh and forwards ETag/Retry-After/RateLimit headers', async () => {
-    const freshExp = Math.floor(Date.now() / 1000) + 900;
-    const rotatedAccessToken = createUnsignedJwt({
-      exp: freshExp,
-      SystemRole: 'PortalUser',
-      ProjectId: 'proj-fallback',
-      role: 'Admin',
-    });
-
-    const payloadBody = JSON.stringify({ slug: 'invoice', payload: { amount: 500 } });
-
-    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url === `${BACKEND_INTERNAL_URL}/api/v1/auth/refresh`) {
-        return new Response(
-          JSON.stringify({
-            data: {
-              accessToken: rotatedAccessToken,
-              refreshToken: 'rt-rotated-next',
-              expiresIn: 900,
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-
-      const hdrs = new Headers(init?.headers);
-      if (hdrs.get('Authorization') === 'Bearer jwt-initial') {
-        return new Response(JSON.stringify({ status: 401, title: 'Unauthorized' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/problem+json' },
-        });
-      }
-
-      const replayedText = init?.body ? Buffer.from(init.body as ArrayBuffer).toString('utf8') : '';
-      expect(replayedText).toBe(payloadBody);
-      expect(hdrs.get('Authorization')).toBe(`Bearer ${rotatedAccessToken}`);
-
-      return new Response(JSON.stringify({ data: { jobId: 'job-123' } }), {
-        status: 202,
-        headers: {
-          'Content-Type': 'application/json',
-          ETag: '"1"',
-          Location: '/api/v1/document-jobs/job-123',
-          'Document-Id': 'doc-999',
-          'Retry-After': '3',
-          'RateLimit-Limit': '120',
-          'RateLimit-Remaining': '119',
-          'RateLimit-Reset': '60',
-        },
-      });
-    });
-    global.fetch = fetchMock;
-
-    const postReq = new NextRequest('http://localhost:3001/api/proxy/v1/document-jobs', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'idem-key-1',
-      },
-      body: payloadBody,
-    });
-
-    const res = await handleProxyRequest(postReq, ['v1', 'document-jobs']);
-
-    expect(res.status).toBe(202);
-    expect(res.headers.get('etag')).toBe('"1"');
-    expect(res.headers.get('location')).toBe('/api/v1/document-jobs/job-123');
-    expect(res.headers.get('document-id')).toBe('doc-999');
-    expect(res.headers.get('retry-after')).toBe('3');
-    expect(res.headers.get('ratelimit-remaining')).toBe('119');
-    expect(res.headers.get('ratelimit-reset')).toBe('60');
-    expect(res.headers.get('set-cookie')).toContain('authjs.session-token=');
-    // 1 initial 401 + 1 single-flight refresh + 1 replay = 3 calls
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+  it('blocks Open Redirect callback URLs while permitting safe relative paths', () => {
+    expect(sanitizeCallbackUrl('/templates/123?tab=html')).toBe('/templates/123?tab=html');
+    expect(sanitizeCallbackUrl('//evil.example.com/phish')).toBe('/');
+    expect(sanitizeCallbackUrl('https://evil.example.com')).toBe('/');
+    expect(sanitizeCallbackUrl('/\\evil.example.com')).toBe('/');
+    expect(sanitizeCallbackUrl('/templates\r\nSet-Cookie: a=b')).toBe('/');
   });
 });

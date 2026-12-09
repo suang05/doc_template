@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { FileQuestion, Home } from 'lucide-react';
+import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/Button';
 import { CardBlock } from '@/components/ui/CardBlock';
 
@@ -13,9 +13,7 @@ export default function NotFound() {
         <p className="mt-3 text-[11px] font-mono font-semibold tracking-wider text-textMuted uppercase">
           404 • Page Not Found
         </p>
-        <h1 className="mt-1 text-lg font-semibold text-textPrimary">
-          ไม่พบหน้าที่คุณต้องการ
-        </h1>
+        <h1 className="mt-1 text-lg font-semibold text-textPrimary">ไม่พบหน้าที่คุณต้องการ</h1>
         <p className="mt-1.5 text-xs text-textSecondary leading-relaxed">
           ลิงก์นี้อาจถูกย้าย ลบออก หรือไม่ถูกต้องในระบบ SMK Doc Server
         </p>

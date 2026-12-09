@@ -1,35 +1,33 @@
 'use client';
 
-import { useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { listUsers } from '../api/users.api';
-import type { UserDto } from '@/lib/api/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthContext } from '@/contexts/AuthContext';
+import type { AddTenantUserRequest } from '@/lib/api/types';
+import { usersApi } from '../api/users.api';
 
-export const USERS_QUERY_KEY = ['users'] as const;
-
-export interface UseUsersReturn {
-  users: UserDto[];
-  loading: boolean;
-  error: string | null;
-  reload: () => Promise<void>;
+export function useTenantUsers() {
+  const { tenantId } = useAuthContext();
+  return useQuery({
+    queryKey: ['tenant', tenantId, 'users'],
+    queryFn: () => usersApi.list(),
+    enabled: Boolean(tenantId),
+  });
 }
 
-export function useUsers(): UseUsersReturn {
-  const {
-    data: users = [],
-    isLoading: loading,
-    error: rawError,
-    refetch,
-  } = useQuery<UserDto[], Error>({
-    queryKey: USERS_QUERY_KEY,
-    queryFn: () => listUsers(),
+export function useTenantUserMutations() {
+  const { tenantId } = useAuthContext();
+  const qc = useQueryClient();
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['tenant', tenantId, 'users'] });
+
+  const addUser = useMutation({
+    mutationFn: (body: AddTenantUserRequest) => usersApi.add(body),
+    onSuccess: invalidate,
   });
 
-  const reload = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
+  const removeUser = useMutation({
+    mutationFn: (userId: string) => usersApi.remove(userId),
+    onSuccess: invalidate,
+  });
 
-  const error = rawError ? rawError.message || 'โหลดข้อมูลไม่สำเร็จ' : null;
-
-  return { users, loading, error, reload };
+  return { addUser, removeUser };
 }

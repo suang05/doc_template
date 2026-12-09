@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-export const problemDetailsErrorItemSchema = z.object({
+const problemDetailsErrorItemSchema = z.object({
   pointer: z.string(),
   code: z.string(),
-  message: z.string(),
+  detail: z.string(),
 });
 
 export type ProblemDetailsErrorItem = z.infer<typeof problemDetailsErrorItemSchema>;
@@ -22,10 +22,10 @@ export const problemDetailsSchema = z.object({
 export type ProblemDetailsPayload = z.infer<typeof problemDetailsSchema>;
 
 /**
- * Converts RFC 6901 JSON Pointers (e.g., "/customer/taxId", "/payload/amount")
- * into dot-separated field keys matching UI form controls.
+ * Converts RFC 6901 JSON Pointers (e.g., "/slug", "/items/0/documentRef")
+ * into dot-separated field keys matching UI form controls ("slug", "items.0.documentRef").
  */
-export function jsonPointerToFieldKey(pointer: string): string {
+function jsonPointerToFieldKey(pointer: string): string {
   const cleaned = pointer.replace(/^#?\//, '').trim();
   if (!cleaned) return '_root';
   return cleaned
@@ -41,9 +41,37 @@ export function mapPointerErrors(
   const mapped: Record<string, string> = {};
   for (const item of errors) {
     const key = jsonPointerToFieldKey(item.pointer);
-    if (!mapped[key]) mapped[key] = item.message;
+    if (!mapped[key]) {
+      mapped[key] = item.detail;
+    }
   }
   return mapped;
+}
+
+/**
+ * Extracts per-row validation errors for array fields such as `/items/0/documentRef`.
+ */
+export function mapArrayFieldErrors(
+  fieldErrors: Record<string, string>,
+  arrayName: string,
+): Record<number, Record<string, string>> {
+  const prefix = `${arrayName}.`;
+  const rows: Record<number, Record<string, string>> = {};
+
+  for (const [key, detail] of Object.entries(fieldErrors)) {
+    if (!key.startsWith(prefix)) continue;
+    const rest = key.slice(prefix.length);
+    const dotIdx = rest.indexOf('.');
+    const indexStr = dotIdx === -1 ? rest : rest.slice(0, dotIdx);
+    const fieldName = dotIdx === -1 ? '_row' : rest.slice(dotIdx + 1);
+    const rowIndex = Number.parseInt(indexStr, 10);
+    if (!Number.isInteger(rowIndex) || rowIndex < 0) continue;
+    const existing = rows[rowIndex] ?? {};
+    existing[fieldName] = detail;
+    rows[rowIndex] = existing;
+  }
+
+  return rows;
 }
 
 export function parseRetryAfterSeconds(headerValue: string | null): number | undefined {

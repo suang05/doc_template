@@ -1,337 +1,250 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { FileText, FileSpreadsheet, CheckCircle2 } from 'lucide-react';
-import { templatesApi } from '../api/templates.api';
-import { TEMPLATES_QUERY_KEY } from '../hooks/useTemplates';
+import { ArrowRight, CheckCircle2, FileUp, RotateCcw, Upload } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { CardBlock } from '@/components/ui/CardBlock';
+import { Input } from '@/components/ui/Input';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Select } from '@/components/ui/Select';
+import { useToast } from '@/components/ui/Toast';
 import { ApiError, extractErrorMessage } from '@/lib/api/client';
-import { DocumentCategory, tokens } from '@/tokens';
-import { Badge, PdfPreviewPanel } from '@/components/ui';
-import type { SaveFieldMappingItem } from '@/lib/api/types';
-import { buildMockJson } from './mockJsonBuilder';
-import { UploadWizardHeader } from './upload/UploadWizardHeader';
-import { UploadFileDropzoneStep } from './upload/UploadFileDropzoneStep';
-import {
-  UploadMappingConfigStep,
-  MappingDraft,
-} from './upload/UploadMappingConfigStep';
-import { UploadConfirmStep } from './upload/UploadConfirmStep';
+import type { StagedTemplateDto } from '@/lib/api/types';
+import { formatDateTime } from '@/utils/format';
+import { useTemplateMutations, useTemplates } from '../hooks/useTemplates';
 
-function humanizeKey(key: string): string {
-  return key
-    .split('.')
-    .map((part) =>
-      part
-        .replace(/_/g, ' ')
-        .replace(/([a-z])([A-Z])/g, '$1 $2')
-        .replace(/\b\w/g, (c) => c.toUpperCase())
-    )
-    .join(' › ');
-}
+export function UploadTemplateView() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const { stageUpload, commitStaged } = useTemplateMutations();
+  const templatesQuery = useTemplates({ page: 1, pageSize: 100 });
 
-function parsePlaceholder(raw: string): {
-  sourcePath: string;
-  transform: string | null;
-  kind: 'text' | 'qr' | 'barcode' | 'image' | 'transform';
-} {
-  const colonIdx = raw.indexOf(':');
-  if (colonIdx <= 0) return { sourcePath: raw, transform: null, kind: 'text' };
-  const left = raw.slice(0, colonIdx).trim().toLowerCase();
-  const right = raw.slice(colonIdx + 1).trim();
-  if (left === 'qr' || left === 'qrcode') return { sourcePath: right, transform: null, kind: 'qr' };
-  if (left === 'barcode') return { sourcePath: right, transform: null, kind: 'barcode' };
-  if (left === 'image') return { sourcePath: right, transform: null, kind: 'image' };
-  return { sourcePath: left, transform: right, kind: 'transform' };
-}
-
-export interface UploadTemplateViewProps {
-  onSuccess?: (templateId: string) => void;
-  onCancel?: () => void;
-}
-
-export const UploadTemplateView: React.FC<UploadTemplateViewProps> = ({ onSuccess, onCancel }) => {
-  const queryClient = useQueryClient();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-
-  // Shared state
-  const [file, setFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Step 1 state
-  const [uploading, setUploading] = useState(false);
-
-  // Step 2 state
-  const [draftId, setDraftId] = useState<string | null>(null);
-  const [mappingDrafts, setMappingDrafts] = useState<MappingDraft[]>([]);
-  const [jsonPayload, setJsonPayload] = useState('{}');
-
-  // Step 3 state
-  const [name, setName] = useState('');
+  const [staged, setStaged] = useState<StagedTemplateDto | null>(null);
+  const [mode, setMode] = useState<'new' | 'version'>('new');
+  const [targetTemplateId, setTargetTemplateId] = useState('');
   const [slug, setSlug] = useState('');
-  const [slugEdited, setSlugEdited] = useState(false);
-  const [category, setCategory] = useState<DocumentCategory>('operations');
-  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('general');
+  const [variableSchema, setVariableSchema] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [expiredError, setExpiredError] = useState<string | null>(null);
 
-  const categories = Object.entries(tokens.categories).map(([key, val]) => ({
-    value: key,
-    label: val.label,
-  }));
+  const handleFileSelected = async (file: File | null) => {
+    if (!file) return;
+    setErrors({});
+    setExpiredError(null);
+    const fd = new FormData();
+    fd.append('File', file);
 
-  const getFileIcon = (filename: string) => {
-    if (filename.endsWith('.docx')) return <FileText className="w-10 h-10 text-blue-500" />;
-    if (filename.endsWith('.xlsx')) return <FileSpreadsheet className="w-10 h-10 text-emerald-500" />;
-    return <FileText className="w-10 h-10 text-slate-500" />;
-  };
-
-  const handleFileChange = (selectedFile: File | null) => {
-    setError(null);
-    if (!selectedFile) {
-      setFile(null);
-      return;
-    }
-    const valid = ['.docx', '.xlsx'].some((ext) => selectedFile.name.toLowerCase().endsWith(ext));
-    if (!valid) {
-      setError(
-        'หน้านี้รองรับเฉพาะไฟล์ .docx (Word) และ .xlsx (Excel) เท่านั้น — หากต้องการเขียนโค้ดหรือนำเข้า .html กรุณาใช้ Template Studio'
-      );
-      setFile(null);
-      return;
-    }
-    setFile(selectedFile);
-    if (!name) {
-      const base = selectedFile.name.replace(/\.[^/.]+$/, '');
-      setName(base);
-      if (!slugEdited) {
-        setSlug(base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, ''));
-      }
-    }
-  };
-
-  const onDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-  const onDragLeave = () => setIsDragging(false);
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const dropped = e.dataTransfer.files?.[0];
-    if (!dropped) return;
-    const valid = ['.docx', '.xlsx'].some((ext) => dropped.name.toLowerCase().endsWith(ext));
-    if (!valid) {
-      setError('รองรับเฉพาะ .docx .xlsx');
-      return;
-    }
-    handleFileChange(dropped);
-  };
-
-  const handleParse = async () => {
-    if (!file) {
-      setError('ต้องเลือกไฟล์');
-      return;
-    }
-    setUploading(true);
-    setError(null);
     try {
-      const { draftId: id, placeholders } = await templatesApi.parseDraft(file);
-      setDraftId(id);
-      const drafts: MappingDraft[] = placeholders.map((raw) => {
-        const { sourcePath, transform, kind } = parsePlaceholder(raw);
-        return {
-          placeholder: raw,
-          sourcePath,
-          label: humanizeKey(sourcePath),
-          required: false,
-          transform,
-          kind,
-        };
-      });
-      setMappingDrafts(drafts);
-      setJsonPayload(buildMockJson(placeholders));
-      setStep(2);
-    } catch (err: unknown) {
-      setError(extractErrorMessage(err, 'วิเคราะห์ไฟล์ล้มเหลว'));
-    } finally {
-      setUploading(false);
+      const res = await stageUpload.mutateAsync(fd);
+      const data = res.data;
+      setStaged(data);
+      const baseSlug = data.fileName
+        .replace(/\.[^.]+$/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      setSlug(baseSlug || 'template-new');
+      setName(data.fileName.replace(/\.[^.]+$/, ''));
+      setVariableSchema(data.suggestedVariableSchema ?? '{}');
+      toast('วิเคราะห์ AST และดึงตัวแปรสำเร็จ', 'success');
+    } catch (err) {
+      toast(extractErrorMessage(err, 'อัปโหลดและวิเคราะห์ไฟล์ไม่สำเร็จ'), 'error');
     }
   };
 
-  const handlePreview = useCallback(
-    async (payload: string): Promise<Blob> => {
-      if (!draftId) throw new Error('ยังไม่มี draft');
-      return templatesApi.previewDraft(draftId, payload);
-    },
-    [draftId]
-  );
-
-  const updateDraft = (idx: number, field: keyof MappingDraft, value: unknown) => {
-    setMappingDrafts((prev) =>
-      prev.map((d, i) => (i === idx ? { ...d, [field]: value } : d))
-    );
+  const buildCommitBody = () => {
+    const isNew = mode === 'new';
+    return {
+      targetTemplateId: isNew ? null : targetTemplateId || null,
+      slug: isNew ? slug.trim() : null,
+      name: isNew ? name.trim() : null,
+      category: isNew ? category.trim() || null : null,
+      variableSchema: variableSchema.trim() || null,
+    };
   };
 
   const handleCommit = async () => {
-    if (!draftId || !name || !slug) return;
-    setSaving(true);
-    setError(null);
+    if (!staged) return;
+    setErrors({});
+    setExpiredError(null);
+
     try {
-      const mappings: SaveFieldMappingItem[] = mappingDrafts.map((d, i) => ({
-        placeholder: d.placeholder,
-        sourcePath: d.sourcePath,
-        label: d.label,
-        required: d.required,
-        transform: d.transform ?? null,
-        defaultValue: null,
-        sortOrder: i,
-        dataSourceType: 'json' as const,
-        datasetAlias: null,
-        resultPath: null,
-        mathExpression: null,
-      }));
-      const { templateId } = await templatesApi.commitDraft(draftId, {
-        name: name.trim(),
-        slug: slug.trim().toLowerCase(),
-        category,
-        mappings,
+      const res = await commitStaged.mutateAsync({
+        stagedId: staged.stagedId,
+        body: buildCommitBody(),
       });
-      await queryClient.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY });
-      onSuccess?.(templateId);
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 410) {
-        setError('Draft หมดอายุ (30 นาที) กรุณาอัปโหลดไฟล์ใหม่');
-        setStep(1);
-        setDraftId(null);
-      } else {
-        setError(err instanceof Error ? err.message : 'บันทึกล้มเหลว');
+      toast('ยืนยันบันทึกแม่แบบเข้าสู่ระบบแล้ว', 'success');
+      router.push(`/templates/${res.data.id}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setExpiredError('ไฟล์ Staging หมดอายุ (30 นาที) กรุณาอัปโหลดไฟล์ใหม่อีกครั้ง');
+        setStaged(null);
+        return;
       }
-    } finally {
-      setSaving(false);
+      if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
+        setErrors(err.fieldErrors);
+      }
+      toast(extractErrorMessage(err, 'บันทึกแม่แบบไม่สำเร็จ'), 'error');
     }
   };
 
+  const existingTemplates = templatesQuery.data?.data ?? [];
+
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)] min-h-[600px] gap-4">
-      <UploadWizardHeader
-        step={step}
-        mappingCount={mappingDrafts.length}
-        onStepBack={step > 1 ? () => setStep((step - 1) as 1 | 2 | 3) : undefined}
+    <div className="space-y-4">
+      <PageHeader
+        title="อัปโหลดแม่แบบ (Staged AST Inspection — Mode 1)"
+        description="อัปโหลด .html, .docx หรือ .xlsx เพื่อตรวจ AST ตัวแปรและ JSON Schema อัตโนมัติก่อน Commit"
+        icon={Upload}
+        actions={
+          staged ? (
+            <Button size="sm" variant="outline" icon={RotateCcw} onClick={() => setStaged(null)}>
+              เลือกไฟล์ใหม่
+            </Button>
+          ) : undefined
+        }
       />
 
-      {/* Split layout */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0 overflow-hidden">
-        {/* Left step content */}
-        <div className="lg:col-span-5 flex flex-col gap-4 overflow-y-auto scrollbar-hide pr-1 pb-4 min-h-0">
-          {step === 1 && (
-            <UploadFileDropzoneStep
-              file={file}
-              isDragging={isDragging}
-              uploading={uploading}
-              error={error}
-              fileInputRef={fileInputRef}
-              onDragOver={onDragOver}
-              onDragLeave={onDragLeave}
-              onDrop={onDrop}
-              onFileChange={handleFileChange}
-              onParse={handleParse}
-              onCancel={onCancel}
-              getFileIcon={getFileIcon}
-            />
-          )}
-
-          {step === 2 && (
-            <UploadMappingConfigStep
-              mappingDrafts={mappingDrafts}
-              jsonPayload={jsonPayload}
-              error={error}
-              onUpdateDraft={updateDraft}
-              onJsonPayloadChange={setJsonPayload}
-              onNext={() => {
-                setError(null);
-                setStep(3);
-              }}
-            />
-          )}
-
-          {step === 3 && (
-            <UploadConfirmStep
-              name={name}
-              slug={slug}
-              category={category}
-              categories={categories}
-              fileName={file?.name}
-              mappingCount={mappingDrafts.length}
-              saving={saving}
-              error={error}
-              onNameChange={(val) => {
-                setName(val);
-                if (!slugEdited) {
-                  setSlug(val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, ''));
-                }
-              }}
-              onSlugChange={(val) => {
-                setSlug(val.toLowerCase().replace(/[^a-z0-9-_]/g, ''));
-                setSlugEdited(true);
-              }}
-              onCategoryChange={setCategory}
-              onCommit={handleCommit}
-            />
-          )}
+      {expiredError && (
+        <div className="p-3 rounded-sm bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          {expiredError}
         </div>
+      )}
 
-        {/* Right PDF preview panel */}
-        <PdfPreviewPanel
-          payload={jsonPayload}
-          onPreview={step === 2 ? handlePreview : undefined}
-          className="lg:col-span-7 h-full"
-          badge={
-            file && (
-              <Badge
-                format={
-                  file.name.endsWith('.docx')
-                    ? 'docx'
-                    : file.name.endsWith('.xlsx')
-                    ? 'xlsx'
-                    : 'html'
-                }
-                size="sm"
-              >
-                {file.name}
-              </Badge>
-            )
-          }
-          emptySlot={
-            !file ? (
-              <>
-                <FileText className="w-12 h-12 text-slate-200 mb-3" />
-                <p className="text-sm font-medium text-textSecondary">เลือกไฟล์ Office เพื่อเริ่มต้น</p>
-                <p className="text-xs text-textMuted mt-1">Word (.docx) · Excel (.xlsx)</p>
-              </>
-            ) : step === 1 ? (
-              <>
-                {getFileIcon(file.name)}
-                <p className="text-sm font-medium text-textPrimary mt-3">{file.name}</p>
-                <p className="text-xs text-textMuted mt-1">
-                  กดปุ่ม &ldquo;วิเคราะห์ Field&rdquo; ด้านซ้ายเพื่อคลี่ Placeholder และแสดง Live PDF Preview ในขั้นตอนถัดไป
+      {!staged ? (
+        <CardBlock title="ขั้นตอนที่ 1: เลือกไฟล์แม่แบบ (.html, .docx, .xlsx — สูงสุด 20 MB)">
+          <label className="flex flex-col items-center justify-center border-2 border-dashed border-border rounded-sm p-10 cursor-pointer hover:border-primary/60 hover:bg-surfaceSubtle/50 transition-colors">
+            <FileUp className="w-8 h-8 text-primary mb-2" />
+            <span className="text-xs font-semibold text-textPrimary">
+              {stageUpload.isPending
+                ? 'กำลังอัปโหลดและวิเคราะห์ AST...'
+                : 'คลิกเพื่อเลือกไฟล์แม่แบบ (.html, .docx, .xlsx)'}
+            </span>
+            <span className="text-[11px] text-textMuted mt-1">
+              ระบบจะตรวจความปลอดภัย Scriban Sandbox และสกัดตัวแปรอัตโนมัติ (เก็บ Staging 30 นาที)
+            </span>
+            <input
+              type="file"
+              accept=".html,.htm,.docx,.xlsx"
+              disabled={stageUpload.isPending}
+              onChange={(e) => void handleFileSelected(e.target.files?.[0] ?? null)}
+              className="hidden"
+            />
+          </label>
+        </CardBlock>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <CardBlock title="ขั้นตอนที่ 2: ผลการวิเคราะห์ AST & ตัวแปรที่พบ">
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span className="font-semibold text-textPrimary">{staged.fileName}</span>
+                <Badge variant="neutral">{staged.format}</Badge>
+                <span className="font-mono text-[11px] text-textMuted">
+                  {(staged.fileSizeBytes / 1024).toFixed(1)} KB
+                </span>
+              </div>
+              <p className="text-[11px] font-mono text-textMuted">
+                หมดอายุ Staging: {formatDateTime(staged.expiresAt)}
+              </p>
+
+              <div className="space-y-1">
+                <p className="font-semibold text-textSecondary">
+                  ตัวแปรที่ตรวจพบ ({staged.discoveredVariables.length})
                 </p>
-              </>
-            ) : step === 3 ? (
-              <>
-                <CheckCircle2 className="w-12 h-12 text-emerald-300 mb-3" />
-                <p className="text-sm font-medium text-textSecondary">Mapping พร้อมแล้ว</p>
-                <p className="text-xs text-textMuted mt-1">กด &quot;บันทึก&quot; เพื่อสร้าง Template</p>
-              </>
-            ) : (
-              <>
-                {getFileIcon(file.name)}
-                <p className="text-xs text-textMuted mt-2">กำลังเตรียมข้อมูลตัวอย่าง...</p>
-              </>
-            )
-          }
-        />
-      </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {staged.discoveredVariables.length === 0 ? (
+                    <span className="text-textMuted">ไม่พบตัวแปรแบบ dynamic</span>
+                  ) : (
+                    staged.discoveredVariables.map((v) => (
+                      <Badge key={v} variant="neutral">
+                        {v}
+                      </Badge>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="staged-variable-schema"
+                  className="block font-medium text-textSecondary"
+                >
+                  Suggested Variable JSON Schema (แก้ไขได้ก่อน Commit)
+                </label>
+                <textarea
+                  id="staged-variable-schema"
+                  rows={10}
+                  value={variableSchema}
+                  onChange={(e) => setVariableSchema(e.target.value)}
+                  className="w-full p-2 rounded-sm border border-border bg-surface text-xs font-mono text-textPrimary focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+          </CardBlock>
+
+          <CardBlock title="ขั้นตอนที่ 3: ยืนยันบันทึกแม่แบบ (:commit)">
+            <div className="space-y-3">
+              <Select
+                label="รูปแบบการบันทึก"
+                value={mode}
+                onChange={(e) => setMode(e.target.value as 'new' | 'version')}
+                options={[
+                  { value: 'new', label: 'สร้างแม่แบบใหม่ (New Template)' },
+                  { value: 'version', label: 'เพิ่มเป็นรุ่นร่างใหม่ในแม่แบบเดิม (New Draft Version)' },
+                ]}
+              />
+
+              {mode === 'new' ? (
+                <>
+                  <Input
+                    label="Template Slug"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    error={errors.slug}
+                  />
+                  <Input
+                    label="ชื่อแม่แบบ"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    error={errors.name}
+                  />
+                  <Input
+                    label="หมวดหมู่"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  />
+                </>
+              ) : (
+                <Select
+                  label="แม่แบบปลายทาง"
+                  value={targetTemplateId || existingTemplates[0]?.id || ''}
+                  onChange={(e) => setTargetTemplateId(e.target.value)}
+                  options={existingTemplates.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} (${t.slug})`,
+                  }))}
+                />
+              )}
+
+              <div className="pt-2 flex justify-end">
+                <Button
+                  size="sm"
+                  icon={ArrowRight}
+                  loading={commitStaged.isPending}
+                  onClick={() => void handleCommit()}
+                >
+                  ยืนยัน Commit และเปิด Studio
+                </Button>
+              </div>
+            </div>
+          </CardBlock>
+        </div>
+      )}
     </div>
   );
-};
+}

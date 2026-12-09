@@ -161,3 +161,22 @@ rules:
       exclude:
         - frontend-v2/src/app/api/**
     pattern-regex: 'fetch\s*\(\s*[`''"]https?://(?:localhost|127\.0\.0\.1|doc-api|smk-api)'
+
+  # Playbook 06 §4: Every browser Blob URL created via URL.createObjectURL must be revoked
+  - id: smk.frontend-objecturl-must-revoke
+    languages: [typescript, tsx]
+    severity: ERROR
+    message: >
+      Playbook 06 §4: Every file creating a Blob URL via URL.createObjectURL(...) must deterministically
+      revoke it with URL.revokeObjectURL(...) to prevent browser memory leaks.
+    paths:
+      include:
+        - frontend-v2/src/**
+      exclude:
+        - frontend-v2/src/__tests__/**
+    patterns:
+      - pattern: URL.createObjectURL(...)
+      - pattern-not-inside: |
+          ...
+          URL.revokeObjectURL(...)
+          ...

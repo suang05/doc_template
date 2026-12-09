@@ -1,6 +1,6 @@
-import React from 'react';
-import Link from 'next/link';
 import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import type React from 'react';
 import { Button, buttonVariants } from './Button';
 import { CardBlock } from './CardBlock';
 
@@ -52,11 +52,7 @@ export const RouteLoadingSkeleton: React.FC<RouteLoadingSkeletonProps> = ({
   }
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={`space-y-4 w-full ${className}`}
-    >
+    <div role="status" aria-live="polite" className={`space-y-4 w-full ${className}`}>
       <progress aria-label="กำลังโหลดข้อมูล..." className="sr-only" />
       <span className="sr-only">กำลังโหลดข้อมูล...</span>
 

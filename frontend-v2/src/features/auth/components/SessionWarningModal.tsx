@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 
 interface SessionWarningModalProps {
@@ -13,7 +13,10 @@ export function SessionWarningModal({ onExtend, onLogout }: SessionWarningModalP
   const [seconds, setSeconds] = useState(60);
 
   useEffect(() => {
-    if (seconds <= 0) { onLogout(); return; }
+    if (seconds <= 0) {
+      onLogout();
+      return;
+    }
     const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [seconds, onLogout]);

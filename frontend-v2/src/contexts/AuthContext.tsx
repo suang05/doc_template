@@ -1,50 +1,51 @@
 'use client';
 
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-} from 'react';
-import { SessionProvider, useSession, signIn, signOut } from 'next-auth/react';
+import { useQueryClient } from '@tanstack/react-query';
+import { SessionProvider, signIn, signOut, useSession } from 'next-auth/react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/client';
 import type { LoginRequest } from '@/lib/api/types';
 import { isSuperAdmin as checkSuperAdmin } from '@/lib/rbac';
 
-const WARN_BEFORE_MS = 60_000; // warn 60s before expiry
+const WARN_BEFORE_MS = 60_000;
 
-export interface AuthUser {
+interface AuthUser {
   id: string;
   email: string;
-  firstName: string;
-  lastName: string;
-  role: string;
-  systemRole: string | null;
-  projectId: string | null;
+  displayName: string;
+  systemRole: string;
+  tenantId: string | null;
+  tenantRole: string | null;
+  tenantName: string | null;
 }
 
 export interface AuthContextValue {
   user: AuthUser | null;
-  role: string | null;
+  tenantRole: string | null;
   systemRole: string | null;
   isSuperAdmin: boolean;
-  projectId: string | null;
+  tenantId: string | null;
+  tenantName: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   sessionExpiring: boolean;
+  hasUnsavedChanges: boolean;
+  setHasUnsavedChanges: (dirty: boolean) => void;
   login: (req: LoginRequest) => Promise<void>;
-  logout: () => void;
-  extendSession: () => Promise<void> | void;
-  switchProject: (projectId: string) => Promise<void>;
+  logout: () => Promise<void>;
+  extendSession: () => Promise<void>;
+  switchTenant: (tenantId: string) => Promise<void>;
+  clearActiveTenant: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function InnerAuthProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status, update } = useSession();
+  const queryClient = useQueryClient();
   const [sessionExpiring, setSessionExpiring] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const warnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expireTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -53,21 +54,21 @@ function InnerAuthProvider({ children }: { children: React.ReactNode }) {
     if (expireTimer.current) clearTimeout(expireTimer.current);
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     clearTimers();
     setSessionExpiring(false);
-    void fetch('/api/auth/active-project', { method: 'DELETE' }).catch(() => undefined);
-    void signOut({ redirect: false });
-  }, [clearTimers]);
+    setHasUnsavedChanges(false);
+    queryClient.clear();
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    await signOut({ redirect: false });
+  }, [clearTimers, queryClient]);
 
-  // If token refresh fails on the backend, force logout immediately
   useEffect(() => {
     if (session?.error === 'RefreshAccessTokenError') {
-      logout();
+      void logout();
     }
   }, [session?.error, logout]);
 
-  // (Re)schedule the expiry warning whenever the session's expiry changes.
   useEffect(() => {
     clearTimers();
     setSessionExpiring(false);
@@ -76,7 +77,7 @@ function InnerAuthProvider({ children }: { children: React.ReactNode }) {
 
     const msLeft = new Date(session.expires).getTime() - Date.now();
     if (msLeft <= 0) {
-      logout();
+      void logout();
       return;
     }
 
@@ -86,13 +87,17 @@ function InnerAuthProvider({ children }: { children: React.ReactNode }) {
     } else {
       setSessionExpiring(true);
     }
-    expireTimer.current = setTimeout(() => logout(), msLeft);
+    expireTimer.current = setTimeout(() => {
+      void logout();
+    }, msLeft);
 
     return clearTimers;
   }, [session?.expires, clearTimers, logout]);
 
   useEffect(() => {
-    const onUnauthorized = () => logout();
+    const onUnauthorized = () => {
+      void logout();
+    };
     window.addEventListener('auth:unauthorized', onUnauthorized);
     return () => window.removeEventListener('auth:unauthorized', onUnauthorized);
   }, [logout]);
@@ -103,56 +108,67 @@ function InnerAuthProvider({ children }: { children: React.ReactNode }) {
       password: req.password,
       redirect: false,
     });
-
     if (!res || res.error) {
       throw new ApiError(401, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง');
     }
   }, []);
 
-  // Real Refresh Token Rotation via single-flight BFF endpoint + NextAuth update()
   const extendSession = useCallback(async () => {
     try {
       const refreshRes = await fetch('/api/auth/refresh', { method: 'POST' });
       if (!refreshRes.ok) {
-        logout();
+        await logout();
         return;
       }
       await update();
       setSessionExpiring(false);
     } catch {
-      logout();
+      await logout();
     }
   }, [update, logout]);
 
-  const switchProject = useCallback(
-    async (nextProjectId: string) => {
-      const res = await fetch('/api/auth/active-project', {
+  const switchTenant = useCallback(
+    async (nextTenantId: string) => {
+      const res = await fetch('/api/auth/active-tenant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: nextProjectId }),
+        body: JSON.stringify({ tenantId: nextTenantId }),
       });
 
       if (!res.ok) {
-        throw new ApiError(res.status, 'ไม่สามารถเปลี่ยนโปรเจกต์ที่ใช้งานอยู่ได้');
+        throw new ApiError(res.status, 'ไม่สามารถสลับองค์กร (Tenant) ได้');
       }
 
+      setHasUnsavedChanges(false);
+      await queryClient.cancelQueries({ queryKey: ['tenant'] });
+      queryClient.removeQueries({ queryKey: ['tenant'] });
       await update();
     },
-    [update],
+    [queryClient, update],
   );
 
+  const clearActiveTenant = useCallback(async () => {
+    await fetch('/api/auth/active-tenant', { method: 'DELETE' }).catch(() => undefined);
+    setHasUnsavedChanges(false);
+    await queryClient.cancelQueries({ queryKey: ['tenant'] });
+    queryClient.removeQueries({ queryKey: ['tenant'] });
+    await update();
+  }, [queryClient, update]);
+
   const systemRole = session?.user.systemRole ?? null;
-  const projectId = session?.user.projectId ?? null;
+  const tenantId = session?.user.tenantId ?? null;
+  const tenantRole = session?.user.tenantRole ?? null;
+  const tenantName = session?.user.tenantName ?? null;
 
   const user: AuthUser | null = session?.user
     ? {
         id: session.user.id ?? '',
         email: session.user.email ?? '',
-        firstName: session.user.firstName ?? '',
-        lastName: session.user.lastName ?? '',
-        role: session.user.role ?? 'Viewer',
-        systemRole,
-        projectId,
+        displayName: session.user.displayName ?? session.user.email ?? '',
+        systemRole: systemRole ?? 'User',
+        tenantId,
+        tenantRole,
+        tenantName,
       }
     : null;
 
@@ -160,17 +176,21 @@ function InnerAuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        role: session?.user.role ?? null,
+        tenantRole,
         systemRole,
         isSuperAdmin: checkSuperAdmin(systemRole),
-        projectId,
+        tenantId,
+        tenantName,
         isAuthenticated: status === 'authenticated',
         isLoading: status === 'loading',
         sessionExpiring,
+        hasUnsavedChanges,
+        setHasUnsavedChanges,
         login,
         logout,
         extendSession,
-        switchProject,
+        switchTenant,
+        clearActiveTenant,
       }}
     >
       {children}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "src/app/**/{page,layout,loading,error,global-error,not-found,route}.{ts,tsx}",
+    "src/auth.ts",
+    "src/components/ui/index.ts",
+    "src/__tests__/**/*.{ts,tsx}"
+  ],
+  "project": ["src/**/*.{ts,tsx}"],
+  "ignoreDependencies": ["eslint-config-next", "@eslint/eslintrc", "postcss-load-config"]
+}

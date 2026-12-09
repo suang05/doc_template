@@ -4,71 +4,50 @@
  */
 
 export interface paths {
-    "/api/v1/management/break-glass-grants": {
+    "/health/ready": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List active time-boxed break-glass grants optionally filtered by SuperAdmin or project. */
-        get: operations["BreakGlassAccess_ListGrants"];
-        put?: never;
-        /** Issue a time-boxed audited break-glass access grant into a tenant project. */
-        post: operations["BreakGlassAccess_GrantAccess"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/break-glass-grants/{grantId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a single break-glass grant by ID along with its current ETag. */
-        get: operations["BreakGlassAccess_GetById"];
+        /** Readiness probe verifying PostgreSQL, Redis, MinIO, and Gotenberg dependencies. */
+        get: operations["System_HealthReady"];
         put?: never;
         post?: never;
-        /** Revoke an active break-glass grant immediately with optimistic concurrency. */
-        delete: operations["BreakGlassAccess_RevokeAccess"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/fonts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List system-wide fonts (and optionally tenant-scoped fonts when projectId is specified). */
-        get: operations["PlatformFonts_ListFonts"];
-        put?: never;
-        /** Register a platform-wide system font in control-plane storage. Max 8 MB. */
-        post: operations["PlatformFonts_RegisterFont"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/projects/{projectId}/quota": {
+    "/api/v1/management/audit-logs": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Retrieve effective operational quota limits for a tenant project. */
-        get: operations["ProjectQuotas_GetQuota"];
-        /** Create or update operational quota limits for a tenant project with optimistic concurrency. */
-        put: operations["ProjectQuotas_UpsertQuota"];
+        /** Lists Control-Plane and cross-tenant audit logs using keyset cursor pagination. */
+        get: operations["Tenancy_ListManagementAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists immutable audit logs scoped strictly to the active Data-Plane tenant. */
+        get: operations["Tenancy_ListTenantAuditLogs"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -83,9 +62,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all tenant projects across the platform in Control Plane metadata scope. */
-        get: operations["TenantProjects_ListAllTenants"];
+        /** Lists tenants with offset pagination, search, and allow-listed sorting. */
+        get: operations["Tenancy_ListTenants"];
         put?: never;
+        /** Creates a new tenant on the platform Control Plane. */
+        post: operations["Tenancy_CreateTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/management/tenants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieves full configuration and quota details for a single tenant. */
+        get: operations["Tenancy_GetTenantById"];
+        /** Updates tenant display name, webhook settings, and allowed egress CIDRs. */
+        put: operations["Tenancy_UpdateTenant"];
         post?: never;
         delete?: never;
         options?: never;
@@ -93,7 +91,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/projects/{projectId}/activate": {
+    "/api/v1/management/tenants/{id}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Updates operational quota limits for a tenant. */
+        put: operations["Tenancy_UpdateTenantQuota"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/management/tenants/{id}:suspend": {
         parameters: {
             query?: never;
             header?: never;
@@ -102,15 +117,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Activate a suspended tenant project. */
-        post: operations["TenantProjects_ActivateProject"];
+        /** Suspends a tenant and invalidates its distributed status cache across pods. */
+        post: operations["Tenancy_SuspendTenant"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/projects/{projectId}/deactivate": {
+    "/api/v1/management/tenants/{id}:activate": {
         parameters: {
             query?: never;
             header?: never;
@@ -119,15 +134,67 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deactivate (suspend) a tenant project immediately. */
-        post: operations["TenantProjects_DeactivateProject"];
+        /** Reactivates a previously suspended tenant. */
+        post: operations["Tenancy_ActivateTenant"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/projects/{projectId}/egress-cidrs": {
+    "/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Liveness probe indicating the API process is responsive. */
+        get: operations["System_HealthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists asynchronous batch document jobs for the active tenant using cursor pagination. */
+        get: operations["Rendering_ListDocumentJobs"];
+        put?: never;
+        /** Enqueues an asynchronous batch rendering job (1..500 items, Pipeline C, Idempotency-Key required). */
+        post: operations["Rendering_EnqueueDocumentJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieves full status and per-item outcomes for a batch document job. */
+        get: operations["Rendering_GetDocumentJobById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-jobs/{id}:cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -135,109 +202,41 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update approved outbound private/RFC-1918 egress CIDRs for a tenant project. */
-        put: operations["TenantProjects_UpdateEgressCidrs"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List paginated document generation audit logs. */
-        get: operations["AuditLog_ListLogs"];
         put?: never;
-        post?: never;
+        /** Cancels a queued batch job immediately or signals cancellation to a running worker. */
+        post: operations["Rendering_CancelDocumentJob"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/metrics": {
+    "/api/v1/document-jobs/{id}:retry": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get document generation aggregate performance metrics. */
-        get: operations["AuditLog_GetMetrics"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Re-queues strictly the failed items of a Failed or PartiallySucceeded batch job. */
+        post: operations["Rendering_RetryDocumentJob"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/{id}/payload": {
+    "/api/v1/document-jobs/{id}/archive": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get full input payload for a generation log entry (transparently resolving offloaded payloads from storage). */
-        get: operations["AuditLog_GetPayload"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/generation-logs/{logId}/artifact/url": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get fresh pre-signed download URL with 1-hour expiration window. */
-        get: operations["DocumentArtifact_GetDownloadUrl"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/generation-logs/{logId}/artifact/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Stream document binary file directly through server pass-through buffer. */
-        get: operations["DocumentArtifact_DownloadFile"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/generation-logs/{logId}/artifact": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Transitional dual-mode download for backward compatibility with legacy clients. */
-        get: operations["DocumentArtifact_DownloadByLogId"];
+        /** Streams the completed ZIP archive containing rendered documents and manifest.json. */
+        get: operations["Rendering_DownloadDocumentJobArchive"];
         put?: never;
         post?: never;
         delete?: never;
@@ -255,68 +254,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate a document synchronously from a published template slug and input JSON payload. */
-        post: operations["DocumentGeneration_CreateDocument"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/generate/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Track 1 (Legacy): Synchronous document generation from template slug and input JSON data. Use POST /api/v1/documents instead.
-         * @deprecated
-         */
-        post: operations["DocumentGeneration_Generate"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/generate-async/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Track 2 (Legacy): Asynchronous document generation queue (HTTP 202). Use POST /api/v1/document-jobs instead.
-         * @deprecated
-         */
-        post: operations["DocumentGeneration_GenerateAsync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/jobs/{jobId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Track 2 (Legacy): Polling endpoint to check status of an asynchronous document job. Use GET /api/v1/document-jobs/{jobId} instead.
-         * @deprecated
-         */
-        get: operations["DocumentGeneration_GetJobStatus"];
-        put?: never;
-        post?: never;
+        /** Synchronously generates, persists, and audits a document artifact (Pipeline A, Idempotency-Key required). */
+        post: operations["Rendering_GenerateDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,40 +271,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ephemeral live preview for Monaco Editor / Form with zero side-effects (Raw HTML). */
-        post: operations["DocumentGeneration_PreviewRaw"];
+        /** Renders an ephemeral stateless document preview with zero DB/MinIO/Log persistence (Pipeline B). */
+        post: operations["Rendering_PreviewDocument"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/documents/preview/{slug}": {
+    "/api/v1/documents/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** Ephemeral live preview for a specific template slug with zero side-effects. */
-        post: operations["DocumentGeneration_PreviewBySlug"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document-versions/{documentRef}/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get legal document version history by document reference. */
-        get: operations["DocumentHistory_GetVersions_DocumentVersionsDocumentRefVersions"];
+        /** Retrieves metadata and version history for a generated document. */
+        get: operations["Rendering_GetDocumentById"];
         put?: never;
         post?: never;
         delete?: never;
@@ -374,15 +296,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/document-versions/{documentRef}/history": {
+    "/api/v1/documents/{id}/versions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get legal document version history by document reference. */
-        get: operations["DocumentHistory_GetVersions"];
+        /** Lists all immutable versions of a generated document ordered newest first. */
+        get: operations["Rendering_ListDocumentVersions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -391,15 +313,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/document-versions/{documentRef}/versions/{version}/download": {
+    "/api/v1/documents/{id}/download": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Download specific historical version of a legal document. */
-        get: operations["DocumentHistory_DownloadVersion"];
+        /** Streams the binary artifact for the latest or specified version of a document. */
+        get: operations["Rendering_DownloadDocument"];
         put?: never;
         post?: never;
         delete?: never;
@@ -408,33 +330,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/document-jobs": {
+    "/api/v1/logs": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List document jobs for the active project using keyset cursor pagination. */
-        get: operations["DocumentJobs_ListJobs"];
-        put?: never;
-        /** Create an asynchronous Pipeline C document rendering job (single or batch). */
-        post: operations["DocumentJobs_CreateJob"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document-jobs/{jobId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get the current status and version metadata of a document job. */
-        get: operations["DocumentJobs_GetJobById"];
+        /** Lists immutable document generation telemetry logs for the active tenant using cursor pagination. */
+        get: operations["Rendering_ListGenerationLogs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -443,122 +347,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/document-jobs/{jobId}/result": {
+    "/api/v1/logs/{id}/payload": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Stream the rendered document or batch ZIP bundle for a completed job. */
-        get: operations["DocumentJobs_DownloadResult"];
+        /** Retrieves the full input variables JSON payload for a generation log (Tenant Admin only). */
+        get: operations["Rendering_GetGenerationLogPayload"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document-jobs/{jobId}/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List per-item execution status entries belonging to a document job. */
-        get: operations["DocumentJobs_ListJobItems"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document-jobs/{jobId}:cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Request cancellation of a queued or running document job with optimistic concurrency. */
-        post: operations["DocumentJobs_CancelJob"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document-jobs/{jobId}:retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Re-queue a failed or canceled document job for another attempt with optimistic concurrency. */
-        post: operations["DocumentJobs_RetryJob"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/data-connections/{id}/connectivity-checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check reachability and credentials for an already-saved database connection. */
-        post: operations["DataConnectionDiagnostics_CheckSavedConnection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/data-connections/connectivity-checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check reachability and credentials for a supplied connection specification. */
-        post: operations["DataConnectionDiagnostics_CheckConnection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/data-connections/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Legacy connectivity check alias. Use POST /api/v1/data-connections/connectivity-checks instead.
-         * @deprecated
-         */
-        post: operations["DataConnectionDiagnostics_TestConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -572,11 +371,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all configured database connections. */
-        get: operations["DataConnections_GetAll"];
+        /** Lists external database connections belonging to the active tenant without exposing credentials. */
+        get: operations["Integration_ListDataConnections"];
         put?: never;
-        /** Create a new database connection definition. */
-        post: operations["DataConnections_Create"];
+        /** Creates an encrypted external database connection for the active tenant. */
+        post: operations["Integration_CreateDataConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -590,19 +389,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a specific database connection definition by its ID. */
-        get: operations["DataConnections_GetById"];
-        /** Update an existing database connection definition. */
-        put: operations["DataConnections_Update"];
+        /** Retrieves metadata for a single external database connection without exposing secrets. */
+        get: operations["Integration_GetDataConnectionById"];
+        /** Updates an external database connection using optimistic concurrency (If-Match). */
+        put: operations["Integration_UpdateDataConnection"];
         post?: never;
-        /** Delete a database connection definition. */
-        delete: operations["DataConnections_Delete"];
+        /** Deletes an external database connection if no datasets reference it. */
+        delete: operations["Integration_DeleteDataConnection"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/datasets/dry-run": {
+    "/api/v1/data-connections/{id}:test": {
         parameters: {
             query?: never;
             header?: never;
@@ -611,8 +410,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dry-run a SQL dataset query to discover column schema and preview sample rows. */
-        post: operations["DatasetDiagnostics_DryRun"];
+        /** Validates egress policy, pins the resolved IP, and probes read-only database connectivity. */
+        post: operations["Integration_TestDataConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -626,11 +425,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all configured SQL datasets. */
-        get: operations["Datasets_GetAll"];
+        /** Lists parameterized read-only SQL datasets belonging to the active tenant. */
+        get: operations["Integration_ListDatasets"];
         put?: never;
-        /** Create a new SQL dataset definition. */
-        post: operations["Datasets_Create"];
+        /** Creates a new parameterized read-only SQL dataset after AST security validation. */
+        post: operations["Integration_CreateDataset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -644,13 +443,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a specific SQL dataset definition by its ID. */
-        get: operations["Datasets_GetById"];
-        /** Update an existing SQL dataset definition. */
-        put: operations["Datasets_Update"];
+        /** Retrieves a single dataset definition by identifier. */
+        get: operations["Integration_GetDatasetById"];
+        /** Updates a dataset's query, connection, or cache policy using optimistic concurrency (If-Match). */
+        put: operations["Integration_UpdateDataset"];
         post?: never;
-        /** Delete a SQL dataset definition. */
-        delete: operations["Datasets_Delete"];
+        /** Deletes a dataset belonging to the active tenant. */
+        delete: operations["Integration_DeleteDataset"];
         options?: never;
         head?: never;
         patch?: never;
@@ -663,11 +462,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all active and inactive sub-keys for the current project. */
-        get: operations["ApiKeys_ListKeys"];
+        /** Lists API keys belonging to the active tenant without exposing secrets. */
+        get: operations["Identity_ListApiKeys"];
         put?: never;
-        /** Generate a new sub-key for the current project under quota guardrails (Max 2 active keys). */
-        post: operations["ApiKeys_CreateKey"];
+        /** Issues a new M2M API key for the active tenant and returns the plaintext secret once. */
+        post: operations["Identity_CreateApiKey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -681,12 +480,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a single API sub-key by ID for the current project along with its current ETag. */
-        get: operations["ApiKeys_GetById"];
+        get?: never;
         put?: never;
         post?: never;
-        /** Revoke a sub-key belonging to the current project (Self-service key rotation). */
-        delete: operations["ApiKeys_RevokeKey"];
+        /** Revokes an API key immediately and invalidates its distributed authentication cache. */
+        delete: operations["Identity_RevokeApiKey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -701,8 +499,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Authenticate a user and return a JWT access token alongside a refresh token. */
-        post: operations["Auth_Login"];
+        /** Authenticates a portal user and issues an access JWT and rotating refresh token. */
+        post: operations["Identity_Login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -718,8 +516,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rotate and refresh access token using a valid refresh token. */
-        post: operations["Auth_RefreshToken"];
+        /** Rotates a valid refresh token and detects token reuse across the token family. */
+        post: operations["Identity_RefreshToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes the refresh token family associated with the current portal session. */
+        post: operations["Identity_Logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -733,8 +548,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the profile and accessible workspace projects for the currently authenticated user. */
-        get: operations["Auth_GetMe"];
+        /** Returns the profile of the currently authenticated portal user. */
+        get: operations["Identity_GetCurrentUser"];
         put?: never;
         post?: never;
         delete?: never;
@@ -743,15 +558,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/portal/projects": {
+    "/api/v1/auth/me/tenants": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List projects accessible to the authenticated portal user. */
-        get: operations["PortalProjects_ListAccessibleProjects"];
+        /** Lists all tenants accessible to the currently authenticated portal user. */
+        get: operations["Identity_ListCurrentUserTenants"];
         put?: never;
         post?: never;
         delete?: never;
@@ -760,81 +575,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/projects/{projectId}/api-keys": {
+    "/api/v1/management/users": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List all API keys for the specified project. SuperAdmin only. */
-        get: operations["ProjectApiKeys_ListKeys"];
+        /** Lists global platform users with offset pagination and optional search. */
+        get: operations["Identity_ListManagementUsers"];
         put?: never;
-        /** Issue a new API key for the specified project (Quota: Max 2 active keys). SuperAdmin only. */
-        post: operations["ProjectApiKeys_CreateKey"];
+        /** Creates a global platform user on the Control Plane. */
+        post: operations["Identity_CreateManagementUser"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/projects/{projectId}/api-keys/{keyId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a single API key for the specified project along with its current ETag. SuperAdmin only. */
-        get: operations["ProjectApiKeys_GetById"];
-        put?: never;
-        post?: never;
-        /** Revoke an API key belonging to the specified project. SuperAdmin only. */
-        delete: operations["ProjectApiKeys_RevokeKey"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/projects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List all projects accessible to the authenticated user with server-side pagination and search (deprecated: use GET /api/v1/portal/projects).
-         * @deprecated
-         */
-        get: operations["Projects_ListProjects"];
-        put?: never;
-        /** Create a new project. SuperAdmin only. */
-        post: operations["Projects_CreateProject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/projects/{projectId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a specific project by its ID. */
-        get: operations["Projects_GetProjectById"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/projects/{projectId}/transfer-owner": {
+    "/api/v1/management/users/{id}:deactivate": {
         parameters: {
             query?: never;
             header?: never;
@@ -843,8 +602,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Transfer project ownership / Master Credential authority to a new IT Lead. SuperAdmin only. */
-        post: operations["Projects_TransferOwner"];
+        /** Deactivates a global platform user, revoking all active refresh tokens and invalidating Tier A status cache. */
+        post: operations["Identity_DeactivateManagementUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/management/users/{id}:activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Re-activates a previously deactivated global platform user and invalidates Tier A status cache. */
+        post: operations["Identity_ActivateManagementUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -858,104 +634,33 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all users in the active project. */
-        get: operations["ProjectUsers_List"];
+        /** Lists members belonging to the active tenant. */
+        get: operations["Identity_ListTenantUsers"];
         put?: never;
-        /** Invite a new user to the active project. */
-        post: operations["ProjectUsers_Invite"];
+        /** Adds an existing or newly provisioned user to the active tenant with a tenant role. */
+        post: operations["Identity_AddTenantUser"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/users/{userId}": {
+    "/api/v1/users/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get a single user's membership in the active project along with its current ETag. */
-        get: operations["ProjectUsers_GetById"];
+        /** Retrieves membership details for a user within the active tenant. */
+        get: operations["Identity_GetTenantUserById"];
         put?: never;
         post?: never;
-        /** Remove a user from the active project. */
-        delete: operations["ProjectUsers_Remove"];
+        /** Removes a user membership from the active tenant. */
+        delete: operations["Identity_RemoveTenantUser"];
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/{userId}/role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update a user's role within the active project. */
-        put: operations["ProjectUsers_UpdateRole"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/users/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a global user account by ID along with its current ETag. SuperAdmin only. */
-        get: operations["UserManagement_GetById"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/management/users/{userId}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Activate or deactivate a global user account. SuperAdmin only. */
-        patch: operations["UserManagement_SetStatus_ManagementUsersUserIdStatus"];
-        trace?: never;
-    };
-    "/api/v1/users/{userId}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Activate or deactivate a global user account. SuperAdmin only.
-         * @deprecated
-         */
-        patch: operations["UserManagement_SetStatus"];
         trace?: never;
     };
     "/api/v1/fonts": {
@@ -965,79 +670,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all available fonts for the active project (legacy flat list). */
-        get: operations["FontManagement_ListFonts"];
+        /** Lists custom fonts registered for the active tenant. */
+        get: operations["Authoring_ListFonts"];
         put?: never;
-        /** Upload a new font file (.ttf, .otf, .woff, .woff2). Max 8 MB. Author or Admin role required. */
-        post: operations["FontManagement_UploadFont"];
+        /** Uploads and registers a custom TTF, OTF, or WOFF2 font for the active tenant. */
+        post: operations["Authoring_UploadFont"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/settings/fonts": {
+    "/api/v1/fonts/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * List all available fonts for the active project (legacy flat list).
-         * @deprecated
-         */
-        get: operations["FontManagement_ListFonts_ManagementSettingsFonts"];
-        put?: never;
-        /**
-         * Upload a new font file (.ttf, .otf, .woff, .woff2). Max 8 MB. Author or Admin role required.
-         * @deprecated
-         */
-        post: operations["FontManagement_UploadFont_ManagementSettingsFonts"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/fonts/catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get dual-source font catalog (Google Fonts + MinIO Custom Fonts). */
-        get: operations["FontManagement_GetCatalog"];
+        /** Retrieves metadata for a single registered tenant font. */
+        get: operations["Authoring_GetFontById"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Deletes a registered tenant font and removes its file from object storage. */
+        delete: operations["Authoring_DeleteFont"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/management/settings/fonts/catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get dual-source font catalog (Google Fonts + MinIO Custom Fonts).
-         * @deprecated
-         */
-        get: operations["FontManagement_GetCatalog_ManagementSettingsFontsCatalog"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schemas/validate": {
+    "/api/v1/staged-templates": {
         parameters: {
             query?: never;
             header?: never;
@@ -1046,52 +708,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Standalone validation of a JSON payload against a Draft-07 JSON Schema.
-         *     Returns 200 OK with validation result details (valid = true/false and error items).
-         */
-        post: operations["Schema_Validate"];
+        /** Uploads a template file to an ephemeral 30-minute staging session and extracts discovered variables. */
+        post: operations["Authoring_StageTemplate"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/templates/{id}/download": {
+    "/api/v1/staged-templates/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Download the current published template file. */
-        get: operations["TemplateAsset_Download"];
+        /** Retrieves an active ephemeral staged template session and its extracted schema metadata. */
+        get: operations["Authoring_GetStagedTemplate"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Discards an ephemeral staged template session and deletes its temporary object from storage. */
+        delete: operations["Authoring_DeleteStagedTemplate"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/templates/{id}/scan-fields": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Scan placeholders from a stored template file in MinIO. */
-        get: operations["TemplateAsset_ScanFieldsById"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{slug}/validate-payload": {
+    "/api/v1/staged-templates/{id}:commit": {
         parameters: {
             query?: never;
             header?: never;
@@ -1100,89 +743,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Dry-run schema validation for an incoming payload against a published template's schema contract.
-         *     Multi-tenant scoped. Zero side-effects (no DB write, no MinIO upload, no rendering).
-         */
-        post: operations["TemplateAsset_ValidatePayload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/datasets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get datasets linked to this template. */
-        get: operations["TemplateDataset_GetDatasets"];
-        /** Save (replace-all) dataset links for a template. */
-        put: operations["TemplateDataset_SaveDatasets"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/template-drafts/parse": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Step 1 — Parse: upload file to RAM cache, return draftId + discovered placeholders.
-         *     Zero side-effects (no DB or MinIO writes).
-         */
-        post: operations["TemplateDraft_ParseDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/template-drafts/{draftId}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Step 2 — Preview: render PDF from cached draft with sample data.
-         *     Zero side-effects. Returns HTTP 410 if draft has expired from cache.
-         */
-        post: operations["TemplateDraft_PreviewDraft"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/template-drafts/{draftId}/commit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Step 3 — Commit: persist draft to MinIO + write DB atomically.
-         *     Returns HTTP 410 if draft has expired from cache.
-         */
-        post: operations["TemplateDraft_CommitDraft"];
+        /** Commits an ephemeral staged template into a durable Template or appends a new Draft version. */
+        post: operations["Authoring_CommitStagedTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1196,11 +758,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List templates belonging to the active project with optional search, category filter, and server-side pagination. */
-        get: operations["TemplateLifecycle_ListTemplates"];
+        /** Lists templates belonging to the active tenant with pagination, search, and sorting. */
+        get: operations["Authoring_ListTemplates"];
         put?: never;
-        /** Create a new document template with optional initial file upload. */
-        post: operations["TemplateLifecycle_CreateTemplate"];
+        /** Creates a new template with its initial Draft version from a direct multipart upload. */
+        post: operations["Authoring_CreateTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1214,137 +776,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get template details by unique identifier. */
-        get: operations["TemplateLifecycle_GetById"];
-        /** Update template display name and category metadata with optimistic concurrency check. */
-        put: operations["TemplateLifecycle_UpdateMetadata"];
+        /** Retrieves a template and its append-only version history by identifier. */
+        get: operations["Authoring_GetTemplateById"];
+        /** Updates template metadata and optionally edits an existing Draft version using optimistic concurrency. */
+        put: operations["Authoring_UpdateTemplate"];
         post?: never;
-        /** Deactivate (soft delete) a template. */
-        delete: operations["TemplateLifecycle_Deactivate"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/mappings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get all field mappings for a template. */
-        get: operations["TemplateMapping_GetMappings"];
-        /** Save (replace-all) field mappings for a template. */
-        put: operations["TemplateMapping_SaveMappings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/mappings/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Preview PDF rendered with field mapping sample data.
-         *     Zero side-effects — no DB writes, no MinIO uploads.
-         */
-        post: operations["TemplateMapping_PreviewMappings"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/html": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get raw HTML source for Monaco Editor. */
-        get: operations["TemplateStudio_GetHtml"];
-        /** Save HTML from Monaco Editor — increments template version with optimistic concurrency check. */
-        put: operations["TemplateStudio_SaveHtml"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/studio": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get full Studio bundle: HTML source + persisted sample payload + JSON schema. */
-        get: operations["TemplateStudio_GetStudioBundle"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/studio/bundle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get full Studio bundle: HTML source + persisted sample payload + JSON schema. */
-        get: operations["TemplateStudio_GetStudioBundle_TemplatesIdStudioBundle"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/schema": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get inferred JSON Schema Draft-07 for a template. */
-        get: operations["TemplateStudio_GetSchema"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/templates/{id}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Validate HTML template syntax and Handlebars tags without persisting. */
-        post: operations["TemplateStudio_Validate"];
-        delete?: never;
+        /** Deletes a template and removes its stored source objects from object storage. */
+        delete: operations["Authoring_DeleteTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1357,17 +795,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all versions of a template. */
-        get: operations["TemplateVersion_GetVersions"];
+        /** Lists all versions of a template ordered from newest to oldest. */
+        get: operations["Authoring_ListTemplateVersions"];
         put?: never;
-        post?: never;
+        /** Uploads a new Draft version to an existing template. */
+        post: operations["Authoring_AddTemplateVersion"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/templates/{id}/rollback/{version}": {
+    "/api/v1/templates/{id}:publish": {
         parameters: {
             query?: never;
             header?: never;
@@ -1376,8 +815,59 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rollback to a previous version — creates a new version with the old content. */
-        post: operations["TemplateVersion_RollbackVersion"];
+        /** Audits template variables against the schema and publishes a Draft version as the active version. */
+        post: operations["Authoring_PublishTemplateVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{id}:rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rolls back the active published version pointer to a previously archived version. */
+        post: operations["Authoring_RollbackTemplateVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{id}:deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivates a template and archives any currently published version. */
+        post: operations["Authoring_DeactivateTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/{id}/validate-payload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validates a sample JSON variables payload against a template version's JSON Schema (Draft 2020-12). */
+        post: operations["Authoring_ValidateTemplatePayload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1388,410 +878,158 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Result DTO representing a project accessible to an authenticated user, including their assigned role. */
-        AccessibleProjectResultDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            slug: string;
-            role: string;
+        AddTenantUserRequest: {
+            email: string;
+            tenantRole: string;
+            displayName?: null | string;
+            initialPassword?: null | string;
         };
-        /** @description Result DTO representing an API Key record. MaskedKey exposes only the key prefix and trailing characters. */
-        ApiKeyResultDto: {
+        ApiKeySummaryDto: {
             /** Format: uuid */
             id: string;
             name: string;
-            callerApp: string;
-            isActive: boolean;
+            keyPrefix: string;
+            scope: string;
             /** Format: date-time */
-            lastUsedAt: null | string;
+            expiresAt?: null | string;
+            /** Format: date-time */
+            revokedAt?: null | string;
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
-            /** @default ReadWrite */
-            scope: string;
-            /** @default  */
-            maskedKey: string;
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfApiKeyResultDto: {
-            data: null | components["schemas"]["ApiKeyResultDto"];
+        ApiResponseOfAuthTokensDto: {
+            data: null | components["schemas"]["AuthTokensDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfBreakGlassGrantResultDto: {
-            data: null | components["schemas"]["BreakGlassGrantResultDto"];
+        ApiResponseOfConnectivityCheckDto: {
+            data: null | components["schemas"]["ConnectivityCheckDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfCommitDraftResultDto: {
-            data: null | components["schemas"]["CommitDraftResultDto"];
+        ApiResponseOfCreatedApiKeyDto: {
+            data: null | components["schemas"]["CreatedApiKeyDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfCreateApiKeyResultDto: {
-            data: null | components["schemas"]["CreateApiKeyResultDto"];
+        ApiResponseOfCurrentUserDto: {
+            data: null | components["schemas"]["CurrentUserDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfCurrentUserProfileResultDto: {
-            data: null | components["schemas"]["CurrentUserProfileResultDto"];
+        ApiResponseOfDataConnectionDto: {
+            data: null | components["schemas"]["DataConnectionDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfDataConnectionResultDto: {
-            data: null | components["schemas"]["DataConnectionResultDto"];
+        ApiResponseOfDatasetDto: {
+            data: null | components["schemas"]["DatasetDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfDatasetResultDto: {
-            data: null | components["schemas"]["DatasetResultDto"];
+        ApiResponseOfDocumentDto: {
+            data: null | components["schemas"]["DocumentDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfDocumentJobDto: {
-            data: null | components["schemas"]["DocumentJobDto"];
+        ApiResponseOfDocumentJobDetailDto: {
+            data: null | components["schemas"]["DocumentJobDetailDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfDocumentJobResultDto: {
-            data: null | components["schemas"]["DocumentJobResultDto"];
+        ApiResponseOfDocumentJobStatusDto: {
+            data: null | components["schemas"]["DocumentJobStatusDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfDownloadUrlResultDto: {
-            data: null | components["schemas"]["DownloadUrlResultDto"];
+        ApiResponseOfFontDto: {
+            data: null | components["schemas"]["FontDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfDryRunDatasetResultDto: {
-            data: null | components["schemas"]["DryRunDatasetResultDto"];
+        ApiResponseOfGenerateDocumentDto: {
+            data: null | components["schemas"]["GenerateDocumentDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfFontCatalogDto: {
-            data: null | components["schemas"]["FontCatalogDto"];
+        ApiResponseOfGenerationLogPayloadDto: {
+            data: null | components["schemas"]["GenerationLogPayloadDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfGenerateDocumentResultDto: {
-            data: null | components["schemas"]["GenerateDocumentResultDto"];
+        ApiResponseOfHealthLiveResponse: {
+            data: null | components["schemas"]["HealthLiveResponse"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfApiKeyResultDto: {
-            data: null | components["schemas"]["ApiKeyResultDto"][];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfDataConnectionResultDto: {
-            data: null | components["schemas"]["DataConnectionResultDto"][];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfDatasetResultDto: {
-            data: null | components["schemas"]["DatasetResultDto"][];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfDocumentVersionDto: {
+        ApiResponseOfIReadOnlyListOfDocumentVersionDto: {
             data: null | components["schemas"]["DocumentVersionDto"][];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfFieldMappingResultDto: {
-            data: null | components["schemas"]["FieldMappingResultDto"][];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfstring: {
-            data: null | string[];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfTemplateDatasetResultDto: {
-            data: null | components["schemas"]["TemplateDatasetResultDto"][];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfTemplateVersionDto: {
+        ApiResponseOfIReadOnlyListOfTemplateVersionDto: {
             data: null | components["schemas"]["TemplateVersionDto"][];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIEnumerableOfUserResultDto: {
-            data: null | components["schemas"]["UserResultDto"][];
+        ApiResponseOfIReadOnlyListOfUserTenantMembershipDto: {
+            data: null | components["schemas"]["UserTenantMembershipDto"][];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIReadOnlyListOfBreakGlassGrantResultDto: {
-            data: null | components["schemas"]["BreakGlassGrantResultDto"][];
+        ApiResponseOfPayloadValidationResultDto: {
+            data: null | components["schemas"]["PayloadValidationResultDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIReadOnlyListOfDocumentJobItemDto: {
-            data: null | components["schemas"]["DocumentJobItemDto"][];
+        ApiResponseOfStagedTemplateDto: {
+            data: null | components["schemas"]["StagedTemplateDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfIReadOnlyListOfPlatformFontResultDto: {
-            data: null | components["schemas"]["PlatformFontResultDto"][];
+        ApiResponseOfTemplateDto: {
+            data: null | components["schemas"]["TemplateDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfLoginResultDto: {
-            data: null | components["schemas"]["LoginResultDto"];
+        ApiResponseOfTemplateVersionDto: {
+            data: null | components["schemas"]["TemplateVersionDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfLogMetricsDto: {
-            data: null | components["schemas"]["LogMetricsDto"];
+        ApiResponseOfTenantDto: {
+            data: null | components["schemas"]["TenantDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfLogPayloadResultDto: {
-            data: null | components["schemas"]["LogPayloadResultDto"];
+        ApiResponseOfTenantMemberDto: {
+            data: null | components["schemas"]["TenantMemberDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfParseDraftResultDto: {
-            data: null | components["schemas"]["ParseDraftResultDto"];
+        ApiResponseOfUserSummaryDto: {
+            data: null | components["schemas"]["UserSummaryDto"];
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfPlatformFontResultDto: {
-            data: null | components["schemas"]["PlatformFontResultDto"];
+        AuditLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenantId?: null | string;
+            /** Format: uuid */
+            actorId?: null | string;
+            actorType: string;
+            callerIdentity: string;
+            action: string;
+            resourceType: string;
+            resourceId: string;
+            traceId?: null | string;
+            metadataJson?: null | string;
+            /** Format: date-time */
+            createdAt: string;
         };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfProjectControlPlaneResultDto: {
-            data: null | components["schemas"]["ProjectControlPlaneResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfProjectQuotaResultDto: {
-            data: null | components["schemas"]["ProjectQuotaResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfProjectResultDto: {
-            data: null | components["schemas"]["ProjectResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfRollbackVersionResultDto: {
-            data: null | components["schemas"]["RollbackVersionResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfSaveHtmlResultDto: {
-            data: null | components["schemas"]["SaveHtmlResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfScanFieldsResultDto: {
-            data: null | components["schemas"]["ScanFieldsResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfTemplateResultDto: {
-            data: null | components["schemas"]["TemplateResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfTemplateSchemaDto: {
-            data: null | components["schemas"]["TemplateSchemaDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfTemplateStudioDto: {
-            data: null | components["schemas"]["TemplateStudioDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfTemplateValidationResultDto: {
-            data: null | components["schemas"]["TemplateValidationResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfTestDataConnectionResultDto: {
-            data: null | components["schemas"]["TestDataConnectionResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfTokenResultDto: {
-            data: null | components["schemas"]["TokenResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfUploadFontResultDto: {
-            data: null | components["schemas"]["UploadFontResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfUserResultDto: {
-            data: null | components["schemas"]["UserResultDto"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfValidateStandaloneSchemaResult: {
-            data: null | components["schemas"]["ValidateStandaloneSchemaResult"];
-        };
-        /**
-         * @description Standard API Response wrapper for successful requests that return data.
-         *     Enforces the "Envelope Pattern" for consistent JSON schemas.
-         */
-        ApiResponseOfValidateTemplatePayloadResult: {
-            data: null | components["schemas"]["ValidateTemplatePayloadResult"];
-        };
-        /** @description Metric entry for per-application generation count. */
-        AppUsageMetricDto: {
-            callerApp: string;
+        AuthTokensDto: {
+            accessToken: string;
+            refreshToken: string;
             /** Format: int32 */
-            generationCount: number;
+            expiresInSeconds: number;
+            user: components["schemas"]["CurrentUserDto"];
         };
-        BreakGlassGrantResultDto: {
+        CommitStagedTemplateRequest: {
             /** Format: uuid */
-            grantId: string;
-            /** Format: uuid */
-            targetProjectId: string;
-            /** Format: uuid */
-            superAdminUserId: string;
-            /** Format: uuid */
-            grantedByUserId: string;
-            reason: string;
-            /** Format: date-time */
-            grantedAt: string;
-            /** Format: date-time */
-            expiresAt: string;
-            /** Format: date-time */
-            revokedAt: null | string;
-            isActive: boolean;
+            targetTemplateId?: null | string;
+            slug?: null | string;
+            name?: null | string;
+            category?: null | string;
+            variableSchema?: null | components["schemas"]["JsonElement"];
+            renderProfile?: null | components["schemas"]["RenderProfileDto"];
+            datasetBindings?: null | components["schemas"]["DatasetBindingDto"][];
         };
-        /** @description HTTP request contract for committing an uploaded template draft. */
-        CommitDraftRequest: {
-            name: string;
-            slug: string;
-            category: null | string;
-            mappings: components["schemas"]["SaveFieldMappingItemDto"][];
-        };
-        /** @description Result returned after committing a template draft to permanent storage. */
-        CommitDraftResultDto: {
-            /** Format: uuid */
-            templateId: string;
+        ConnectivityCheckDto: {
+            reachable: boolean;
+            /** Format: int64 */
+            latencyMs: number;
+            serverVersion?: null | string;
+            readOnlyVerified: boolean;
+            errorCode?: null | string;
+            message?: null | string;
         };
         CreateApiKeyRequest: {
             name: string;
-            callerApp: string;
-            /** @default ReadWrite */
             scope: string;
-            scopes?: null | string[];
             /** Format: date-time */
             expiresAt?: null | string;
-            effectiveScope?: null | string;
         };
-        /** @description Result returned immediately after creating an API key, containing the one-time plain-text key. */
-        CreateApiKeyResultDto: {
+        CreatedApiKeyDto: {
             /** Format: uuid */
             id: string;
             name: string;
-            callerApp: string;
+            keyPrefix: string;
             plainTextKey: string;
-            /** @default ReadWrite */
             scope: string;
             /** Format: date-time */
             expiresAt?: null | string;
-            key?: null | string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
         };
         CreateDataConnectionRequest: {
             name: string;
@@ -1799,867 +1037,660 @@ export interface components {
             connectionString: string;
         };
         CreateDatasetRequest: {
-            name: string;
-            description: null | string;
             /** Format: uuid */
             dataConnectionId: string;
-            sqlQuery: string;
-            /** Format: int32 */
-            cacheSeconds?: null | number;
-        };
-        /** @description Single document render payload entry within an asynchronous Pipeline C document job. */
-        CreateDocumentJobItemRequest: {
-            payload: components["schemas"]["JsonElement"];
-            documentRef?: null | string;
-        };
-        /**
-         * @description HTTP request contract for submitting an asynchronous single or batch Pipeline C rendering job.
-         *     Accepts either IReadOnlyList&lt;CreateDocumentJobItemRequest&gt;? CreateDocumentJobRequest.Items for batch jobs or JsonElement? CreateDocumentJobRequest.Payload for single-document convenience.
-         */
-        CreateDocumentJobRequest: {
-            slug: string;
-            items?: null | components["schemas"]["CreateDocumentJobItemRequest"][];
-            payload?: unknown;
-            /** @default pdf */
-            outputFormat: string;
-            documentRef?: null | string;
-            /**
-             * Format: int32
-             * @default 3
-             */
-            maxAttempts: number;
-            webhookUrl?: null | string;
-        };
-        /** @description HTTP request contract for synchronous document creation (`POST /api/v1/documents`). */
-        CreateDocumentRequest: {
-            slug: string;
-            payload: components["schemas"]["JsonElement"];
-            /** @default pdf */
-            outputFormat: string;
-            documentRef?: null | string;
-            changeNote?: null | string;
-            skipValidation?: null | boolean;
-        };
-        CreateProjectRequest: {
+            alias: string;
             name: string;
-            slug: string;
+            sqlQueryTemplate: string;
+            parameterSchema?: null | components["schemas"]["JsonElement"];
+            /** Format: int32 */
+            cacheTtlSeconds?: number;
         };
-        /** @description Profile result returned by GET /api/v1/auth/me for current authenticated user. */
-        CurrentUserProfileResultDto: {
+        CreateManagementUserRequest: {
+            email: string;
+            password: string;
+            displayName: string;
+            systemRole: string;
+        };
+        CreateTenantRequest: {
+            slug: string;
+            name: string;
+            quota?: null | components["schemas"]["TenantQuotaRequest"];
+        };
+        CurrentUserDto: {
             /** Format: uuid */
             id: string;
             email: string;
-            firstName: string;
-            lastName: string;
+            displayName: string;
             systemRole: string;
-            accessibleProjects: components["schemas"]["AccessibleProjectResultDto"][];
-            /** Format: uuid */
-            defaultProjectId: null | string;
-            /** Format: uuid */
-            activeProjectId?: null | string;
+            isActive: boolean;
         };
-        /** @description Result DTO representing a safe database connection definition (connection string omitted). */
-        DataConnectionResultDto: {
+        CursorPagedApiResponseOfAuditLogDto: {
+            data: components["schemas"]["AuditLogDto"][];
+            meta: components["schemas"]["CursorPaginationMeta"];
+        };
+        CursorPagedApiResponseOfDocumentJobSummaryDto: {
+            data: components["schemas"]["DocumentJobSummaryDto"][];
+            meta: components["schemas"]["CursorPaginationMeta"];
+        };
+        CursorPagedApiResponseOfGenerationLogSummaryDto: {
+            data: components["schemas"]["GenerationLogSummaryDto"][];
+            meta: components["schemas"]["CursorPaginationMeta"];
+        };
+        CursorPaginationMeta: {
+            nextCursor: null | string;
+            /** Format: int32 */
+            limit: number;
+            hasMore: boolean;
+        };
+        DataConnectionDto: {
             /** Format: uuid */
             id: string;
             name: string;
             provider: string;
+            isActive: boolean;
+            hasCredentialsConfigured: boolean;
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            updatedAt: null | string;
+            updatedAt: string;
         };
-        /** @description Schema metadata for a single column discovered from query execution. */
-        DatasetColumnSchemaDto: {
-            name: string;
-            dataType: string;
-            /** @default true */
-            isNullable: boolean;
+        DatasetBindingDto: {
+            alias: string;
+            parameterMap?: null | {
+                [key: string]: string;
+            };
         };
-        /** @description Result DTO representing a dataset query and cache configuration. */
-        DatasetResultDto: {
+        DatasetDto: {
             /** Format: uuid */
             id: string;
-            name: string;
-            description: null | string;
             /** Format: uuid */
             dataConnectionId: string;
-            dataConnectionName: string;
-            sqlQuery: string;
+            alias: string;
+            name: string;
+            sqlQueryTemplate: string;
+            parameterSchema: string;
             /** Format: int32 */
-            cacheSeconds: number;
+            cacheTtlSeconds: number;
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            updatedAt: null | string;
+            updatedAt: string;
         };
-        /** @description Legacy DTO representing the state of an asynchronous document generation job (preserved for Phase 4 A1 coexistence). */
-        DocumentJobDto: {
+        DocumentDto: {
             /** Format: uuid */
-            jobId: string;
-            slug: string;
-            status: string;
+            id: string;
+            documentRef: string;
+            /** Format: uuid */
+            templateId: string;
+            /** Format: int32 */
+            latestVersionNumber: number;
+            versions: components["schemas"]["DocumentVersionDto"][];
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            startedAt: null | string;
+            updatedAt: string;
+        };
+        DocumentJobDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            templateId: string;
+            /** Format: int32 */
+            templateVersionNumber: number;
+            outputFormat: string;
+            status: string;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            succeededCount: number;
+            /** Format: int32 */
+            failedCount: number;
+            bundleAsZip: boolean;
+            hasArchive: boolean;
+            cancelRequested: boolean;
+            /** Format: int32 */
+            attemptCount: number;
+            items: components["schemas"]["DocumentJobItemDto"][];
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
-            completedAt: null | string;
-            error: null | string;
-            result: null | components["schemas"]["GenerateDocumentResultDto"];
-            checkStatusUrl: null | string;
-            downloadUrl: null | string;
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            completedAt?: null | string;
         };
         DocumentJobItemDto: {
             /** Format: uuid */
             id: string;
             /** Format: int32 */
             itemIndex: number;
-            documentRef: null | string;
+            documentRef: string;
             status: string;
             /** Format: uuid */
-            generationLogId: null | string;
-            outputStorageKey: null | string;
-            errorCode: null | string;
-            errorMessage: null | string;
+            documentId?: null | string;
+            errorCode?: null | string;
+            errorDetail?: null | string;
+            /** Format: int32 */
+            renderDurationMs?: null | number;
+        };
+        DocumentJobStatusDto: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            /** Format: int32 */
+            totalCount: number;
+            /** Format: int32 */
+            succeededCount: number;
+            /** Format: int32 */
+            failedCount: number;
+            cancelRequested: boolean;
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            updatedAt: null | string;
+            completedAt?: null | string;
         };
-        /** @description Canonical Pipeline C document job projection implementing optimistic concurrency versioning (IHasVersion). */
-        DocumentJobResultDto: {
+        DocumentJobSummaryDto: {
             /** Format: uuid */
-            jobId: string;
-            templateSlug: string;
+            id: string;
             /** Format: uuid */
             templateId: string;
-            /** Format: uuid */
-            templateVersionId: null | string;
-            status: string;
+            /** Format: int32 */
+            templateVersionNumber: number;
             outputFormat: string;
+            status: string;
             /** Format: int32 */
-            attempt: number;
+            totalCount: number;
             /** Format: int32 */
-            maxAttempts: number;
+            succeededCount: number;
+            /** Format: int32 */
+            failedCount: number;
+            bundleAsZip: boolean;
             cancelRequested: boolean;
-            /** Format: int32 */
-            totalItems: number;
-            /** Format: int32 */
-            succeededItems: number;
-            /** Format: int32 */
-            failedItems: number;
-            /** Format: uuid */
-            resultGenerationLogId: null | string;
-            errorCode: null | string;
-            errorMessage: null | string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            startedAt: null | string;
-            /** Format: date-time */
-            completedAt: null | string;
-            downloadUrl: null | string;
+            completedAt?: null | string;
         };
-        /** @description DTO representing an immutable document version in the legal audit trail. */
         DocumentVersionDto: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            documentId: string;
-            documentRef: string;
             /** Format: int32 */
-            version: number;
-            /** Format: uuid */
-            templateVersionId: null | string;
-            /** Format: uuid */
-            generationLogId: null | string;
-            changeNote: null | string;
-            createdBy: null | string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        /** @description Pre-signed document download URL and validity window. */
-        DownloadUrlResultDto: {
-            /**
-             * Format: int32
-             * @default 3600
-             */
-            expiresInSeconds: number;
-            url: string;
-        };
-        /** @description Request payload to test-run a SQL dataset query and discover column schemas. */
-        DryRunDatasetRequest: {
-            /** Format: uuid */
-            dataConnectionId: null | string;
-            provider: null | string;
-            connectionString: null | string;
-            sqlQuery: string;
-            parameters?: null | Record<string, never>;
-            /**
-             * Format: int32
-             * @default 5
-             */
-            maxSampleRows: number;
-        };
-        /** @description Result returned from dry-running a SQL dataset query, containing discovered column schema and sample rows. */
-        DryRunDatasetResultDto: {
-            success: boolean;
-            columns: components["schemas"]["DatasetColumnSchemaDto"][];
-            sampleRows: Record<string, never>[];
+            versionNumber: number;
             /** Format: int32 */
-            sampleCount: number;
-            /** Format: int64 */
-            executionTimeMs: number;
-            error?: null | string;
-        };
-        /** @description Result DTO representing an individual template placeholder-to-datasource mapping rule. */
-        FieldMappingResultDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            templateId: string;
-            placeholder: string;
-            sourcePath: string;
-            label: string;
-            required: boolean;
-            defaultValue: null | string;
-            transform: null | string;
-            /** Format: int32 */
-            sortOrder: number;
-            dataSourceType: string;
-            datasetAlias: null | string;
-            resultPath: null | string;
-            mathExpression: null | string;
-        };
-        FontCatalogDto: {
-            googleFonts: components["schemas"]["FontDescriptorDto"][];
-            customFonts: components["schemas"]["FontDescriptorDto"][];
-            allFontNames: string[];
-        };
-        FontDescriptorDto: {
-            fontFamily: string;
-            displayName: string;
-            source: components["schemas"]["FontSource"];
-            fileName?: null | string;
-            availableWeights?: null | string[];
-            googleFontUrl?: null | string;
-        };
-        /** @enum {unknown} */
-        FontSource: "googleFonts" | "minIO" | "system";
-        /** @description HTTP request contract for legacy slug-scoped document generation. */
-        GenerateDocumentRequest: {
-            payload: components["schemas"]["JsonElement"];
-            /** @default pdf */
-            outputFormat: string;
-            documentRef?: null | string;
-            changeNote?: null | string;
-            skipValidation?: null | boolean;
-        };
-        /** @description Result returned after document generation and MinIO persistence. */
-        GenerateDocumentResultDto: {
-            /** Format: uuid */
-            generationId: string;
-            documentRef: null | string;
+            templateVersionNumber: number;
             outputFormat: string;
             /** Format: int64 */
             fileSizeBytes: number;
-            sha256: string;
-            /** Format: date-time */
-            expiresAt: string;
-            url: string;
-        };
-        /** @description DTO representing an execution log entry for document generation. */
-        GenerationLogDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            templateId: null | string;
-            /** Format: uuid */
-            templateVersionId: null | string;
-            /** Format: uuid */
-            apiKeyId: null | string;
-            callerApp: null | string;
-            triggerSource: null | string;
-            outputFormat: null | string;
-            /** Format: int64 */
-            fileSizeBytes: null | number;
-            /** Format: int32 */
-            pageCount: null | number;
-            /** Format: int32 */
-            durationMs: number;
-            status: string;
-            errorMsg: null | string;
+            sha256Hex: string;
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Control-plane request to grant time-boxed break-glass access for a SuperAdmin into a tenant project. */
-        GrantBreakGlassAccessRequest: {
+        EnqueueDocumentJobItemRequest: {
+            documentRef: string;
+            variables?: null | components["schemas"]["JsonElement"];
+        };
+        EnqueueDocumentJobRequest: {
+            templateSlug: string;
+            /** Format: int32 */
+            templateVersionNumber?: null | number;
+            outputFormat: string;
+            bundleAsZip?: null | boolean;
+            items: components["schemas"]["EnqueueDocumentJobItemRequest"][];
+        };
+        EntityTagHeaderValue: {
+            tag?: components["schemas"]["StringSegment"];
+            isWeak?: boolean;
+        };
+        ErrorDetailItem: {
+            pointer: string;
+            code: string;
+            detail: string;
+        };
+        FileStreamResult: {
+            fileStream?: components["schemas"]["Stream"];
+            contentType?: null | string;
+            fileDownloadName?: null | string;
+            /** Format: date-time */
+            lastModified?: null | string;
+            entityTag?: null | components["schemas"]["EntityTagHeaderValue"];
+            enableRangeProcessing?: boolean;
+        };
+        FontDto: {
             /** Format: uuid */
-            targetProjectId: string;
-            reason: string;
+            id: string;
+            slug: string;
+            fileExt: string;
+            familyName: string;
+            /** Format: int32 */
+            weight: number;
+            style: string;
+            sha256Hex: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        GenerateDocumentDto: {
             /** Format: uuid */
-            superAdminUserId?: null | string;
-            /**
-             * Format: int32
-             * @default 60
-             */
-            durationMinutes: null | number;
+            id: string;
+            documentRef: string;
+            /** Format: int32 */
+            versionNumber: number;
+            outputFormat: string;
+            /** Format: int64 */
+            fileSizeBytes: number;
+            sha256Hex: string;
+            /** Format: int32 */
+            renderDurationMs: number;
+            downloadUrl: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        GenerateDocumentRequest: {
+            templateSlug: string;
+            /** Format: int32 */
+            templateVersionNumber?: null | number;
+            documentRef: string;
+            outputFormat: string;
+            variables?: null | components["schemas"]["JsonElement"];
+            datasetParams?: null | components["schemas"]["JsonElement"];
+            allowRevision?: null | boolean;
+            renderProfileOverride?: null | components["schemas"]["RenderProfileOverrideDto"];
+        };
+        GenerationLogPayloadDto: {
+            /** Format: uuid */
+            logId: string;
+            payloadSha256Hex: string;
+            /** Format: int64 */
+            payloadSizeBytes: number;
+            payloadJson: string;
+        };
+        GenerationLogSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            documentId?: null | string;
+            /** Format: uuid */
+            documentJobId?: null | string;
+            templateSlug: string;
+            /** Format: int32 */
+            templateVersionNumber: number;
+            pipeline: string;
+            outputFormat: string;
+            status: string;
+            callerIdentity: string;
+            payloadSha256Hex: string;
+            /** Format: int64 */
+            payloadSizeBytes: number;
+            isPayloadExternalized: boolean;
+            /** Format: int32 */
+            renderDurationMs: number;
+            errorCode?: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        HealthCheckEntryResponse: {
+            status: string;
+            /** Format: double */
+            durationMs: number;
+            description: null | string;
+        };
+        HealthLiveResponse: {
+            status: string;
+        };
+        HealthReadyResponse: {
+            status: string;
+            /** Format: double */
+            totalDurationMs: number;
+            checks: {
+                [key: string]: components["schemas"]["HealthCheckEntryResponse"];
+            };
         };
         /** Format: binary */
         IFormFile: string;
-        InviteUserRequest: {
-            email: string;
-            password: string;
-            firstName: string;
-            lastName: string;
-            /** @default Viewer */
-            role: string;
-        };
         JsonElement: unknown;
         LoginRequest: {
             email: string;
             password: string;
         };
-        /** @description Result returned upon successful login authentication. */
-        LoginResultDto: {
-            accessToken?: string;
-            refreshToken?: null | string;
-            tokenType?: string;
+        LogoutRequest: {
+            refreshToken: string;
+        };
+        PagedApiResponseOfApiKeySummaryDto: {
+            data: components["schemas"]["ApiKeySummaryDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfDataConnectionDto: {
+            data: components["schemas"]["DataConnectionDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfDatasetDto: {
+            data: components["schemas"]["DatasetDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfFontDto: {
+            data: components["schemas"]["FontDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfTemplateSummaryDto: {
+            data: components["schemas"]["TemplateSummaryDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfTenantMemberDto: {
+            data: components["schemas"]["TenantMemberDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfTenantSummaryDto: {
+            data: components["schemas"]["TenantSummaryDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PagedApiResponseOfUserSummaryDto: {
+            data: components["schemas"]["UserSummaryDto"][];
+            meta: components["schemas"]["PaginationMeta"];
+        };
+        PaginationMeta: {
             /** Format: int32 */
-            expiresIn?: number;
-            user?: components["schemas"]["UserProfileResultDto"];
-            accessibleProjects?: components["schemas"]["AccessibleProjectResultDto"][];
-            activeApiKeys?: components["schemas"]["ApiKeyResultDto"][];
-            /** Format: uuid */
-            defaultProjectId?: null | string;
-            /** Format: uuid */
-            activeProjectId?: null | string;
-            activeRole?: null | string;
-        };
-        /** @description Aggregated usage and performance metrics for document generations. */
-        LogMetricsDto: {
+            page: number;
             /** Format: int32 */
-            totalGenerations: number;
+            pageSize: number;
             /** Format: int32 */
-            successfulGenerations: number;
+            totalCount: number;
             /** Format: int32 */
-            failedGenerations: number;
-            /** Format: double */
-            averageDurationMs: number;
-            /** Format: int64 */
-            totalFileSizeBytes: number;
-            topCallerApps: components["schemas"]["AppUsageMetricDto"][];
+            totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
         };
-        /** @description Resolved payload result for an audit log entry. */
-        LogPayloadResultDto: {
-            /** Format: uuid */
-            logId: string;
-            payloadJson: null | string;
-            isOffloaded: boolean;
-            offloadedKey: null | string;
+        PayloadValidationResultDto: {
+            valid: boolean;
+            errors: components["schemas"]["ErrorDetailItem"][];
         };
-        /**
-         * @description Paged API Response wrapper for collection endpoints.
-         *     Encapsulates resource items in 'data' and pagination metadata in 'pagination'.
-         */
-        PagedApiResponseOfDocumentJobResultDto: {
-            pagination?: components["schemas"]["PaginationMetadata"];
-            data?: null | components["schemas"]["DocumentJobResultDto"][];
-        };
-        /**
-         * @description Paged API Response wrapper for collection endpoints.
-         *     Encapsulates resource items in 'data' and pagination metadata in 'pagination'.
-         */
-        PagedApiResponseOfGenerationLogDto: {
-            pagination?: components["schemas"]["PaginationMetadata"];
-            data?: null | components["schemas"]["GenerationLogDto"][];
-        };
-        /**
-         * @description Paged API Response wrapper for collection endpoints.
-         *     Encapsulates resource items in 'data' and pagination metadata in 'pagination'.
-         */
-        PagedApiResponseOfProjectResultDto: {
-            pagination?: components["schemas"]["PaginationMetadata"];
-            data?: null | components["schemas"]["ProjectResultDto"][];
-        };
-        /**
-         * @description Paged API Response wrapper for collection endpoints.
-         *     Encapsulates resource items in 'data' and pagination metadata in 'pagination'.
-         */
-        PagedApiResponseOfTemplateResultDto: {
-            pagination?: components["schemas"]["PaginationMetadata"];
-            data?: null | components["schemas"]["TemplateResultDto"][];
-        };
-        /** @description Standard pagination telemetry metadata envelope conforming to global REST API standards. */
-        PaginationMetadata: {
-            /** Format: int32 */
-            page: null | number;
-            /** Format: int32 */
-            limit: number;
-            /** Format: int64 */
-            totalCount: null | number;
-            /** Format: int32 */
-            totalPages: null | number;
-            nextCursor?: null | string;
-        };
-        /** @description Result returned after step 1 (parsing) of draft upload. */
-        ParseDraftResultDto: {
-            draftId: string;
-            placeholders: string[];
-            detailedPlaceholders?: null | components["schemas"]["TemplatePlaceholder"][];
-        };
-        /** @enum {unknown} */
-        PlaceholderCategory: "scalar" | "tabular" | "object" | "system";
-        PlatformFontResultDto: {
-            /** Format: uuid */
-            id: string;
-            familyName: string;
-            weight: string;
-            style: string;
-            format: string;
-            storageKey: string;
-            checksumSha256: string;
-            isSystemFont: boolean;
-            /** Format: uuid */
-            projectId: null | string;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        /** @description HTTP request contract for ephemeral document preview. */
         PreviewDocumentRequest: {
-            payload: components["schemas"]["JsonElement"];
-            html?: null | string;
+            templateSlug?: null | string;
+            /** Format: int32 */
+            templateVersionNumber?: null | number;
+            inlineTemplateContent?: null | string;
+            inlineTemplateFormat?: null | string;
+            outputFormat: string;
+            variables?: null | components["schemas"]["JsonElement"];
+            datasetParams?: null | components["schemas"]["JsonElement"];
+            renderProfileOverride?: null | components["schemas"]["RenderProfileOverrideDto"];
         };
-        /** @description HTTP request contract for previewing a draft template with sample JSON payload. */
-        PreviewDraftRequest: {
-            dataJson: string;
-        };
-        PreviewMappingRequest: {
-            sampleData: components["schemas"]["JsonElement"];
-        };
-        /** @description RFC 9457 problem details returned for every 4xx/5xx response. */
         ProblemDetails: {
-            /** @description URI identifying the problem type. */
-            type?: string;
-            /** @description Short human-readable summary. */
-            title?: string;
-            /**
-             * Format: int32
-             * @description HTTP status code.
-             */
-            status?: number;
-            /** @description Human-readable explanation with remediation guidance. */
-            detail?: string;
-            /** @description Request path that produced the problem. */
+            /** Format: uri */
+            type: string;
+            title: string;
+            /** Format: int32 */
+            status: number;
+            detail: string;
             instance?: string;
-            /** @description Stable machine-readable error code. */
-            errorCode?: string;
-            /** @description Correlation trace identifier for observability and log lookup. */
-            traceId?: string;
-            /** @description RFC 9457 field-level validation and JSON schema errors with RFC 6901 JSON Pointers. */
+            errorCode: string;
+            traceId: string;
             errors?: {
-                /** @description RFC 6901 JSON Pointer targeting the offending property or document location. */
                 pointer: string;
-                /** @description Machine-readable validation rule code in UPPER_SNAKE_CASE. */
                 code: string;
-                /** @description Human-readable validation failure description. */
-                message: string;
+                detail: string;
             }[];
         };
-        ProjectControlPlaneResultDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            companyId: string;
-            name: string;
-            slug: string;
-            isActive: boolean;
-            allowedEgressCidrs: string[];
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: null | string;
+        PublishTemplateVersionRequest: {
+            /** Format: int32 */
+            versionNumber: number;
         };
-        ProjectQuotaResultDto: {
-            /** Format: uuid */
-            quotaId: string;
-            /** Format: uuid */
-            projectId: string;
-            /** Format: int32 */
-            maxRequestsPerMinute: number;
-            /** Format: int32 */
-            maxConcurrentJobs: number;
-            /** Format: int32 */
-            maxBatchItems: number;
-            /** Format: int64 */
-            maxStorageBytes: number;
-            /** Format: int32 */
-            maxActiveApiKeys: number;
-            isActive: boolean;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: null | string;
-        };
-        /** @description DTO representing project details. */
-        ProjectResultDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            slug: string;
-            isActive: boolean;
-            /** Format: date-time */
-            createdAt: string;
-            readApiKey?: null | string;
-            writeApiKey?: null | string;
-        };
-        /** @description Request payload for renewing access tokens using a refresh token. */
         RefreshTokenRequest: {
             refreshToken: string;
         };
-        RenderEngineType: {
-            name?: null | string;
-            /** Format: int32 */
-            id?: number;
-        };
-        /** @description Result returned after rolling back a template version. */
-        RollbackVersionResultDto: {
-            /** Format: int32 */
-            version: number;
-        };
-        /** @description Item DTO for saving/updating field mapping configurations. */
-        SaveFieldMappingItemDto: {
-            placeholder: string;
-            sourcePath: string;
-            label: string;
-            required: boolean;
-            defaultValue: null | string;
-            transform: null | string;
-            /** Format: int32 */
-            sortOrder: number;
-            /** @default json */
-            dataSourceType: string;
-            datasetAlias?: null | string;
-            resultPath?: null | string;
-            mathExpression?: null | string;
-        };
-        SaveFieldMappingItemRequest: {
-            placeholder: string;
-            sourcePath: string;
-            label: string;
-            /** @default false */
-            required: boolean;
-            defaultValue?: null | string;
-            transform?: null | string;
-            /**
-             * Format: int32
-             * @default 0
-             */
-            sortOrder: number;
-            /** @default json */
-            dataSourceType: string;
-            datasetAlias?: null | string;
-            resultPath?: null | string;
-            mathExpression?: null | string;
-        };
-        /** @description HTTP request contract for saving updated template HTML and page layout settings. */
-        SaveHtmlRequest: {
-            html: string;
-            samplePayload?: null | string;
-            changeNote?: null | string;
-            pageSettings?: null | components["schemas"]["TemplatePageSettings"];
-        };
-        /** @description Result returned after saving HTML in Monaco Studio. */
-        SaveHtmlResultDto: {
-            /** Format: int32 */
-            version: number;
-        };
-        SaveTemplateDatasetItemRequest: {
-            /** Format: uuid */
-            datasetId: string;
-            alias: string;
-            /** Format: int32 */
-            sortOrder: number;
-        };
-        /**
-         * @description HTTP request contract for linking datasets to a template.
-         *     Wraps collection items in a top-level object to conform to OWASP and REST standards.
-         */
-        SaveTemplateDatasetsRequest: {
-            datasets: components["schemas"]["SaveTemplateDatasetItemRequest"][];
-        };
-        /**
-         * @description HTTP request contract for saving (replacing) all field mappings of a template.
-         *     Conforms to OWASP and REST standards by wrapping collection items in a top-level object.
-         */
-        SaveTemplateMappingsRequest: {
-            mappings: components["schemas"]["SaveFieldMappingItemRequest"][];
-        };
-        /** @description Result returned after scanning placeholders from a template stream or stored template. */
-        ScanFieldsResultDto: {
-            placeholders: string[];
-            detailedPlaceholders?: null | components["schemas"]["TemplatePlaceholder"][];
-        };
-        SetUserStatusRequest: {
-            isActive: boolean;
-        };
-        /** @description Result DTO representing a dataset attached to a template with an alias. */
-        TemplateDatasetResultDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            templateId: string;
-            /** Format: uuid */
-            datasetId: string;
-            datasetName: string;
-            alias: string;
-            /** Format: int32 */
-            sortOrder: number;
-        };
-        TemplateFormat: {
-            extension?: null | string;
-            mimeType?: null | string;
-            defaultEngineType?: components["schemas"]["RenderEngineType"];
-            name?: null | string;
-            /** Format: int32 */
-            id?: number;
-        };
-        /**
-         * @description Value object defining paper geometry, orientation, margins, and header/footer definitions for templates.
-         *     Defaults to standard A4 portrait with 15mm top/bottom and 10mm left/right margins.
-         */
-        TemplatePageSettings: {
-            /** @default A4 */
-            paperSize: string;
-            /** @default portrait */
-            orientation: string;
-            /**
-             * Format: double
-             * @default 15
-             */
-            marginTopMm: number;
-            /**
-             * Format: double
-             * @default 15
-             */
-            marginBottomMm: number;
-            /**
-             * Format: double
-             * @default 10
-             */
-            marginLeftMm: number;
-            /**
-             * Format: double
-             * @default 10
-             */
-            marginRightMm: number;
-            /** @default true */
-            showPageNumber: boolean;
+        RenderProfileDto: {
+            pageSize?: string;
+            orientation?: string;
+            /** Format: double */
+            marginTopMm?: number;
+            /** Format: double */
+            marginRightMm?: number;
+            /** Format: double */
+            marginBottomMm?: number;
+            /** Format: double */
+            marginLeftMm?: number;
+            /** Format: double */
+            customWidthMm?: null | number;
+            /** Format: double */
+            customHeightMm?: null | number;
             headerHtml?: null | string;
             footerHtml?: null | string;
+            defaultLocale?: string;
+            defaultTimeZone?: string;
         };
-        TemplatePlaceholder: {
-            name: string;
-            category: components["schemas"]["PlaceholderCategory"];
-            parentCollection?: null | string;
-            /** @default string */
-            dataType: null | string;
-            sampleValue?: null | string;
+        RenderProfileOverrideDto: {
+            pageSize?: null | string;
+            orientation?: null | string;
+            /** Format: double */
+            marginTopMm?: null | number;
+            /** Format: double */
+            marginRightMm?: null | number;
+            /** Format: double */
+            marginBottomMm?: null | number;
+            /** Format: double */
+            marginLeftMm?: null | number;
+            /** Format: double */
+            customWidthMm?: null | number;
+            /** Format: double */
+            customHeightMm?: null | number;
+            headerHtml?: null | string;
+            footerHtml?: null | string;
+            defaultLocale?: null | string;
+            defaultTimeZone?: null | string;
         };
-        /** @description Safe immutable Result DTO for templates, strictly isolating Domain Entities from Presentation. */
-        TemplateResultDto: {
+        RollbackTemplateVersionRequest: {
+            /** Format: int32 */
+            targetVersionNumber: number;
+        };
+        StagedTemplateDto: {
+            /** Format: uuid */
+            stagedId: string;
+            fileName: string;
+            format: string;
+            /** Format: int64 */
+            fileSizeBytes: number;
+            sha256Hex: string;
+            discoveredVariables: string[];
+            suggestedVariableSchema: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        /** Format: binary */
+        Stream: string;
+        StringSegment: {
+            buffer?: null | string;
+            /** Format: int32 */
+            offset?: number;
+            /** Format: int32 */
+            length?: number;
+            value?: null | string;
+            hasValue?: boolean;
+        };
+        TemplateDto: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            projectId: string;
-            name: string;
             slug: string;
-            category: null | string;
+            name: string;
+            category?: null | string;
+            /** Format: int32 */
+            publishedVersionNumber?: null | number;
             isActive: boolean;
-            /** Format: uuid */
-            currentVersionId: null | string;
-            fileFormat: null | string;
+            versions: components["schemas"]["TemplateVersionDto"][];
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            updatedAt: null | string;
+            updatedAt: string;
         };
-        /** @description Schema contract DTO for external API consumers and form builders. */
-        TemplateSchemaDto: {
+        TemplateSummaryDto: {
             /** Format: uuid */
-            templateId: string;
+            id: string;
             slug: string;
-            format: null | components["schemas"]["TemplateFormat"];
+            name: string;
+            category?: null | string;
             /** Format: int32 */
+            publishedVersionNumber?: null | number;
+            isActive: boolean;
+            /** Format: int64 */
             version: number;
-            dataSchema: null | string;
-            samplePayload: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
-        /** @description Bundle DTO loaded by the Monaco Web Studio editor. */
-        TemplateStudioDto: {
-            html: string;
-            samplePayload: null | string;
-            dataSchema: null | string;
-            /** Format: int32 */
-            version: number;
-            pageSettings?: null | components["schemas"]["TemplatePageSettings"];
-        };
-        /** @description Syntax validation and placeholder extraction result. */
-        TemplateValidationResultDto: {
-            valid: boolean;
-            fields: string[];
-            errors: string[];
-        };
-        /** @description DTO representing an immutable version of a template file and its configuration snapshot. */
         TemplateVersionDto: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            templateId: string;
             /** Format: int32 */
-            version: number;
-            storageKey: string;
+            versionNumber: number;
+            format: string;
             status: string;
-            fileFormat: null | string;
-            dataSchema: null | string;
-            samplePayload: null | string;
-            mappingsSnapshot: null | string;
-            commitMessage: null | string;
-            createdBy: null | string;
+            sha256Hex: string;
+            variableSchema: string;
+            renderProfile: components["schemas"]["RenderProfileDto"];
+            datasetBindings: components["schemas"]["DatasetBindingDto"][];
+            /** Format: date-time */
+            publishedAt?: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TenantDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            status: string;
+            quota: components["schemas"]["TenantQuotaDto"];
+            webhookConfig?: null | components["schemas"]["WebhookConfigDto"];
+            allowedEgressCidrs: string[];
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            updatedAt: null | string;
+            updatedAt: string;
         };
-        TestDataConnectionRequest: {
-            provider: string;
-            connectionString: string;
-        };
-        /** @description Result returned after testing connectivity to an external database. */
-        TestDataConnectionResultDto: {
-            success: boolean;
-            message?: null | string;
-            error?: null | string;
-        };
-        /** @description Result returned upon token refresh containing a newly issued token pair. */
-        TokenResultDto: {
-            accessToken: string;
-            refreshToken: string;
-            /**
-             * Format: int32
-             * @default 900
-             */
-            expiresIn: number;
-            /** @default Bearer */
-            tokenType: string;
-        };
-        /** @description Payload to transfer project ownership / Master Credential authority to a new user. */
-        TransferProjectOwnerRequest: {
+        TenantMemberDto: {
             /** Format: uuid */
-            newOwnerUserId: string;
+            userId: string;
+            email: string;
+            displayName: string;
+            tenantRole: string;
+            isActive: boolean;
+            /** Format: date-time */
+            joinedAt: string;
+        };
+        TenantQuotaDto: {
+            /** Format: int32 */
+            maxTemplatesPerTenant?: number;
+            /** Format: int32 */
+            maxDocumentsPerMonth?: number;
+            /** Format: int32 */
+            maxBatchItems?: number;
+            /** Format: int32 */
+            maxStorageMb?: number;
+            /** Format: int32 */
+            retentionDays?: number;
+        };
+        TenantQuotaRequest: {
+            /** Format: int32 */
+            maxTemplatesPerTenant: number;
+            /** Format: int32 */
+            maxDocumentsPerMonth: number;
+            /** Format: int32 */
+            maxBatchItems: number;
+            /** Format: int32 */
+            maxStorageMb: number;
+            /** Format: int32 */
+            retentionDays: number;
+        };
+        TenantSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            status: string;
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
         };
         UpdateDataConnectionRequest: {
             name: string;
             provider: string;
-            connectionString: string;
-        };
-        UpdateDatasetRequest: {
-            name: string;
-            description: null | string;
-            /** Format: uuid */
-            dataConnectionId: string;
-            sqlQuery: string;
-            /** Format: int32 */
-            cacheSeconds?: null | number;
-        };
-        /** @description Control-plane request to update tenant-approved outbound egress CIDRs for SQL connections and webhooks. */
-        UpdateProjectEgressCidrsRequest: {
-            allowedCidrs: string[];
-        };
-        /** @description HTTP request contract for updating template metadata. */
-        UpdateTemplateMetadataRequest: {
-            name: null | string;
-            category: null | string;
+            connectionString?: null | string;
             isActive?: null | boolean;
         };
-        UpdateUserRoleRequest: {
-            role: string;
+        UpdateDatasetRequest: {
+            /** Format: uuid */
+            dataConnectionId: string;
+            name: string;
+            sqlQueryTemplate: string;
+            parameterSchema?: null | components["schemas"]["JsonElement"];
+            /** Format: int32 */
+            cacheTtlSeconds?: number;
         };
-        /** @description Result DTO returned after successfully uploading a font file to storage. */
-        UploadFontResultDto: {
-            message: string;
-            fontName: string;
+        UpdateTemplateRequest: {
+            name: string;
+            category?: null | string;
+            /** Format: int32 */
+            draftVersionNumber?: null | number;
+            variableSchema?: null | components["schemas"]["JsonElement"];
+            renderProfile?: null | components["schemas"]["RenderProfileDto"];
+            datasetBindings?: null | components["schemas"]["DatasetBindingDto"][];
         };
-        /** @description Control-plane request to create or update per-project operational quotas. */
-        UpsertProjectQuotaRequest: {
-            /** Format: int32 */
-            maxRequestsPerMinute: number;
-            /** Format: int32 */
-            maxConcurrentJobs: number;
-            /** Format: int32 */
-            maxBatchItems: number;
-            /** Format: int64 */
-            maxStorageBytes: number;
-            /** Format: int32 */
-            maxActiveApiKeys: number;
-            /** @default true */
-            isActive: boolean;
+        UpdateTenantRequest: {
+            name: string;
+            webhookCallbackUrl?: null | string;
+            webhookHmacSecret?: null | string;
+            webhookEnabled?: null | boolean;
+            clearWebhook?: null | boolean;
+            allowedEgressCidrs?: null | string[];
         };
-        /** @description Result DTO representing the identity and profile information of an authenticated user. */
-        UserProfileResultDto: {
+        UserSummaryDto: {
             /** Format: uuid */
             id: string;
             email: string;
-            firstName: string;
-            lastName: null | string;
+            displayName: string;
             systemRole: string;
-        };
-        /** @description DTO representing user membership in a project. */
-        UserResultDto: {
-            /** Format: uuid */
-            id: string;
-            email: string;
-            firstName: string;
-            lastName: string;
-            role: string;
             isActive: boolean;
+            /** Format: int64 */
+            version: number;
             /** Format: date-time */
             createdAt: string;
         };
-        ValidateHtmlRequest: {
-            html: string;
+        UserTenantMembershipDto: {
+            /** Format: uuid */
+            tenantId: string;
+            tenantSlug: string;
+            tenantName: string;
+            tenantStatus: string;
+            tenantRole: string;
         };
-        ValidateSchemaRequest: {
-            schema: components["schemas"]["JsonElement"];
+        ValidateTemplatePayloadRequest: {
+            /** Format: int32 */
+            versionNumber?: null | number;
             payload: components["schemas"]["JsonElement"];
         };
-        /** @description Result DTO returned by the standalone schema validation use case. */
-        ValidateStandaloneSchemaResult: {
-            valid: boolean;
-            message: string;
-            errors?: null | components["schemas"]["ValidationErrorItem"][];
-        };
-        /** @description Result returned after pre-flight template payload schema validation. */
-        ValidateTemplatePayloadResult: {
-            valid: boolean;
-            templateSlug: string;
-            /** Format: int32 */
-            version: number;
-            message: string;
-            errors?: null | components["schemas"]["ValidationErrorItem"][];
-        };
-        /**
-         * @description Domain Value Object representing a single validation error in a schema contract evaluation.
-         *     Pure C# POCO with zero framework or external library dependencies.
-         */
-        ValidationErrorItem: {
-            /** @description JSON Pointer path (e.g., "/customer/tax_id"). */
-            field: string;
-            /** @description Schema rule or keyword violated (e.g., "minLength", "required", "type"). */
-            rule: string;
-            /** @description Human-readable description of the violation. */
-            message: string;
+        WebhookConfigDto: {
+            callbackUrl: string;
+            isEnabled?: boolean;
+            hasSecretConfigured?: boolean;
         };
     };
     responses: never;
@@ -2670,12 +1701,9 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    BreakGlassAccess_ListGrants: {
+    System_HealthReady: {
         parameters: {
-            query?: {
-                superAdminUserId?: string;
-                targetProjectId?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -2688,419 +1716,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfIReadOnlyListOfBreakGlassGrantResultDto"];
+                    "application/json": components["schemas"]["HealthReadyResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    BreakGlassAccess_GrantAccess: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GrantBreakGlassAccessRequest"];
-                "text/json": components["schemas"]["GrantBreakGlassAccessRequest"];
-                "application/*+json": components["schemas"]["GrantBreakGlassAccessRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfBreakGlassGrantResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    BreakGlassAccess_GetById: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                grantId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfBreakGlassGrantResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    BreakGlassAccess_RevokeAccess: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                grantId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    PlatformFonts_ListFonts: {
-        parameters: {
-            query?: {
-                projectId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIReadOnlyListOfPlatformFontResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    PlatformFonts_RegisterFont: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    file?: components["schemas"]["IFormFile"];
-                } & {
-                    familyName?: string;
-                } & {
-                    /** @default normal */
-                    weight?: string;
-                } & {
-                    /** @default normal */
-                    style?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfPlatformFontResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3109,7 +1728,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3118,7 +1737,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3127,7 +1746,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3136,172 +1764,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectQuotas_GetQuota: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectQuotaResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectQuotas_UpsertQuota: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpsertProjectQuotaRequest"];
-                "text/json": components["schemas"]["UpsertProjectQuotaRequest"];
-                "application/*+json": components["schemas"]["UpsertProjectQuotaRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectQuotaResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -3310,7 +1773,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3319,7 +1800,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -3328,7 +1809,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3337,8 +1818,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReadyResponse"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3348,1561 +1847,14 @@ export interface operations {
             };
         };
     };
-    TenantProjects_ListAllTenants: {
+    Tenancy_ListManagementAuditLogs: {
         parameters: {
             query?: {
-                search?: string;
-                page?: number;
-                limit?: number;
-                includeTotal?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PagedApiResponseOfProjectResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TenantProjects_ActivateProject: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectControlPlaneResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TenantProjects_DeactivateProject: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectControlPlaneResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TenantProjects_UpdateEgressCidrs: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateProjectEgressCidrsRequest"];
-                "text/json": components["schemas"]["UpdateProjectEgressCidrsRequest"];
-                "application/*+json": components["schemas"]["UpdateProjectEgressCidrsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectControlPlaneResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    AuditLog_ListLogs: {
-        parameters: {
-            query?: {
-                page?: number;
-                limit?: number;
-                app?: string;
-                includeTotal?: boolean;
-            };
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PagedApiResponseOfGenerationLogDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    AuditLog_GetMetrics: {
-        parameters: {
-            query?: {
-                startDate?: string;
-                endDate?: string;
-            };
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfLogMetricsDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    AuditLog_GetPayload: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfLogPayloadResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentArtifact_GetDownloadUrl: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                logId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDownloadUrlResultDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentArtifact_DownloadFile: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                logId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentArtifact_DownloadByLogId: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                logId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentGeneration_CreateDocument: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateDocumentRequest"];
-                "text/json": components["schemas"]["CreateDocumentRequest"];
-                "application/*+json": components["schemas"]["CreateDocumentRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfGenerateDocumentResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentGeneration_Generate: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateDocumentRequest"];
-                "text/json": components["schemas"]["GenerateDocumentRequest"];
-                "application/*+json": components["schemas"]["GenerateDocumentRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfGenerateDocumentResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentGeneration_GenerateAsync: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateDocumentRequest"];
-                "text/json": components["schemas"]["GenerateDocumentRequest"];
-                "application/*+json": components["schemas"]["GenerateDocumentRequest"];
-            };
-        };
-        responses: {
-            /** @description Accepted */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDocumentJobDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentGeneration_GetJobStatus: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDocumentJobDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentGeneration_PreviewRaw: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreviewDocumentRequest"];
-                "text/json": components["schemas"]["PreviewDocumentRequest"];
-                "application/*+json": components["schemas"]["PreviewDocumentRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": unknown;
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentGeneration_PreviewBySlug: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreviewDocumentRequest"];
-                "text/json": components["schemas"]["PreviewDocumentRequest"];
-                "application/*+json": components["schemas"]["PreviewDocumentRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": unknown;
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentHistory_GetVersions_DocumentVersionsDocumentRefVersions: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                documentRef: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfDocumentVersionDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentHistory_GetVersions: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                documentRef: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfDocumentVersionDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentHistory_DownloadVersion: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                documentRef: string;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentJobs_ListJobs: {
-        parameters: {
-            query?: {
-                status?: string;
+                tenantId?: string;
                 cursor?: string;
                 limit?: number;
             };
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -4914,88 +1866,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PagedApiResponseOfDocumentJobResultDto"];
+                    "text/plain": components["schemas"]["CursorPagedApiResponseOfAuditLogDto"];
+                    "application/json": components["schemas"]["CursorPagedApiResponseOfAuditLogDto"];
+                    "text/json": components["schemas"]["CursorPagedApiResponseOfAuditLogDto"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentJobs_CreateJob: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateDocumentJobRequest"];
-                "text/json": components["schemas"]["CreateDocumentJobRequest"];
-                "application/*+json": components["schemas"]["CreateDocumentJobRequest"];
-            };
-        };
-        responses: {
-            /** @description Accepted */
-            202: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDocumentJobResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5004,7 +1880,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5013,7 +1889,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5022,7 +1898,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5031,7 +1907,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5040,345 +1916,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentJobs_GetJobById: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDocumentJobResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentJobs_DownloadResult: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentJobs_ListJobItems: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIReadOnlyListOfDocumentJobItemDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DocumentJobs_CancelJob: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                jobId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDocumentJobResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -5387,7 +1925,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5396,7 +1952,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -5405,7 +1961,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5414,8 +1970,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5425,18 +1999,17 @@ export interface operations {
             };
         };
     };
-    DocumentJobs_RetryJob: {
+    Tenancy_ListTenantAuditLogs: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
-            path: {
-                jobId: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5444,15 +2017,24 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDocumentJobResultDto"];
+                    "text/plain": components["schemas"]["CursorPagedApiResponseOfAuditLogDto"];
+                    "application/json": components["schemas"]["CursorPagedApiResponseOfAuditLogDto"];
+                    "text/json": components["schemas"]["CursorPagedApiResponseOfAuditLogDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5461,7 +2043,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5470,7 +2052,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5479,7 +2061,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5488,7 +2070,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -5497,7 +2079,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5506,7 +2106,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -5515,7 +2115,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5524,8 +2124,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5535,12 +2153,2020 @@ export interface operations {
             };
         };
     };
-    DataConnectionDiagnostics_CheckSavedConnection: {
+    Tenancy_ListTenants: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                search?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["PagedApiResponseOfTenantSummaryDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfTenantSummaryDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfTenantSummaryDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Tenancy_CreateTenant: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTenantRequest"];
+                "text/json": components["schemas"]["CreateTenantRequest"];
+                "application/*+json": components["schemas"]["CreateTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Tenancy_GetTenantById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Tenancy_UpdateTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTenantRequest"];
+                "text/json": components["schemas"]["UpdateTenantRequest"];
+                "application/*+json": components["schemas"]["UpdateTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Tenancy_UpdateTenantQuota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantQuotaRequest"];
+                "text/json": components["schemas"]["TenantQuotaRequest"];
+                "application/*+json": components["schemas"]["TenantQuotaRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Tenancy_SuspendTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Tenancy_ActivateTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    System_HealthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfHealthLiveResponse"];
+                    "application/json": components["schemas"]["ApiResponseOfHealthLiveResponse"];
+                    "text/json": components["schemas"]["ApiResponseOfHealthLiveResponse"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_ListDocumentJobs: {
+        parameters: {
+            query?: {
+                Cursor?: string;
+                Limit?: number;
+                Status?: string;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["CursorPagedApiResponseOfDocumentJobSummaryDto"];
+                    "application/json": components["schemas"]["CursorPagedApiResponseOfDocumentJobSummaryDto"];
+                    "text/json": components["schemas"]["CursorPagedApiResponseOfDocumentJobSummaryDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_EnqueueDocumentJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Caller-supplied idempotency key (1..128 printable ASCII chars) deduplicating retries for 24 hours. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnqueueDocumentJobRequest"];
+                "text/json": components["schemas"]["EnqueueDocumentJobRequest"];
+                "application/*+json": components["schemas"]["EnqueueDocumentJobRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_GetDocumentJobById: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfDocumentJobDetailDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDocumentJobDetailDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDocumentJobDetailDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_CancelDocumentJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_RetryDocumentJob: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDocumentJobStatusDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_DownloadDocumentJobArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -5555,10 +4181,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfTestDataConnectionResultDto"];
+                    "application/zip": components["schemas"]["FileStreamResult"];
+                    "application/octet-stream": components["schemas"]["FileStreamResult"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5567,7 +4194,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5576,7 +4203,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5585,7 +4212,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5594,7 +4221,43 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5603,7 +4266,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5612,8 +4284,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5623,21 +4313,182 @@ export interface operations {
             };
         };
     };
-    DataConnectionDiagnostics_CheckConnection: {
+    Rendering_GenerateDocument: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Caller-supplied idempotency key (1..128 printable ASCII chars) deduplicating retries for 24 hours. */
+                "Idempotency-Key": string;
             };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TestDataConnectionRequest"];
-                "text/json": components["schemas"]["TestDataConnectionRequest"];
-                "application/*+json": components["schemas"]["TestDataConnectionRequest"];
+                "application/json": components["schemas"]["GenerateDocumentRequest"];
+                "text/json": components["schemas"]["GenerateDocumentRequest"];
+                "application/*+json": components["schemas"]["GenerateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfGenerateDocumentDto"];
+                    "application/json": components["schemas"]["ApiResponseOfGenerateDocumentDto"];
+                    "text/json": components["schemas"]["ApiResponseOfGenerateDocumentDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_PreviewDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewDocumentRequest"];
+                "text/json": components["schemas"]["PreviewDocumentRequest"];
+                "application/*+json": components["schemas"]["PreviewDocumentRequest"];
             };
         };
         responses: {
@@ -5647,10 +4498,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfTestDataConnectionResultDto"];
+                    "application/pdf": components["schemas"]["FileStreamResult"];
+                    "application/octet-stream": components["schemas"]["FileStreamResult"];
+                    "text/html": components["schemas"]["FileStreamResult"];
+                    "text/csv": components["schemas"]["FileStreamResult"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5659,7 +4513,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5668,7 +4522,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5677,7 +4531,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5686,7 +4585,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5695,8 +4603,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5706,23 +4632,174 @@ export interface operations {
             };
         };
     };
-    DataConnectionDiagnostics_TestConnection: {
+    Rendering_GetDocumentById: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TestDataConnectionRequest"];
-                "text/json": components["schemas"]["TestDataConnectionRequest"];
-                "application/*+json": components["schemas"]["TestDataConnectionRequest"];
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfDocumentDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDocumentDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDocumentDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
+    };
+    Rendering_ListDocumentVersions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -5730,10 +4807,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfTestDataConnectionResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfIReadOnlyListOfDocumentVersionDto"];
+                    "application/json": components["schemas"]["ApiResponseOfIReadOnlyListOfDocumentVersionDto"];
+                    "text/json": components["schemas"]["ApiResponseOfIReadOnlyListOfDocumentVersionDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5742,7 +4821,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5751,7 +4830,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5760,7 +4839,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5769,7 +4893,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5778,8 +4911,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5789,12 +4940,173 @@ export interface operations {
             };
         };
     };
-    DataConnections_GetAll: {
+    Rendering_DownloadDocument: {
         parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            query?: {
+                version?: number;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": components["schemas"]["FileStreamResult"];
+                    "application/pdf": components["schemas"]["FileStreamResult"];
+                    "text/html": components["schemas"]["FileStreamResult"];
+                    "text/csv": components["schemas"]["FileStreamResult"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Rendering_ListGenerationLogs: {
+        parameters: {
+            query?: {
+                Cursor?: string;
+                Limit?: number;
+                TemplateSlug?: string;
+                Status?: string;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -5807,10 +5119,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfDataConnectionResultDto"];
+                    "text/plain": components["schemas"]["CursorPagedApiResponseOfGenerationLogSummaryDto"];
+                    "application/json": components["schemas"]["CursorPagedApiResponseOfGenerationLogSummaryDto"];
+                    "text/json": components["schemas"]["CursorPagedApiResponseOfGenerationLogSummaryDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5819,7 +5142,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5828,7 +5151,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5837,7 +5205,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5846,8 +5223,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5857,14 +5252,320 @@ export interface operations {
             };
         };
     };
-    DataConnections_Create: {
+    Rendering_GetGenerationLogPayload: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfGenerationLogPayloadDto"];
+                    "application/json": components["schemas"]["ApiResponseOfGenerationLogPayloadDto"];
+                    "text/json": components["schemas"]["ApiResponseOfGenerationLogPayloadDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Integration_ListDataConnections: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["PagedApiResponseOfDataConnectionDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfDataConnectionDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfDataConnectionDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Integration_CreateDataConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -5880,15 +5581,17 @@ export interface operations {
             /** @description Created */
             201: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDataConnectionResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfDataConnectionDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDataConnectionDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDataConnectionDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5897,7 +5600,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5906,7 +5609,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5915,7 +5618,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5924,7 +5672,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5933,8 +5690,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5944,12 +5719,12 @@ export interface operations {
             };
         };
     };
-    DataConnections_GetById: {
+    Integration_GetDataConnectionById: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -5961,15 +5736,26 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDataConnectionResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfDataConnectionDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDataConnectionDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDataConnectionDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5978,7 +5764,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5987,7 +5773,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5996,7 +5782,43 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6005,7 +5827,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6014,8 +5845,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6025,14 +5874,14 @@ export interface operations {
             };
         };
     };
-    DataConnections_Update: {
+    Integration_UpdateDataConnection: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Quoted entity version precondition header in the format "v{version}" (e.g. "v3"). */
                 "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
             };
             path: {
                 id: string;
@@ -6050,15 +5899,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDataConnectionResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfDataConnectionDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDataConnectionDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDataConnectionDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6067,7 +5918,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6076,7 +5927,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6085,7 +5936,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6094,7 +5945,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -6103,7 +5963,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6112,7 +5990,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -6121,7 +5999,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6130,8 +6008,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6141,14 +6037,12 @@ export interface operations {
             };
         };
     };
-    DataConnections_Delete: {
+    Integration_DeleteDataConnection: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -6164,108 +6058,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    DatasetDiagnostics_DryRun: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DryRunDatasetRequest"];
-                "text/json": components["schemas"]["DryRunDatasetRequest"];
-                "application/*+json": components["schemas"]["DryRunDatasetRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfDryRunDatasetResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6274,7 +6067,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6283,7 +6076,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6292,7 +6085,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6301,7 +6139,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6310,8 +6157,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6321,12 +6186,169 @@ export interface operations {
             };
         };
     };
-    Datasets_GetAll: {
+    Integration_TestDataConnection: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfConnectivityCheckDto"];
+                    "application/json": components["schemas"]["ApiResponseOfConnectivityCheckDto"];
+                    "text/json": components["schemas"]["ApiResponseOfConnectivityCheckDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Integration_ListDatasets: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -6339,10 +6361,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfDatasetResultDto"];
+                    "text/plain": components["schemas"]["PagedApiResponseOfDatasetDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfDatasetDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfDatasetDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6351,7 +6384,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6360,7 +6393,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6369,7 +6447,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6378,8 +6465,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6389,14 +6494,12 @@ export interface operations {
             };
         };
     };
-    Datasets_Create: {
+    Integration_CreateDataset: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -6412,15 +6515,26 @@ export interface operations {
             /** @description Created */
             201: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDatasetResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfDatasetDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDatasetDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDatasetDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6429,7 +6543,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6438,7 +6552,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6447,7 +6606,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6456,8 +6624,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6467,12 +6653,12 @@ export interface operations {
             };
         };
     };
-    Datasets_GetById: {
+    Integration_GetDatasetById: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -6484,15 +6670,26 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDatasetResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfDatasetDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDatasetDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDatasetDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6501,7 +6698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6510,7 +6707,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6519,7 +6716,43 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6528,7 +6761,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6537,8 +6779,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6548,14 +6808,14 @@ export interface operations {
             };
         };
     };
-    Datasets_Update: {
+    Integration_UpdateDataset: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Quoted entity version precondition header in the format "v{version}" (e.g. "v3"). */
                 "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
             };
             path: {
                 id: string;
@@ -6573,15 +6833,26 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfDatasetResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfDatasetDto"];
+                    "application/json": components["schemas"]["ApiResponseOfDatasetDto"];
+                    "text/json": components["schemas"]["ApiResponseOfDatasetDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6590,7 +6861,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6599,7 +6870,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6608,7 +6879,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -6617,7 +6897,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6626,7 +6924,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -6635,7 +6933,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6644,8 +6942,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6655,14 +6971,12 @@ export interface operations {
             };
         };
     };
-    Datasets_Delete: {
+    Integration_DeleteDataset: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -6678,7 +6992,16 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6687,7 +7010,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6696,7 +7019,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6705,7 +7028,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -6714,7 +7046,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6723,7 +7073,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -6732,7 +7082,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6741,8 +7091,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6752,12 +7120,15 @@ export interface operations {
             };
         };
     };
-    ApiKeys_ListKeys: {
+    Identity_ListApiKeys: {
         parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            query?: {
+                page?: number;
+                pageSize?: number;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -6770,10 +7141,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfApiKeyResultDto"];
+                    "text/plain": components["schemas"]["PagedApiResponseOfApiKeySummaryDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfApiKeySummaryDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfApiKeySummaryDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6782,7 +7164,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6791,7 +7173,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6800,7 +7227,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6809,8 +7245,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6820,14 +7274,12 @@ export interface operations {
             };
         };
     };
-    ApiKeys_CreateKey: {
+    Identity_CreateApiKey: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -6843,15 +7295,17 @@ export interface operations {
             /** @description Created */
             201: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfCreateApiKeyResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfCreatedApiKeyDto"];
+                    "application/json": components["schemas"]["ApiResponseOfCreatedApiKeyDto"];
+                    "text/json": components["schemas"]["ApiResponseOfCreatedApiKeyDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6860,7 +7314,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6869,7 +7323,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6878,88 +7332,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ApiKeys_GetById: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfApiKeyResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6968,7 +7341,43 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6977,7 +7386,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6986,8 +7404,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6997,14 +7433,12 @@ export interface operations {
             };
         };
     };
-    ApiKeys_RevokeKey: {
+    Identity_RevokeApiKey: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -7020,7 +7454,16 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7029,7 +7472,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7038,7 +7481,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7047,7 +7490,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -7056,7 +7508,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7065,7 +7535,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -7074,7 +7544,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7083,8 +7553,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7094,7 +7582,7 @@ export interface operations {
             };
         };
     };
-    Auth_Login: {
+    Identity_Login: {
         parameters: {
             query?: never;
             header?: never;
@@ -7115,10 +7603,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfLoginResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfAuthTokensDto"];
+                    "application/json": components["schemas"]["ApiResponseOfAuthTokensDto"];
+                    "text/json": components["schemas"]["ApiResponseOfAuthTokensDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7127,7 +7617,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7136,7 +7626,61 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7145,7 +7689,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7154,8 +7707,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7165,7 +7736,7 @@ export interface operations {
             };
         };
     };
-    Auth_RefreshToken: {
+    Identity_RefreshToken: {
         parameters: {
             query?: never;
             header?: never;
@@ -7186,10 +7757,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfTokenResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfAuthTokensDto"];
+                    "application/json": components["schemas"]["ApiResponseOfAuthTokensDto"];
+                    "text/json": components["schemas"]["ApiResponseOfAuthTokensDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7198,7 +7771,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7207,7 +7780,61 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7216,7 +7843,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7225,8 +7861,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7236,12 +7890,160 @@ export interface operations {
             };
         };
     };
-    Auth_GetMe: {
+    Identity_Logout: {
         parameters: {
             query?: never;
-            header?: {
-                "Project-Id"?: string;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogoutRequest"];
+                "text/json": components["schemas"]["LogoutRequest"];
+                "application/*+json": components["schemas"]["LogoutRequest"];
             };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Identity_GetCurrentUser: {
+        parameters: {
+            query?: never;
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -7253,10 +8055,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfCurrentUserProfileResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfCurrentUserDto"];
+                    "application/json": components["schemas"]["ApiResponseOfCurrentUserDto"];
+                    "text/json": components["schemas"]["ApiResponseOfCurrentUserDto"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7265,7 +8078,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - authenticated but not permitted. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7274,7 +8087,52 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7283,7 +8141,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7292,8 +8159,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7303,13 +8188,160 @@ export interface operations {
             };
         };
     };
-    PortalProjects_ListAccessibleProjects: {
+    Identity_ListCurrentUserTenants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfIReadOnlyListOfUserTenantMembershipDto"];
+                    "application/json": components["schemas"]["ApiResponseOfIReadOnlyListOfUserTenantMembershipDto"];
+                    "text/json": components["schemas"]["ApiResponseOfIReadOnlyListOfUserTenantMembershipDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Identity_ListManagementUsers: {
         parameters: {
             query?: {
-                search?: string;
                 page?: number;
-                limit?: number;
-                includeTotal?: boolean;
+                pageSize?: number;
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -7323,155 +8355,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PagedApiResponseOfProjectResultDto"];
+                    "text/plain": components["schemas"]["PagedApiResponseOfUserSummaryDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfUserSummaryDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfUserSummaryDto"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectApiKeys_ListKeys: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfApiKeyResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectApiKeys_CreateKey: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateApiKeyRequest"];
-                "text/json": components["schemas"]["CreateApiKeyRequest"];
-                "application/*+json": components["schemas"]["CreateApiKeyRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfCreateApiKeyResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7480,7 +8369,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7489,7 +8378,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7498,7 +8387,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7507,164 +8405,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectApiKeys_GetById: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                keyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfApiKeyResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectApiKeys_RevokeKey: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                projectId: string;
-                keyId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -7673,7 +8414,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7682,7 +8441,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -7691,7 +8450,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7700,8 +8459,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7711,15 +8488,477 @@ export interface operations {
             };
         };
     };
-    Projects_ListProjects: {
+    Identity_CreateManagementUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateManagementUserRequest"];
+                "text/json": components["schemas"]["CreateManagementUserRequest"];
+                "application/*+json": components["schemas"]["CreateManagementUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                    "application/json": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                    "text/json": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Identity_DeactivateManagementUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                    "application/json": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                    "text/json": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Identity_ActivateManagementUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                    "application/json": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                    "text/json": components["schemas"]["ApiResponseOfUserSummaryDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Identity_ListTenantUsers: {
         parameters: {
             query?: {
-                search?: string;
                 page?: number;
-                limit?: number;
-                includeTotal?: boolean;
+                pageSize?: number;
+                search?: string;
             };
-            header?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7731,86 +8970,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PagedApiResponseOfProjectResultDto"];
+                    "text/plain": components["schemas"]["PagedApiResponseOfTenantMemberDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfTenantMemberDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfTenantMemberDto"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    Projects_CreateProject: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateProjectRequest"];
-                "text/json": components["schemas"]["CreateProjectRequest"];
-                "application/*+json": components["schemas"]["CreateProjectRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7819,7 +8984,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7828,7 +8993,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7837,7 +9002,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7846,177 +9020,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    Projects_GetProjectById: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfProjectResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    Projects_TransferOwner: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                projectId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TransferProjectOwnerRequest"];
-                "text/json": components["schemas"]["TransferProjectOwnerRequest"];
-                "application/*+json": components["schemas"]["TransferProjectOwnerRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -8025,7 +9029,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8034,7 +9056,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -8043,7 +9065,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8052,8 +9074,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8063,106 +9103,36 @@ export interface operations {
             };
         };
     };
-    ProjectUsers_List: {
+    Identity_AddTenantUser: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfUserResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectUsers_Invite: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["InviteUserRequest"];
-                "text/json": components["schemas"]["InviteUserRequest"];
-                "application/*+json": components["schemas"]["InviteUserRequest"];
+                "application/json": components["schemas"]["AddTenantUserRequest"];
+                "text/json": components["schemas"]["AddTenantUserRequest"];
+                "application/*+json": components["schemas"]["AddTenantUserRequest"];
             };
         };
         responses: {
             /** @description Created */
             201: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfUserResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfTenantMemberDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantMemberDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantMemberDto"];
                 };
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8171,7 +9141,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8180,7 +9150,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8189,88 +9159,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    ProjectUsers_GetById: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUserResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8279,7 +9168,43 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8288,7 +9213,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8297,8 +9231,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8308,17 +9260,168 @@ export interface operations {
             };
         };
     };
-    ProjectUsers_Remove: {
+    Identity_GetTenantUserById: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
-                userId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTenantMemberDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTenantMemberDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTenantMemberDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Identity_RemoveTenantUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
             };
             cookie?: never;
         };
@@ -8331,7 +9434,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8340,7 +9443,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8349,7 +9452,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8358,7 +9461,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8367,7 +9470,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8376,7 +9479,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -8385,7 +9488,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8394,7 +9515,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -8403,7 +9524,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8412,8 +9533,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8423,1666 +9562,16 @@ export interface operations {
             };
         };
     };
-    ProjectUsers_UpdateRole: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateUserRoleRequest"];
-                "text/json": components["schemas"]["UpdateUserRoleRequest"];
-                "application/*+json": components["schemas"]["UpdateUserRoleRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUserResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    UserManagement_GetById: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUserResultDto"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    UserManagement_SetStatus_ManagementUsersUserIdStatus: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-            };
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetUserStatusRequest"];
-                "text/json": components["schemas"]["SetUserStatusRequest"];
-                "application/*+json": components["schemas"]["SetUserStatusRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUserResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    UserManagement_SetStatus: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetUserStatusRequest"];
-                "text/json": components["schemas"]["SetUserStatusRequest"];
-                "application/*+json": components["schemas"]["SetUserStatusRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUserResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    FontManagement_ListFonts: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfstring"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    FontManagement_UploadFont: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    file?: components["schemas"]["IFormFile"];
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUploadFontResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    FontManagement_ListFonts_ManagementSettingsFonts: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfstring"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    FontManagement_UploadFont_ManagementSettingsFonts: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    file?: components["schemas"]["IFormFile"];
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfUploadFontResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    FontManagement_GetCatalog: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfFontCatalogDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    FontManagement_GetCatalog_ManagementSettingsFontsCatalog: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfFontCatalogDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    Schema_Validate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Cancellation token. */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ValidateSchemaRequest"];
-                "text/json": components["schemas"]["ValidateSchemaRequest"];
-                "application/*+json": components["schemas"]["ValidateSchemaRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfValidateStandaloneSchemaResult"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateAsset_Download: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateAsset_ScanFieldsById: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfScanFieldsResultDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateAsset_ValidatePayload: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["JsonElement"];
-                "text/json": components["schemas"]["JsonElement"];
-                "application/*+json": components["schemas"]["JsonElement"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfValidateTemplatePayloadResult"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateDataset_GetDatasets: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfTemplateDatasetResultDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateDataset_SaveDatasets: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveTemplateDatasetsRequest"];
-                "text/json": components["schemas"]["SaveTemplateDatasetsRequest"];
-                "application/*+json": components["schemas"]["SaveTemplateDatasetsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfTemplateDatasetResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateDraft_ParseDraft: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    file?: components["schemas"]["IFormFile"];
-                };
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfParseDraftResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateDraft_PreviewDraft: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                draftId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreviewDraftRequest"];
-                "text/json": components["schemas"]["PreviewDraftRequest"];
-                "application/*+json": components["schemas"]["PreviewDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": unknown;
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Gone */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateDraft_CommitDraft: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                draftId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CommitDraftRequest"];
-                "text/json": components["schemas"]["CommitDraftRequest"];
-                "application/*+json": components["schemas"]["CommitDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfCommitDraftResultDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Gone */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateLifecycle_ListTemplates: {
+    Authoring_ListFonts: {
         parameters: {
             query?: {
-                search?: string;
-                category?: string;
-                isActive?: boolean;
                 page?: number;
-                limit?: number;
-                includeTotal?: boolean;
+                pageSize?: number;
+                search?: string;
             };
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -10095,94 +9584,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PagedApiResponseOfTemplateResultDto"];
+                    "text/plain": components["schemas"]["PagedApiResponseOfFontDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfFontDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfFontDto"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateLifecycle_CreateTemplate: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-                /** @description Client-generated unique key making retries safe. Completed responses are replayed for 24 hours. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    name?: string;
-                } & {
-                    slug?: string;
-                } & {
-                    category?: string;
-                } & {
-                    file?: components["schemas"]["IFormFile"];
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10191,7 +9598,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10200,7 +9607,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - authenticated but not permitted. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10209,7 +9616,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10218,7 +9634,34 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10227,7 +9670,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10236,8 +9688,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10247,12 +9717,176 @@ export interface operations {
             };
         };
     };
-    TemplateLifecycle_GetById: {
+    Authoring_UploadFont: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    Slug?: string;
+                    FamilyName?: string;
+                    /** Format: int32 */
+                    Weight?: number;
+                    Style?: string;
+                    File?: components["schemas"]["IFormFile"];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfFontDto"];
+                    "application/json": components["schemas"]["ApiResponseOfFontDto"];
+                    "text/json": components["schemas"]["ApiResponseOfFontDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_GetFontById: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -10264,104 +9898,17 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfFontDto"];
+                    "application/json": components["schemas"]["ApiResponseOfFontDto"];
+                    "text/json": components["schemas"]["ApiResponseOfFontDto"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateLifecycle_UpdateMetadata: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateTemplateMetadataRequest"];
-                "text/json": components["schemas"]["UpdateTemplateMetadataRequest"];
-                "application/*+json": components["schemas"]["UpdateTemplateMetadataRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10370,7 +9917,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10379,7 +9926,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - authenticated but not permitted. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10388,7 +9935,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10397,7 +9944,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -10406,7 +9962,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10415,7 +9989,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -10424,7 +9998,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10433,8 +10007,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10444,14 +10036,12 @@ export interface operations {
             };
         };
     };
-    TemplateLifecycle_Deactivate: {
+    Authoring_DeleteFont: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
@@ -10467,184 +10057,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Failed */
-            412: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Precondition Required */
-            428: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateMapping_GetMappings: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfFieldMappingResultDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateMapping_SaveMappings: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveTemplateMappingsRequest"];
-                "text/json": components["schemas"]["SaveTemplateMappingsRequest"];
-                "application/*+json": components["schemas"]["SaveTemplateMappingsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfFieldMappingResultDto"];
-                };
-            };
-            /** @description Bad Request */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10653,7 +10066,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10662,7 +10075,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - authenticated but not permitted. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10671,7 +10084,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Not Found */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10680,7 +10093,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -10689,7 +10111,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10698,7 +10138,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -10707,7 +10147,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10716,8 +10156,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10727,186 +10185,45 @@ export interface operations {
             };
         };
     };
-    TemplateMapping_PreviewMappings: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PreviewMappingRequest"];
-                "text/json": components["schemas"]["PreviewMappingRequest"];
-                "application/*+json": components["schemas"]["PreviewMappingRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": unknown;
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateStudio_GetHtml: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": unknown;
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateStudio_SaveHtml: {
+    Authoring_StageTemplate: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SaveHtmlRequest"];
-                "text/json": components["schemas"]["SaveHtmlRequest"];
-                "application/*+json": components["schemas"]["SaveHtmlRequest"];
+                "multipart/form-data": {
+                    File?: components["schemas"]["IFormFile"];
+                };
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfSaveHtmlResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfStagedTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfStagedTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfStagedTemplateDto"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10915,7 +10232,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - authenticated but not permitted. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10924,7 +10241,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -10933,7 +10268,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10942,7 +10295,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -10951,7 +10304,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10960,8 +10313,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10971,378 +10342,15 @@ export interface operations {
             };
         };
     };
-    TemplateStudio_GetStudioBundle: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateStudioDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateStudio_GetStudioBundle_TemplatesIdStudioBundle: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateStudioDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateStudio_GetSchema: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateSchemaDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateStudio_Validate: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ValidateHtmlRequest"];
-                "text/json": components["schemas"]["ValidateHtmlRequest"];
-                "application/*+json": components["schemas"]["ValidateHtmlRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfTemplateValidationResultDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateVersion_GetVersions: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseOfIEnumerableOfTemplateVersionDto"];
-                };
-            };
-            /** @description Unauthorized - missing or invalid credentials. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Forbidden - authenticated but not permitted. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    TemplateVersion_RollbackVersion: {
+    Authoring_GetStagedTemplate: {
         parameters: {
             query?: never;
             header: {
-                /** @description Optimistic concurrency version token (strong ETag in "v{version}" format returned by prior read). */
-                "If-Match": string;
-                /** @description Target tenant project UUID. Required for Bearer JWT requests on data-plane endpoints; optional for API keys (must match if supplied). */
-                "Project-Id"?: string;
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
             };
             path: {
                 id: string;
-                version: number;
             };
             cookie?: never;
         };
@@ -11351,15 +10359,24 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
-                    /** @description Updated resource concurrency version token (strong ETag in "v{version}" format). */
-                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseOfRollbackVersionResultDto"];
+                    "text/plain": components["schemas"]["ApiResponseOfStagedTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfStagedTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfStagedTemplateDto"];
                 };
             };
-            /** @description Unauthorized - missing or invalid credentials. */
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11368,7 +10385,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Forbidden - authenticated but not permitted. */
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11377,7 +10394,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Failed */
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -11386,7 +10421,25 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Unprocessable Entity - semantic or schema validation failed. */
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11395,7 +10448,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Precondition Required */
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
             428: {
                 headers: {
                     [name: string]: unknown;
@@ -11404,7 +10457,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Too Many Requests - rate limit exceeded (see Retry-After header). */
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11413,8 +10466,2078 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal Server Error. */
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_DeleteStagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_CommitStagedTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitStagedTemplateRequest"];
+                "text/json": components["schemas"]["CommitStagedTemplateRequest"];
+                "application/*+json": components["schemas"]["CommitStagedTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_ListTemplates: {
+        parameters: {
+            query?: {
+                Page?: number;
+                PageSize?: number;
+                Search?: string;
+                Category?: string;
+                Sort?: string;
+            };
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["PagedApiResponseOfTemplateSummaryDto"];
+                    "application/json": components["schemas"]["PagedApiResponseOfTemplateSummaryDto"];
+                    "text/json": components["schemas"]["PagedApiResponseOfTemplateSummaryDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_CreateTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    Slug?: string;
+                    Name?: string;
+                    Category?: string;
+                    VariableSchemaJson?: string;
+                    File?: components["schemas"]["IFormFile"];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_GetTemplateById: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_UpdateTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Quoted entity version precondition header in the format "v{version}" (e.g. "v3"). */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTemplateRequest"];
+                "text/json": components["schemas"]["UpdateTemplateRequest"];
+                "application/*+json": components["schemas"]["UpdateTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_DeleteTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_ListTemplateVersions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfIReadOnlyListOfTemplateVersionDto"];
+                    "application/json": components["schemas"]["ApiResponseOfIReadOnlyListOfTemplateVersionDto"];
+                    "text/json": components["schemas"]["ApiResponseOfIReadOnlyListOfTemplateVersionDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_AddTemplateVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Quoted entity version precondition header in the format "v{version}" (e.g. "v3"). */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    VariableSchemaJson?: string;
+                    File?: components["schemas"]["IFormFile"];
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateVersionDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateVersionDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateVersionDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_PublishTemplateVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Quoted entity version precondition header in the format "v{version}" (e.g. "v3"). */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishTemplateVersionRequest"];
+                "text/json": components["schemas"]["PublishTemplateVersionRequest"];
+                "application/*+json": components["schemas"]["PublishTemplateVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_RollbackTemplateVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+                /** @description Quoted entity version precondition header in the format "v{version}" (e.g. "v3"). */
+                "If-Match": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RollbackTemplateVersionRequest"];
+                "text/json": components["schemas"]["RollbackTemplateVersionRequest"];
+                "application/*+json": components["schemas"]["RollbackTemplateVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_DeactivateTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Current entity version in quoted format "v{version}" for optimistic concurrency. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "application/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                    "text/json": components["schemas"]["ApiResponseOfTemplateDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Authoring_ValidateTemplatePayload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Target tenant identifier (UUIDv7) binding Data-Plane authorization and PostgreSQL RLS scope. */
+                "Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateTemplatePayloadRequest"];
+                "text/json": components["schemas"]["ValidateTemplatePayloadRequest"];
+                "application/*+json": components["schemas"]["ValidateTemplatePayloadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ApiResponseOfPayloadValidationResultDto"];
+                    "application/json": components["schemas"]["ApiResponseOfPayloadValidationResultDto"];
+                    "text/json": components["schemas"]["ApiResponseOfPayloadValidationResultDto"];
+                };
+            };
+            /** @description Malformed request or missing/mismatched Tenant-Id (RFC 9457 ProblemDetails). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication credentials missing, expired, or invalid (RFC 9457 ProblemDetails). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Insufficient role/scope or egress denied (RFC 9457 ProblemDetails). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Resource not found or belongs to another tenant (RFC 9457 ProblemDetails). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Domain conflict or duplicate resource (RFC 9457 ProblemDetails). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Optimistic concurrency version mismatch (RFC 9457 ProblemDetails). */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Request payload exceeds configured size limit (RFC 9457 ProblemDetails). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported request Content-Type media type (RFC 9457 ProblemDetails). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Validation or schema failure with JSON Pointer errors[] (RFC 9457 ProblemDetails). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required If-Match concurrency precondition header missing (RFC 9457 ProblemDetails). */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Rate limit exceeded (RFC 9457 ProblemDetails). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unexpected server error (RFC 9457 ProblemDetails). */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream dependency temporarily unavailable (RFC 9457 ProblemDetails). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Upstream operation timed out (RFC 9457 ProblemDetails). */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

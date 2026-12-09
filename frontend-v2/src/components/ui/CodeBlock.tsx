@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import type React from 'react';
+import { useState } from 'react';
 
 export interface CodeBlockProps {
   code: string;
@@ -29,6 +30,7 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
       <div className="flex items-center justify-between px-3 py-1.5 bg-slate-950/80 border-b border-slate-800">
         <span className="text-[11px] text-slate-400 font-sans">{title || language}</span>
         <button
+          type="button"
           onClick={handleCopy}
           className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 px-2 py-0.5 rounded-sm hover:bg-slate-800 transition-colors"
         >
@@ -46,7 +48,9 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({
         </button>
       </div>
 
-      <pre className={`p-3 overflow-x-auto ${maxHeight} text-slate-200 leading-relaxed scrollbar-thin`}>
+      <pre
+        className={`p-3 overflow-x-auto ${maxHeight} text-slate-200 leading-relaxed scrollbar-thin`}
+      >
         <code>{code}</code>
       </pre>
     </div>

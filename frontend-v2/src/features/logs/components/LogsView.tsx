@@ -1,397 +1,175 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import {
-  ListOrdered,
-  Search,
-  AlertCircle,
-  Eye,
-  Clock,
-  Download,
-  CheckCircle2,
-  AlertTriangle,
-  Activity,
-  Layers,
-  History,
-  RefreshCw,
-} from 'lucide-react';
-import {
-  Badge,
-  Button,
-  Input,
-  Toolbar,
-  Table,
-  Column,
-  Pagination,
-  Modal,
-  CodeBlock,
-  EmptyState,
-  PageHeader,
-  StatBlock,
-  Toast,
-} from '@/components/ui';
-import { documentsApi } from '@/features/generator';
-import { extractErrorMessage } from '@/lib/api/client';
-import type { GenerationLogDto, LogMetricsDto, LogPayloadResultDto } from '@/lib/api/types';
+import { ChevronRight, Eye, ListOrdered, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { CodeBlock } from '@/components/ui/CodeBlock';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Select } from '@/components/ui/Select';
+import { type Column, Table } from '@/components/ui/Table';
 import { isSuccessGenerationStatus } from '@/constants/domain';
-import { downloadBlobFile } from '@/utils/download';
-import { formatBytes, formatThaiDateTime } from '@/utils/format';
-import type { DocumentFormat } from '@/tokens';
-import { logsApi } from '../api/logs.api';
-import { useGenerationLogs } from '../hooks/useGenerationLogs';
+import { extractErrorMessage } from '@/lib/api/client';
+import type { GenerationLogSummaryDto } from '@/lib/api/types';
+import { formatDateTime } from '@/utils/format';
+import { useGenerationLogPayload, useGenerationLogs } from '../hooks/useGenerationLogs';
 
-export const LogsView: React.FC = () => {
-  const {
-    logs,
-    total,
-    page,
-    setPage,
-    limit,
-    appFilter,
-    setAppFilter,
-    loading,
-    error,
-    refresh,
-  } = useGenerationLogs();
+export function LogsView() {
+  const [templateSlug, setTemplateSlug] = useState('');
+  const [status, setStatus] = useState('');
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [inspectLogId, setInspectLogId] = useState<string | null>(null);
 
-  const metricsQuery = useQuery<LogMetricsDto | null>({
-    queryKey: ['logs', 'metrics'],
-    queryFn: async () => {
-      try {
-        return await logsApi.getMetrics();
-      } catch {
-        return null;
-      }
-    },
+  const logsQuery = useGenerationLogs({
+    templateSlug: templateSlug.trim() || undefined,
+    status: status || undefined,
+    cursor,
+    limit: 50,
   });
 
-  const [errorsOnly, setErrorsOnly] = useState(false);
-  const [inspectPayload, setInspectPayload] = useState<LogPayloadResultDto | null>(null);
-  const [loadingPayloadId, setLoadingPayloadId] = useState<string | null>(null);
-  const [selectedError, setSelectedError] = useState<string | null>(null);
-  const [downloadingLogId, setDownloadingLogId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(
-    null,
-  );
+  const payloadQuery = useGenerationLogPayload(inspectLogId);
 
-  const visibleLogs = useMemo(
-    () => (errorsOnly ? logs.filter((l) => !isSuccessGenerationStatus(l.status)) : logs),
-    [errorsOnly, logs],
-  );
-
-  const metrics = metricsQuery.data;
-  const slaRate =
-    metrics && metrics.totalGenerations > 0
-      ? Math.round((metrics.successfulGenerations / metrics.totalGenerations) * 1000) / 10
-      : 100;
-
-  const handleRefreshAll = async () => {
-    await Promise.all([refresh(), metricsQuery.refetch()]);
-  };
-
-  const handleInspectPayload = async (logId: string) => {
-    setLoadingPayloadId(logId);
-    try {
-      const payload = await logsApi.getPayload(logId);
-      setInspectPayload(payload);
-    } catch (err) {
-      setToast({
-        type: 'error',
-        message: extractErrorMessage(err, 'ไม่สามารถโหลดข้อมูล Payload ได้'),
-      });
-    } finally {
-      setLoadingPayloadId(null);
-    }
-  };
-
-  const handleDownload = async (logId: string) => {
-    setDownloadingLogId(logId);
-    try {
-      const { blob, fileName } = await documentsApi.downloadArtifactFileByLogId(logId);
-      downloadBlobFile(blob, fileName || `artifact-${logId.slice(0, 8)}.pdf`);
-    } catch (err) {
-      setToast({
-        type: 'error',
-        message: extractErrorMessage(err, 'ไม่สามารถดาวน์โหลดเอกสารได้'),
-      });
-    } finally {
-      setDownloadingLogId(null);
-    }
-  };
-
-  const columns: Column<GenerationLogDto>[] = [
+  const columns: Column<GenerationLogSummaryDto>[] = [
+    {
+      header: 'เวลา',
+      accessor: (r) => <span className="font-mono text-[11px]">{formatDateTime(r.createdAt)}</span>,
+    },
+    {
+      header: 'แม่แบบ / รุ่น',
+      accessor: (r) => (
+        <span className="font-mono text-xs text-textPrimary">
+          {r.templateSlug} <span className="text-textMuted">v{r.templateVersionNumber}</span>
+        </span>
+      ),
+    },
+    {
+      header: 'Pipeline / รูปแบบ',
+      accessor: (r) => (
+        <div className="flex items-center gap-1.5">
+          <Badge variant="neutral">{r.pipeline}</Badge>
+          <span className="font-mono text-[11px]">{r.outputFormat}</span>
+        </div>
+      ),
+    },
     {
       header: 'สถานะ',
-      accessor: (item) => {
-        const ok = isSuccessGenerationStatus(item.status);
-        return (
-          <Badge status={ok ? 'success' : 'failed'} dot size="sm">
-            {ok ? 'สำเร็จ' : item.status || 'ล้มเหลว'}
-          </Badge>
-        );
-      },
-      align: 'center',
-    },
-    {
-      header: 'แอปพลิเคชัน (Caller App)',
-      accessor: (item) => (
+      accessor: (r) => (
         <div className="space-y-0.5">
-          <span className="font-mono text-xs text-sky-700 bg-sky-50 px-2 py-0.5 rounded-sm border border-sky-200 inline-block">
-            {item.callerApp || 'direct-portal'}
-          </span>
-          {(item.triggerSource || item.fileSizeBytes) && (
-            <p className="text-[10px] font-mono text-textMuted">
-              {[item.triggerSource, item.fileSizeBytes ? formatBytes(item.fileSizeBytes) : null]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          )}
+          <Badge variant={isSuccessGenerationStatus(r.status) ? 'success' : 'error'}>
+            {r.status}
+          </Badge>
+          {r.errorCode && <p className="text-[10px] font-mono text-red-600">{r.errorCode}</p>}
         </div>
       ),
-      align: 'center',
     },
     {
-      header: 'รูปแบบ',
-      accessor: (item) => (
-        <Badge format={(item.outputFormat?.toLowerCase() || 'pdf') as DocumentFormat} size="sm">
-          {(item.outputFormat || 'pdf').toUpperCase()}
-        </Badge>
-      ),
-      align: 'center',
-    },
-    {
-      header: 'ระยะเวลาประมวลผล',
-      accessor: (item) => (
-        <span className="text-[11px] font-mono text-textMuted flex items-center gap-1 justify-center">
-          <Clock className="w-3 h-3" />
-          <span>{item.durationMs || 0} ms</span>
-        </span>
-      ),
-      align: 'center',
-    },
-    {
-      header: 'วัน-เวลาที่สร้าง',
-      accessor: (item) => (
-        <span className="text-[11px] font-mono text-textMuted">
-          {formatThaiDateTime(item.createdAt)}
-        </span>
-      ),
-    },
-    {
-      header: 'รายละเอียด',
-      accessor: (item) => (
-        <div className="flex items-center justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={Eye}
-            loading={loadingPayloadId === item.id}
-            onClick={() => void handleInspectPayload(item.id)}
-          >
-            Payload
-          </Button>
-
-          {isSuccessGenerationStatus(item.status) && (
-            <Button
-              variant="outline"
-              size="sm"
-              icon={Download}
-              loading={downloadingLogId === item.id}
-              onClick={() => void handleDownload(item.id)}
-            >
-              ดาวน์โหลด
-            </Button>
-          )}
-
-          {item.errorMsg && (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={AlertCircle}
-              onClick={() => setSelectedError(item.errorMsg || '')}
-              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-            >
-              Error
-            </Button>
-          )}
-        </div>
-      ),
+      header: 'ระยะเวลา',
       align: 'right',
+      accessor: (r) => <span className="font-mono text-[11px]">{r.renderDurationMs} ms</span>,
+    },
+    {
+      header: 'Payload',
+      align: 'right',
+      accessor: (r) => (
+        <Button size="sm" variant="ghost" icon={Eye} onClick={() => setInspectLogId(r.id)}>
+          ดู Payload
+        </Button>
+      ),
     },
   ];
 
+  const meta = logsQuery.data?.meta;
+
   return (
     <div className="space-y-4">
-      {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
-
       <PageHeader
-        title="Support Overview & ประวัติเรียกใช้ API (Generation Logs)"
-        description="ตรวจสอบคำขอสร้างเอกสารจากระบบภายนอก วิเคราะห์ Error Trace และเปิดดู Request Payload Snapshot"
+        title="ประวัติการสร้างเอกสาร (Generation Logs)"
+        description="ตรวจสอบประวัติการเรนเดอร์ทุก Pipeline พร้อมดู Input Payload แบบ Audited (Tenant Admin)"
         icon={ListOrdered}
-        iconColor="slate"
-        rightSlot={
-          <div className="flex items-center gap-2">
-            <Link
-              href="/jobs"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-border bg-surface hover:bg-surfaceSubtle text-xs font-medium text-textPrimary transition-colors"
-            >
-              <Layers className="w-3.5 h-3.5 text-sky-600" />
-              <span>คิวงาน (Jobs)</span>
-            </Link>
-            <Link
-              href="/audit"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm border border-border bg-surface hover:bg-surfaceSubtle text-xs font-medium text-textPrimary transition-colors"
-            >
-              <History className="w-3.5 h-3.5 text-indigo-600" />
-              <span>ค้นหา Document Ref</span>
-            </Link>
-          </div>
-        }
       />
 
-      {/* Support SLA Metrics Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatBlock
-          label="คำขอทั้งหมดในโปรเจกต์"
-          value={metrics ? metrics.totalGenerations.toLocaleString() : total.toLocaleString()}
-          category="official"
-          icon={Activity}
-        />
-        <StatBlock
-          label="อัตราสำเร็จ (SLA)"
-          value={`${slaRate}%`}
-          category="financial"
-          icon={CheckCircle2}
-        />
-        <StatBlock
-          label="รายการล้มเหลว (Failures)"
-          value={metrics ? metrics.failedGenerations.toLocaleString() : logs.filter((l) => !isSuccessGenerationStatus(l.status)).length}
-          category="contract"
-          icon={AlertTriangle}
-        />
-        <StatBlock
-          label="เวลาประมวลผลเฉลี่ย"
-          value={`${metrics ? Math.round(metrics.averageDurationMs) : 0} ms`}
-          category="operations"
-          icon={Clock}
-        />
-      </div>
-
-      {error && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-sm flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <Toolbar
-        leftSlot={
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="w-64">
-              <Input
-                placeholder="กรองตาม Caller App (เช่น sales-app)..."
-                icon={Search}
-                value={appFilter}
-                onChange={(e) => {
-                  setAppFilter(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setErrorsOnly((prev) => !prev)}
-              aria-pressed={errorsOnly}
-              className={`px-2.5 py-1.5 rounded-sm text-xs font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                errorsOnly
-                  ? 'bg-red-50 border-red-300 text-red-700'
-                  : 'bg-surface border-border text-textSecondary hover:bg-surfaceSubtle'
-              }`}
-            >
-              <AlertCircle className="w-3.5 h-3.5" />
-              <span>เฉพาะที่มี Error (หน้านี้)</span>
-            </button>
-          </div>
-        }
-        rightSlot={
-          <Button
-            variant="outline"
-            size="sm"
-            icon={RefreshCw}
-            loading={loading || metricsQuery.isFetching}
-            onClick={() => void handleRefreshAll()}
-          >
-            รีเฟรช
-          </Button>
-        }
-      />
-
-      {visibleLogs.length === 0 && !loading ? (
-        <EmptyState
-          icon={ListOrdered}
-          title={errorsOnly ? 'ไม่พบรายการที่ล้มเหลวในหน้านี้' : 'ไม่พบประวัติการสร้างเอกสาร'}
-          description={
-            errorsOnly
-              ? 'คำขอสร้างเอกสารในหน้าปัจจุบันทำงานสำเร็จทั้งหมด'
-              : 'เมื่อมีคำขอสร้างเอกสารผ่าน API ระบบจะบันทึกประวัติการทำงานไว้ที่นี่โดยอัตโนมัติ'
-          }
-        />
-      ) : (
-        <div className="space-y-2">
-          <Table columns={columns} data={visibleLogs} keyExtractor={(l) => l.id} loading={loading} />
-
-          <Pagination
-            currentPage={page}
-            totalItems={total}
-            limit={limit}
-            onPageChange={setPage}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="w-60">
+          <Input
+            label="Template Slug"
+            placeholder="เช่น invoice-standard"
+            value={templateSlug}
+            onChange={(e) => {
+              setTemplateSlug(e.target.value);
+              setCursor(undefined);
+            }}
           />
         </div>
+        <div className="w-44">
+          <Select
+            label="สถานะ"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setCursor(undefined);
+            }}
+            options={[
+              { value: '', label: 'ทั้งหมด' },
+              { value: 'Succeeded', label: 'Succeeded' },
+              { value: 'Failed', label: 'Failed' },
+            ]}
+          />
+        </div>
+        {cursor && (
+          <Button size="sm" variant="outline" icon={RotateCcw} onClick={() => setCursor(undefined)}>
+            กลับหน้าแรก
+          </Button>
+        )}
+      </div>
+
+      <Table
+        columns={columns}
+        data={logsQuery.data?.data ?? []}
+        keyExtractor={(r) => r.id}
+        loading={logsQuery.isLoading}
+        emptyMessage="ยังไม่มีประวัติการสร้างเอกสาร"
+      />
+
+      {meta?.hasMore && meta.nextCursor && (
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            variant="outline"
+            icon={ChevronRight}
+            onClick={() => setCursor(meta.nextCursor ?? undefined)}
+          >
+            โหลดหน้าถัดไป
+          </Button>
+        </div>
       )}
 
       <Modal
-        isOpen={!!inspectPayload}
-        onClose={() => setInspectPayload(null)}
-        title="ชุดข้อมูลที่ส่งเข้ามา (Request Payload Snapshot)"
-        maxWidth="lg"
+        isOpen={Boolean(inspectLogId)}
+        onClose={() => setInspectLogId(null)}
+        title="Generation Input Payload"
+        maxWidth="2xl"
       >
-        <div className="space-y-2">
-          {inspectPayload?.isOffloaded && (
-            <p className="text-[11px] font-mono text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-sm">
-              Offloaded payload resolved from object storage
+        {payloadQuery.isLoading ? (
+          <p className="text-xs text-textMuted">กำลังโหลด Payload...</p>
+        ) : payloadQuery.isError ? (
+          <p className="text-xs text-red-600">
+            {extractErrorMessage(
+              payloadQuery.error,
+              'ไม่สามารถอ่าน Payload ได้ (ต้องใช้สิทธิ์ Tenant Admin)',
+            )}
+          </p>
+        ) : payloadQuery.data?.data ? (
+          <div className="space-y-2">
+            <p className="text-[11px] font-mono text-textMuted">
+              SHA-256: {payloadQuery.data.data.payloadSha256Hex} ·{' '}
+              {payloadQuery.data.data.payloadSizeBytes} bytes
             </p>
-          )}
-          {inspectPayload?.payloadJson ? (
-            <CodeBlock
-              code={(() => {
-                try {
-                  return JSON.stringify(JSON.parse(inspectPayload.payloadJson), null, 2);
-                } catch {
-                  return inspectPayload.payloadJson;
-                }
-              })()}
-              language="json"
-            />
-          ) : (
-            <p className="text-xs text-textMuted py-4 text-center">
-              ไม่พบข้อมูล Payload สำหรับรายการนี้
-            </p>
-          )}
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={!!selectedError}
-        onClose={() => setSelectedError(null)}
-        title="รายละเอียดข้อผิดพลาด (Error Trace)"
-        maxWidth="md"
-      >
-        <div className="p-3 bg-red-50 border border-red-200 rounded-sm text-red-900 text-xs font-mono whitespace-pre-wrap leading-relaxed">
-          {selectedError}
-        </div>
+            <CodeBlock code={payloadQuery.data.data.payloadJson} language="json" />
+          </div>
+        ) : null}
       </Modal>
     </div>
   );
-};
+}

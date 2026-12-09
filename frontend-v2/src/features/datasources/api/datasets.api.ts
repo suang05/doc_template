@@ -1,73 +1,32 @@
-import { apiClient, apiRequestWithMeta } from '@/lib/api/client';
+import { apiClient, buildTypedApiUrl, formatIfMatch } from '@/lib/api/client';
 import type {
   ApiEnvelope,
   CreateDatasetRequest,
   DatasetDto,
-  DryRunDatasetRequest,
-  DryRunDatasetResultDto,
-  ResourceWithETag,
   UpdateDatasetRequest,
 } from '@/lib/api/types';
 
-export type DryRunDatasetPayload = Omit<DryRunDatasetRequest, 'parameters'> & {
-  parameters?: Record<string, unknown> | null;
-};
-
 export const datasetsApi = {
-  getAll: async (): Promise<DatasetDto[]> => {
-    const res = await apiClient<ApiEnvelope<DatasetDto[]>>('/api/v1/datasets', {
-      method: 'GET',
-    });
-    return res.data;
-  },
+  list: () => apiClient<ApiEnvelope<DatasetDto[]>>(buildTypedApiUrl('/api/v1/datasets')),
 
-  getById: async (id: string): Promise<DatasetDto> => {
-    const res = await apiClient<ApiEnvelope<DatasetDto>>(`/api/v1/datasets/${id}`, {
-      method: 'GET',
-    });
-    return res.data;
-  },
-
-  getWithETag: async (id: string): Promise<ResourceWithETag<DatasetDto>> => {
-    const res = await apiRequestWithMeta<ApiEnvelope<DatasetDto>>(`/api/v1/datasets/${id}`, {
-      method: 'GET',
-    });
-    return { ...res, data: res.data.data };
-  },
-
-  create: async (data: CreateDatasetRequest): Promise<DatasetDto> => {
-    const res = await apiClient<ApiEnvelope<DatasetDto>>('/api/v1/datasets', {
+  create: (body: CreateDatasetRequest) =>
+    apiClient<ApiEnvelope<DatasetDto>>(buildTypedApiUrl('/api/v1/datasets'), {
       method: 'POST',
-      body: JSON.stringify(data),
-    });
-    return res.data;
-  },
+      body: JSON.stringify(body),
+    }),
 
-  update: async (
-    id: string,
-    data: UpdateDatasetRequest,
-    ifMatch?: string | null,
-  ): Promise<DatasetDto> => {
-    const res = await apiClient<ApiEnvelope<DatasetDto>>(`/api/v1/datasets/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-      ifMatch,
-    });
-    return res.data;
-  },
+  update: (id: string, version: number, body: UpdateDatasetRequest) =>
+    apiClient<ApiEnvelope<DatasetDto>>(
+      buildTypedApiUrl('/api/v1/datasets/{id}', { pathParams: { id } }),
+      {
+        method: 'PUT',
+        ifMatch: formatIfMatch(version),
+        body: JSON.stringify(body),
+      },
+    ),
 
-  delete: async (id: string, ifMatch?: string | null): Promise<void> => {
-    await apiClient<void>(`/api/v1/datasets/${id}`, {
+  remove: (id: string) =>
+    apiClient<void>(buildTypedApiUrl('/api/v1/datasets/{id}', { pathParams: { id } }), {
       method: 'DELETE',
-      ifMatch,
-    });
-  },
-
-  dryRun: async (data: DryRunDatasetPayload): Promise<DryRunDatasetResultDto> => {
-    const res = await apiClient<ApiEnvelope<DryRunDatasetResultDto>>('/api/v1/datasets/dry-run', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-    return res.data;
-  },
+    }),
 };

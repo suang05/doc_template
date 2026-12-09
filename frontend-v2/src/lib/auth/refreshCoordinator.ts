@@ -1,24 +1,26 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { encode, getToken, type JWT } from 'next-auth/jwt';
-import { decodeBackendJwt, jwtRole } from './jwt';
+import type { ApiEnvelope, AuthTokensDto } from '@/lib/api/types';
+import { decodeBackendJwt } from './jwt';
+import { InMemoryRefreshLock, type IRefreshLock } from './refreshLock';
 
-export const ACTIVE_PROJECT_COOKIE = 'smk_active_project_id';
-export const STANDARD_SESSION_COOKIE = 'authjs.session-token';
-export const SECURE_SESSION_COOKIE = '__Secure-authjs.session-token';
+export const ACTIVE_TENANT_COOKIE = 'smk_active_tenant_id';
+const STANDARD_SESSION_COOKIE = 'authjs.session-token';
+const SECURE_SESSION_COOKIE = '__Secure-authjs.session-token';
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 const DEFAULT_REPLAY_GRACE_MS = 3000;
 
-export const BACKEND_INTERNAL_URL =
-  process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+export function getBackendInternalUrl(): string {
+  return process.env.API_INTERNAL_URL || 'http://localhost:8080';
+}
 
 export interface RotatedBackendTokens {
   accessToken: string;
   refreshToken: string;
-  expiresIn: number;
+  expiresInSeconds: number;
   exp: number;
-  systemRole: string | null;
-  projectId: string | null;
-  role: string | null;
+  displayName: string;
+  systemRole: string;
 }
 
 interface RefreshCoordinatorOptions {
@@ -26,54 +28,37 @@ interface RefreshCoordinatorOptions {
   replayGraceMs?: number;
 }
 
-interface RecentRefreshEntry {
-  result: RotatedBackendTokens;
-  expiresAtMs: number;
-}
+const GLOBAL_LOCK_SYMBOL = Symbol.for('smk.doc.auth.refreshLock');
 
-interface GlobalRefreshStore {
-  inFlight: Map<string, Promise<RotatedBackendTokens>>;
-  recent: Map<string, RecentRefreshEntry>;
-}
-
-const GLOBAL_STORE_SYMBOL = Symbol.for('smk.doc.auth.refreshCoordinator');
-
-function getStore(): GlobalRefreshStore {
-  const g = globalThis as Record<symbol, GlobalRefreshStore | undefined>;
-  if (!g[GLOBAL_STORE_SYMBOL]) {
-    g[GLOBAL_STORE_SYMBOL] = {
-      inFlight: new Map(),
-      recent: new Map(),
-    };
+function getRefreshLock(): IRefreshLock<RotatedBackendTokens> {
+  const g = globalThis as Record<symbol, IRefreshLock<RotatedBackendTokens> | undefined>;
+  if (!g[GLOBAL_LOCK_SYMBOL]) {
+    g[GLOBAL_LOCK_SYMBOL] = new InMemoryRefreshLock<RotatedBackendTokens>();
   }
-  return g[GLOBAL_STORE_SYMBOL];
+  return g[GLOBAL_LOCK_SYMBOL];
 }
 
 export function resetRefreshCoordinator(): void {
-  const store = getStore();
-  store.inFlight.clear();
-  store.recent.clear();
+  getRefreshLock().clear();
 }
 
-export function getAuthSecret(): string {
+function getAuthSecret(): string {
   return process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || '';
 }
 
-interface BackendRefreshEnvelope {
-  data?: {
-    accessToken?: string;
-    refreshToken?: string;
-    expiresIn?: number;
-  } | null;
-  accessToken?: string;
-  refreshToken?: string;
-  expiresIn?: number;
+export function resolveCookieSecure(req: NextRequest): boolean {
+  if (process.env.AUTH_COOKIE_SECURE === 'false') {
+    return false;
+  }
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const isHttps = req.nextUrl.protocol === 'https:' || forwardedProto === 'https';
+  return process.env.NODE_ENV === 'production' || isHttps;
 }
 
 /**
  * Coordinates single-flight refresh token rotation per incoming refresh token.
- * Concurrent 401 requests or overlapping Auth.js jwt() callbacks share one backend call,
- * avoiding false TokenReuseCompromiseException revocations.
+ * Concurrent 401 requests coalesce into one backend POST /api/v1/auth/refresh call,
+ * preventing false family revocation under token rotation.
  */
 export async function rotateBackendRefreshToken(
   refreshToken: string,
@@ -84,27 +69,11 @@ export async function rotateBackendRefreshToken(
     throw new Error('Refresh token is missing');
   }
 
-  const store = getStore();
-  const nowMs = Date.now();
   const graceMs = options.replayGraceMs ?? DEFAULT_REPLAY_GRACE_MS;
-
-  const recent = store.recent.get(trimmedToken);
-  if (recent && recent.expiresAtMs > nowMs) {
-    return recent.result;
-  }
-  if (recent) {
-    store.recent.delete(trimmedToken);
-  }
-
-  const existing = store.inFlight.get(trimmedToken);
-  if (existing) {
-    return existing;
-  }
-
   const fetchImpl = options.fetchImpl ?? fetch;
 
-  const refreshPromise = (async (): Promise<RotatedBackendTokens> => {
-    const response = await fetchImpl(`${BACKEND_INTERNAL_URL}/api/v1/auth/refresh`, {
+  return getRefreshLock().execute(trimmedToken, graceMs, async () => {
+    const response = await fetchImpl(`${getBackendInternalUrl()}/api/v1/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: trimmedToken }),
@@ -115,49 +84,25 @@ export async function rotateBackendRefreshToken(
       throw new Error(`Refresh failed with HTTP ${response.status}`);
     }
 
-    const json = (await response.json()) as BackendRefreshEnvelope;
-    const payloadData = json.data ?? undefined;
-    const accessToken = payloadData?.accessToken ?? json.accessToken;
-    const nextRefreshToken = payloadData?.refreshToken ?? json.refreshToken ?? trimmedToken;
-    const expiresIn = payloadData?.expiresIn ?? json.expiresIn ?? 900;
-
-    if (!accessToken) {
+    const json = (await response.json()) as ApiEnvelope<AuthTokensDto>;
+    const payload = json.data;
+    if (!payload?.accessToken) {
       throw new Error('Refresh response missing accessToken');
     }
 
-    const decoded = decodeBackendJwt(accessToken);
-    const exp = decoded?.exp ?? Math.floor(Date.now() / 1000) + expiresIn;
+    const decoded = decodeBackendJwt(payload.accessToken);
+    const expiresInSeconds = payload.expiresInSeconds || 900;
+    const exp = decoded?.exp ?? Math.floor(Date.now() / 1000) + expiresInSeconds;
 
-    const result: RotatedBackendTokens = {
-      accessToken,
-      refreshToken: nextRefreshToken,
-      expiresIn,
+    return {
+      accessToken: payload.accessToken,
+      refreshToken: payload.refreshToken || trimmedToken,
+      expiresInSeconds,
       exp,
-      systemRole: decoded?.SystemRole ?? null,
-      projectId: decoded?.ProjectId ?? null,
-      role: decoded ? jwtRole(decoded) : null,
+      displayName: payload.user?.displayName ?? decoded?.name ?? '',
+      systemRole: payload.user?.systemRole ?? decoded?.system_role ?? 'User',
     };
-
-    if (graceMs > 0) {
-      if (store.recent.size > 500) {
-        const oldestKey = store.recent.keys().next().value;
-        if (oldestKey) store.recent.delete(oldestKey);
-      }
-      store.recent.set(trimmedToken, {
-        result,
-        expiresAtMs: Date.now() + graceMs,
-      });
-    }
-
-    return result;
-  })();
-
-  store.inFlight.set(trimmedToken, refreshPromise);
-  try {
-    return await refreshPromise;
-  } finally {
-    store.inFlight.delete(trimmedToken);
-  }
+  });
 }
 
 export interface ResolvedSessionJwt {
@@ -171,22 +116,30 @@ export function applyRotatedTokens(token: JWT, rotated: RotatedBackendTokens): J
     backendToken: rotated.accessToken,
     refreshToken: rotated.refreshToken,
     backendTokenExp: rotated.exp,
-    systemRole: rotated.systemRole ?? token.systemRole ?? null,
-    projectId: rotated.projectId ?? token.projectId ?? null,
-    role: rotated.role ?? token.role ?? null,
+    displayName: rotated.displayName || token.displayName,
+    systemRole: rotated.systemRole || token.systemRole,
     error: null,
   };
 }
 
-export function bffProblemJson(status: number, title: string, detail: string): NextResponse {
+export function bffProblemJson(
+  status: number,
+  title: string,
+  detail: string,
+  errorCode = 'BFF_ERROR',
+): NextResponse {
   return NextResponse.json(
     {
-      type: `https://httpstatuses.io/${status}`,
+      type: `https://docs.smk-doc.local/errors/${errorCode.toLowerCase()}`,
       title,
       status,
       detail,
+      errorCode,
     },
-    { status },
+    {
+      status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    },
   );
 }
 
@@ -218,6 +171,7 @@ export async function attachSessionCookie(
   response: NextResponse,
   cookieName: string,
   updatedToken: JWT,
+  secure?: boolean,
 ): Promise<boolean> {
   const secret = getAuthSecret();
   if (!secret) return false;
@@ -229,7 +183,7 @@ export async function attachSessionCookie(
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
 
-  const isSecure = cookieName.startsWith('__Secure-');
+  const isSecure = secure ?? cookieName.startsWith('__Secure-');
   response.cookies.set(cookieName, encoded, {
     httpOnly: true,
     sameSite: 'lax',
@@ -243,5 +197,5 @@ export async function attachSessionCookie(
 export function clearSessionCookies(response: NextResponse): void {
   response.cookies.delete(STANDARD_SESSION_COOKIE);
   response.cookies.delete(SECURE_SESSION_COOKIE);
-  response.cookies.delete(ACTIVE_PROJECT_COOKIE);
+  response.cookies.delete(ACTIVE_TENANT_COOKIE);
 }

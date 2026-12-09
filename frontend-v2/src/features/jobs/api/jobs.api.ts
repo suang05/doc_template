@@ -1,99 +1,43 @@
-import { apiClient, apiClientBlob, apiRequestWithMeta } from '@/lib/api/client';
-import { parseRetryAfterSeconds } from '@/lib/api/problemDetails';
+import { apiClient, apiClientBlob, buildTypedApiUrl } from '@/lib/api/client';
 import type {
   ApiEnvelope,
-  CreateDocumentJobRequest,
-  DocumentJobItemDto,
-  DocumentJobResultDto,
-  PagedEnvelope,
-  ResourceWithETag,
+  CursorPagedEnvelope,
+  DocumentJobDetailDto,
+  DocumentJobStatusDto,
+  DocumentJobSummaryDto,
+  EnqueueDocumentJobRequest,
 } from '@/lib/api/types';
 
-export interface DocumentJobResource extends ResourceWithETag<DocumentJobResultDto> {
-  retryAfterSeconds?: number;
-}
-
 export const jobsApi = {
-  async listJobs(params?: {
-    status?: string;
-    cursor?: string | null;
-    limit?: number;
-  }): Promise<PagedEnvelope<DocumentJobResultDto>> {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set('status', params.status);
-    if (params?.cursor) qs.set('cursor', params.cursor);
-    if (params?.limit) qs.set('limit', String(params.limit));
-    const query = qs.toString();
-    return apiClient<PagedEnvelope<DocumentJobResultDto>>(
-      `/api/v1/document-jobs${query ? `?${query}` : ''}`,
-      { method: 'GET' },
-    );
-  },
+  list: (params?: { status?: string; cursor?: string; limit?: number }) =>
+    apiClient<CursorPagedEnvelope<DocumentJobSummaryDto>>(
+      buildTypedApiUrl('/api/v1/document-jobs', { query: params }),
+    ),
 
-  async getJobWithETag(jobId: string): Promise<DocumentJobResource> {
-    const res = await apiRequestWithMeta<ApiEnvelope<DocumentJobResultDto>>(
-      `/api/v1/document-jobs/${jobId}`,
-      { method: 'GET' },
-    );
-    return {
-      ...res,
-      data: res.data.data,
-      retryAfterSeconds: parseRetryAfterSeconds(res.headers.get('retry-after')),
-    };
-  },
+  getById: (id: string) =>
+    apiClient<ApiEnvelope<DocumentJobDetailDto>>(
+      buildTypedApiUrl('/api/v1/document-jobs/{id}', { pathParams: { id } }),
+    ),
 
-  async createJob(
-    request: CreateDocumentJobRequest,
-    idempotencyKey?: string,
-  ): Promise<DocumentJobResource> {
-    const res = await apiRequestWithMeta<ApiEnvelope<DocumentJobResultDto>>(
-      '/api/v1/document-jobs',
-      {
-        method: 'POST',
-        body: JSON.stringify(request),
-        idempotencyKey: idempotencyKey || crypto.randomUUID(),
-      },
-    );
-    return {
-      ...res,
-      data: res.data.data,
-      retryAfterSeconds: parseRetryAfterSeconds(res.headers.get('retry-after')),
-    };
-  },
+  enqueue: (body: EnqueueDocumentJobRequest, idempotencyKey: string) =>
+    apiClient<ApiEnvelope<DocumentJobStatusDto>>(buildTypedApiUrl('/api/v1/document-jobs'), {
+      method: 'POST',
+      idempotencyKey,
+      body: JSON.stringify(body),
+    }),
 
-  async listJobItems(jobId: string): Promise<DocumentJobItemDto[]> {
-    const res = await apiClient<ApiEnvelope<DocumentJobItemDto[]>>(
-      `/api/v1/document-jobs/${jobId}/items`,
-      { method: 'GET' },
-    );
-    return res.data;
-  },
+  cancel: (id: string) =>
+    apiClient<ApiEnvelope<DocumentJobStatusDto>>(
+      buildTypedApiUrl('/api/v1/document-jobs/{id}:cancel', { pathParams: { id } }),
+      { method: 'POST' },
+    ),
 
-  async downloadResult(jobId: string): Promise<{ blob: Blob; fileName?: string | null }> {
-    return apiClientBlob(`/api/v1/document-jobs/${jobId}/result`, {
-      method: 'GET',
-    });
-  },
+  retry: (id: string) =>
+    apiClient<ApiEnvelope<DocumentJobStatusDto>>(
+      buildTypedApiUrl('/api/v1/document-jobs/{id}:retry', { pathParams: { id } }),
+      { method: 'POST' },
+    ),
 
-  async cancelJob(jobId: string, ifMatch?: string | null): Promise<DocumentJobResource> {
-    const res = await apiRequestWithMeta<ApiEnvelope<DocumentJobResultDto>>(
-      `/api/v1/document-jobs/${jobId}:cancel`,
-      {
-        method: 'POST',
-        ifMatch,
-      },
-    );
-    return { ...res, data: res.data.data };
-  },
-
-  async retryJob(jobId: string, ifMatch?: string | null): Promise<DocumentJobResource> {
-    const res = await apiRequestWithMeta<ApiEnvelope<DocumentJobResultDto>>(
-      `/api/v1/document-jobs/${jobId}:retry`,
-      {
-        method: 'POST',
-        ifMatch,
-      },
-    );
-    return { ...res, data: res.data.data };
-  },
+  downloadArchive: (id: string) =>
+    apiClientBlob(buildTypedApiUrl('/api/v1/document-jobs/{id}/archive', { pathParams: { id } })),
 };

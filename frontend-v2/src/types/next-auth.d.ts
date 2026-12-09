@@ -2,14 +2,14 @@ import type { DefaultSession } from 'next-auth';
 
 declare module 'next-auth' {
   interface User {
-    role: string | null;
-    systemRole?: string | null;
-    projectId: string | null;
-    firstName: string;
-    lastName: string;
+    displayName: string;
+    systemRole: string;
+    tenantId: string | null;
+    tenantRole: string | null;
+    tenantName: string | null;
     backendToken: string;
     backendTokenExp: number;
-    refreshToken?: string | null;
+    refreshToken: string | null;
   }
 
   interface Session {
@@ -17,11 +17,11 @@ declare module 'next-auth' {
     error?: 'RefreshAccessTokenError' | null;
     user: {
       id: string;
-      role: string | null;
-      systemRole?: string | null;
-      projectId: string | null;
-      firstName: string;
-      lastName: string;
+      displayName: string;
+      systemRole: string;
+      tenantId: string | null;
+      tenantRole: string | null;
+      tenantName: string | null;
     } & DefaultSession['user'];
   }
 }
@@ -30,13 +30,12 @@ declare module 'next-auth/jwt' {
   interface JWT {
     backendToken: string;
     backendTokenExp: number;
-    refreshToken?: string | null;
+    refreshToken: string | null;
     error?: 'RefreshAccessTokenError' | null;
-    role: string | null;
-    systemRole?: string | null;
-    projectId: string | null;
-    firstName: string;
-    lastName: string;
+    displayName: string;
+    systemRole: string;
+    tenantId: string | null;
+    tenantRole: string | null;
+    tenantName: string | null;
   }
 }
-

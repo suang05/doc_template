@@ -25,5 +25,6 @@ fi
 
 if printf '%s\n' "$STAGED" | grep -Eq '^frontend-v2/.*\.(ts|tsx|mts|mjs|js|jsx)$'; then
   npm --prefix frontend-v2 run typecheck
-  npm --prefix frontend-v2 run lint -- --max-warnings=0
+  npm --prefix frontend-v2 run lint:biome
+  npm --prefix frontend-v2 run lint:next
 fi
