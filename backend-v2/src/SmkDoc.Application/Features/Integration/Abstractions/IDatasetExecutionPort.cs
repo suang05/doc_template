@@ -11,7 +11,6 @@ public interface IDatasetExecutionPort
         CancellationToken ct);
 
     Task<DatasetCacheDescriptor?> FindDescriptorByAliasAsync(
-        Guid tenantId,
         string datasetAlias,
         CancellationToken ct);
 }

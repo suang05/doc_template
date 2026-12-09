@@ -159,7 +159,7 @@ public sealed class DataBindingEngine(
         Dictionary<string, object?> parameters,
         CancellationToken ct)
     {
-        var descriptor = await datasetExecutionPort.FindDescriptorByAliasAsync(tenantId, alias, ct);
+        var descriptor = await datasetExecutionPort.FindDescriptorByAliasAsync(alias, ct);
         if (descriptor is null || descriptor.CacheTtlSeconds <= 0)
         {
             var uncached = await datasetExecutionPort.ExecuteByAliasAsync(tenantId, alias, parameters, ct);

@@ -16,5 +16,4 @@ public static class AuthClaimTypes
 
     public const string SmartScheme = "SmartAuth";
     public const string ApiKeyScheme = "ApiKey";
-    public const string BearerScheme = "Bearer";
 }

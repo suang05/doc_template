@@ -671,6 +671,174 @@ public sealed partial class ArchitectureFirewallTests
         Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
     }
 
+    [Fact]
+    public void Rule19_Application_Port_Interface_Methods_Must_Have_Production_Call_Sites()
+    {
+        var srcRoot = LocateBackendSrcDirectory();
+        var sourceFiles = EnumerateProductionCSharpFiles(srcRoot)
+            .Select(path => (Path: path, Content: File.ReadAllText(path)))
+            .ToList();
+
+        var portInterfaces = ApplicationAssembly.GetTypes()
+            .Where(t => t.IsInterface && t.IsPublic && !t.IsGenericTypeDefinition)
+            .OrderBy(t => t.FullName, StringComparer.Ordinal);
+
+        var violations = new List<string>();
+        foreach (var iface in portInterfaces)
+        {
+            var methods = iface.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(m => !m.IsSpecialName)
+                .ToList();
+
+            var declarationPattern = new Regex($@"\binterface\s+{Regex.Escape(iface.Name)}\b", RegexOptions.Compiled);
+            var implementationPattern = new Regex($@":[^\{{\r\n]*\b{Regex.Escape(iface.Name)}\b", RegexOptions.Compiled);
+            var consumerFiles = sourceFiles
+                .Where(f => !declarationPattern.IsMatch(f.Content) && !implementationPattern.IsMatch(f.Content))
+                .ToList();
+
+            foreach (var method in methods)
+            {
+                var callPattern = new Regex($@"\.\s*{Regex.Escape(method.Name)}\s*(?:\(|<)", RegexOptions.Compiled);
+                var hasProductionCall = consumerFiles.Any(f => callPattern.IsMatch(f.Content));
+                if (!hasProductionCall)
+                {
+                    violations.Add($"{iface.Name}.{method.Name} has no production call site in src/");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    [Fact]
+    public void Rule20_Registered_Di_Services_Must_Have_Production_Consumers()
+    {
+        var srcRoot = LocateBackendSrcDirectory();
+        var sourceFiles = EnumerateProductionCSharpFiles(srcRoot)
+            .Select(path => (Path: path, FileName: Path.GetFileName(path), Content: File.ReadAllText(path)))
+            .ToList();
+
+        var consumedTypeNames = CollectProductionConsumedServiceNames(sourceFiles);
+        var frameworkHooks = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "IHostedService",
+            "IMiddleware",
+            "IExceptionHandler",
+            "IPipelineBehavior",
+            "ISaveChangesInterceptor",
+            "IHealthCheck",
+            "IValidateOptions",
+            "IOpenApiOperationTransformer",
+            "IOpenApiDocumentTransformer",
+            "IAuthorizationHandler",
+            "IAuthorizationMiddlewareResultHandler",
+            "IFusionCacheBackplane",
+            "IAsyncActionFilter",
+            "IAsyncResultFilter",
+            "IConfigureOptions",
+            "TenantRlsTransactionInterceptor",
+            "TenantWriteEnforcementInterceptor",
+            "OutboxSaveChangesInterceptor",
+            "AuditSaveChangesInterceptor",
+            "IdempotencySaveChangesInterceptor",
+        };
+
+        var violations = new List<string>();
+        foreach (var extFile in sourceFiles.Where(f => f.FileName.EndsWith("ServiceExtensions.cs", StringComparison.Ordinal)))
+        {
+            foreach (Match match in DiRegistrationRegex().Matches(extFile.Content))
+            {
+                var serviceName = match.Groups[1].Value;
+                var hasImplArg = match.Groups[2].Success && !string.IsNullOrWhiteSpace(match.Groups[2].Value);
+
+                if (frameworkHooks.Contains(serviceName))
+                {
+                    continue;
+                }
+
+                // Concrete self-registration forwarded to one or more interface registrations in the same composition file
+                var looksLikeInterface = serviceName.Length >= 2 && serviceName[0] == 'I' && char.IsUpper(serviceName[1]);
+                if (!hasImplArg
+                    && !looksLikeInterface
+                    && extFile.Content.Contains($"GetRequiredService<{serviceName}>()", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!consumedTypeNames.Contains(serviceName))
+                {
+                    violations.Add($"{extFile.FileName}: registered DI service '{serviceName}' has no production consumer in src/");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, $"Violations: {string.Join("; ", violations)}");
+    }
+
+    private static HashSet<string> CollectProductionConsumedServiceNames(
+        List<(string Path, string FileName, string Content)> sourceFiles)
+    {
+        var consumed = new HashSet<string>(StringComparer.Ordinal);
+        Assembly[] prodAssemblies =
+        [
+            DomainAssembly,
+            ApplicationAssembly,
+            InfrastructureAssembly,
+            ApiAssembly,
+            WorkerAssembly,
+            MigratorAssembly,
+        ];
+
+        foreach (var type in prodAssemblies.SelectMany(a => a.GetTypes()))
+        {
+            if (!type.IsClass || type.Name.EndsWith("ServiceExtensions", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                foreach (var param in ctor.GetParameters())
+                {
+                    AddConsumedTypeNames(param.ParameterType, consumed);
+                }
+            }
+
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                foreach (var param in method.GetParameters())
+                {
+                    AddConsumedTypeNames(param.ParameterType, consumed);
+                }
+            }
+        }
+
+        foreach (var file in sourceFiles.Where(f => !f.FileName.EndsWith("ServiceExtensions.cs", StringComparison.Ordinal)))
+        {
+            foreach (Match match in ServiceLocatorLookupRegex().Matches(file.Content))
+            {
+                consumed.Add(match.Groups[1].Value);
+            }
+        }
+
+        return consumed;
+    }
+
+    private static void AddConsumedTypeNames(Type type, HashSet<string> consumed)
+    {
+        var baseName = type.Name;
+        var tickIndex = baseName.IndexOf('`', StringComparison.Ordinal);
+        consumed.Add(tickIndex > 0 ? baseName[..tickIndex] : baseName);
+
+        if (type.IsGenericType)
+        {
+            foreach (var arg in type.GetGenericArguments())
+            {
+                AddConsumedTypeNames(arg, consumed);
+            }
+        }
+    }
+
     private static void CollectUnwrappedRlsQueryViolations(string infraRoot, string filePath, List<string> violations)
     {
         var lines = File.ReadAllLines(filePath);
@@ -780,6 +948,12 @@ public sealed partial class ArchitectureFirewallTests
 
     [GeneratedRegex(@"^\s*(?:public|private|internal|protected|async)\s+.*(?:Task|ValueTask).*\(", RegexOptions.Compiled)]
     private static partial Regex MethodSignatureRegex();
+
+    [GeneratedRegex(@"\.Add(?:Scoped|Singleton|Transient|HttpClient)<\s*([A-Za-z0-9_]+)(?:\s*,\s*([A-Za-z0-9_]+))?\s*>", RegexOptions.Compiled)]
+    private static partial Regex DiRegistrationRegex();
+
+    [GeneratedRegex(@"Get(?:Required)?Services?<\s*([A-Za-z0-9_]+)\s*>", RegexOptions.Compiled)]
+    private static partial Regex ServiceLocatorLookupRegex();
 
     private static string FormatViolations(TestResult result) =>
         $"Violations: {string.Join(", ", result.FailingTypeNames ?? [])}";

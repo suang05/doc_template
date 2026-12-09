@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using SmkDoc.Api.Security;
 using SmkDoc.Application.Common.Exceptions;
 
 namespace SmkDoc.Api.Middleware;
@@ -62,7 +63,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
         await httpContext.Response.WriteAsJsonAsync(
             problem,
             options: null,
-            contentType: "application/problem+json",
+            contentType: ProblemDetailsWriter.ProblemJsonMediaType,
             cancellationToken: cancellationToken);
         return true;
     }
@@ -81,7 +82,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
                 return new ClassifiedError
                 {
                     StatusCode = StatusCodes.Status504GatewayTimeout,
-                    ErrorCode = "GATEWAY_TIMEOUT",
+                    ErrorCode = PlatformErrorCodes.GatewayTimeout,
                     Title = "Gateway Timeout",
                     Detail = "An upstream dependency timed out before completing the request.",
                     RetryPolicy = WorkerRetryPolicy.Transient,
@@ -91,7 +92,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             return new ClassifiedError
             {
                 StatusCode = StatusCodes.Status500InternalServerError,
-                ErrorCode = "INTERNAL_ERROR",
+                ErrorCode = PlatformErrorCodes.InternalError,
                 Title = "Internal Server Error",
                 Detail = "An unexpected error occurred.",
                 RetryPolicy = WorkerRetryPolicy.Transient,
@@ -105,7 +106,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
                 return new ClassifiedError
                 {
                     StatusCode = StatusCodes.Status413PayloadTooLarge,
-                    ErrorCode = "PAYLOAD_TOO_LARGE",
+                    ErrorCode = PlatformErrorCodes.PayloadTooLarge,
                     Title = "Payload Too Large",
                     Detail = "The request payload exceeds the maximum permitted size.",
                     RetryPolicy = WorkerRetryPolicy.Terminal,
@@ -117,7 +118,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
                 return new ClassifiedError
                 {
                     StatusCode = StatusCodes.Status415UnsupportedMediaType,
-                    ErrorCode = "UNSUPPORTED_MEDIA_TYPE",
+                    ErrorCode = PlatformErrorCodes.UnsupportedMediaType,
                     Title = "Unsupported Media Type",
                     Detail = "The request Content-Type is not supported for this endpoint.",
                     RetryPolicy = WorkerRetryPolicy.Terminal,
@@ -127,7 +128,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             return new ClassifiedError
             {
                 StatusCode = StatusCodes.Status400BadRequest,
-                ErrorCode = "MALFORMED_REQUEST",
+                ErrorCode = PlatformErrorCodes.MalformedRequest,
                 Title = "Malformed Request",
                 Detail = "The HTTP request payload could not be parsed.",
                 RetryPolicy = WorkerRetryPolicy.Terminal,
@@ -144,7 +145,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             return new ClassifiedError
             {
                 StatusCode = StatusCodes.Status400BadRequest,
-                ErrorCode = "MALFORMED_REQUEST",
+                ErrorCode = PlatformErrorCodes.MalformedRequest,
                 Title = "Malformed Request",
                 Detail = "The JSON request body is syntactically invalid.",
                 RetryPolicy = WorkerRetryPolicy.Terminal,
@@ -164,7 +165,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
             return new ClassifiedError
             {
                 StatusCode = StatusCodes.Status413PayloadTooLarge,
-                ErrorCode = "PAYLOAD_TOO_LARGE",
+                ErrorCode = PlatformErrorCodes.PayloadTooLarge,
                 Title = "Payload Too Large",
                 Detail = "The multipart request payload exceeds the maximum permitted size.",
                 RetryPolicy = WorkerRetryPolicy.Terminal,
@@ -174,7 +175,7 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
         return new ClassifiedError
         {
             StatusCode = StatusCodes.Status400BadRequest,
-            ErrorCode = "MALFORMED_REQUEST",
+            ErrorCode = PlatformErrorCodes.MalformedRequest,
             Title = "Malformed Request",
             Detail = "The multipart request payload is malformed or incomplete.",
             RetryPolicy = WorkerRetryPolicy.Terminal,

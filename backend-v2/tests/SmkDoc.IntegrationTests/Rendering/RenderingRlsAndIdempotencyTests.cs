@@ -443,7 +443,7 @@ public sealed class RenderingRlsAndIdempotencyTests(PostgresIntegrationFixture f
             await using var db = fixture.CreateAppDbContext(ctx);
             var reader = new CachedPublishedTemplateReader(db, hybridCache);
 
-            Assert.Null(await reader.GetVersionByIdAsync(tenant.Id.Value, tplId.Value, 1, CancellationToken.None));
+            Assert.Null(await reader.GetVersionByIdAsync(tplId.Value, 1, CancellationToken.None));
             Assert.Null(await reader.GetPublishedBySlugAsync(tenant.Id.Value, "draft-only", explicitVersion: 1, CancellationToken.None));
         }
     }
@@ -590,8 +590,5 @@ public sealed class RenderingRlsAndIdempotencyTests(PostgresIntegrationFixture f
             _objects.TryRemove(objectKey, out _);
             return Task.CompletedTask;
         }
-
-        public Task<bool> ExistsAsync(string objectKey, CancellationToken ct) =>
-            Task.FromResult(_objects.ContainsKey(objectKey));
     }
 }

@@ -62,28 +62,33 @@ public static class PresentationServiceExtensions
 
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemDetailsAuthorizationHandler>();
 
+        const string superAdminRole = "SuperAdmin";
+        const string tenantAdminRole = "Admin";
+        const string authorRole = "Author";
+        const string readWriteScope = "ReadWrite";
+
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthorizationPolicies.AuthenticatedPortalUser, p => p
                 .RequireAuthenticatedUser()
                 .RequireClaim(AuthClaimTypes.AuthChannel, AuthClaimTypes.PortalJwtChannel))
             .AddPolicy(AuthorizationPolicies.RequireSuperAdmin, p => p
                 .RequireClaim(AuthClaimTypes.AuthChannel, AuthClaimTypes.PortalJwtChannel)
-                .RequireRole("SuperAdmin"))
+                .RequireRole(superAdminRole))
             .AddPolicy(AuthorizationPolicies.RequireTenantAdmin, p => p
                 .RequireClaim(AuthClaimTypes.AuthChannel, AuthClaimTypes.PortalJwtChannel)
-                .RequireRole("Admin", "SuperAdmin"))
+                .RequireRole(tenantAdminRole, superAdminRole))
             .AddPolicy(AuthorizationPolicies.CanManageTemplates, p => p
                 .RequireAssertion(ctx =>
-                    HasPortalRole(ctx.User, "Admin", "Author", "SuperAdmin")
-                    || HasApiKeyScope(ctx.User, "ReadWrite")))
+                    HasPortalRole(ctx.User, tenantAdminRole, authorRole, superAdminRole)
+                    || HasApiKeyScope(ctx.User, readWriteScope)))
             .AddPolicy(AuthorizationPolicies.CanManageDatasets, p => p
                 .RequireAssertion(ctx =>
-                    HasPortalRole(ctx.User, "Admin", "Author", "SuperAdmin")
-                    || HasApiKeyScope(ctx.User, "ReadWrite")))
+                    HasPortalRole(ctx.User, tenantAdminRole, authorRole, superAdminRole)
+                    || HasApiKeyScope(ctx.User, readWriteScope)))
             .AddPolicy(AuthorizationPolicies.CanGenerateDocuments, p => p
                 .RequireAssertion(ctx =>
-                    HasPortalRole(ctx.User, "Admin", "Author", "Viewer", "SuperAdmin")
-                    || HasApiKeyScope(ctx.User, "ReadWrite", "ReadOnly")));
+                    HasPortalRole(ctx.User, tenantAdminRole, authorRole, "Viewer", superAdminRole)
+                    || HasApiKeyScope(ctx.User, readWriteScope, "ReadOnly")));
 
         services.AddOpenApi("v1", options =>
         {

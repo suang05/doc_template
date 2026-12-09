@@ -4,11 +4,14 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using SmkDoc.Application.Common.Exceptions;
 
 namespace SmkDoc.Api.Security;
 
 internal static class ProblemDetailsWriter
 {
+    internal const string ProblemJsonMediaType = "application/problem+json";
+
     public static Task WriteUnauthorizedAsync(HttpContext context, string detail)
     {
         if (!context.Response.HasStarted)
@@ -16,11 +19,11 @@ internal static class ProblemDetailsWriter
             context.Response.Headers.WWWAuthenticate = "Bearer, ApiKey";
         }
 
-        return WriteAsync(context, StatusCodes.Status401Unauthorized, "UNAUTHORIZED", "Unauthorized", detail);
+        return WriteAsync(context, StatusCodes.Status401Unauthorized, PlatformErrorCodes.Unauthorized, "Unauthorized", detail);
     }
 
     public static Task WriteForbiddenAsync(HttpContext context, string detail) =>
-        WriteAsync(context, StatusCodes.Status403Forbidden, "FORBIDDEN", "Forbidden", detail);
+        WriteAsync(context, StatusCodes.Status403Forbidden, PlatformErrorCodes.Forbidden, "Forbidden", detail);
 
     public static Task WriteTooManyRequestsAsync(HttpContext context, int retryAfterSeconds)
     {
@@ -32,7 +35,7 @@ internal static class ProblemDetailsWriter
         return WriteAsync(
             context,
             StatusCodes.Status429TooManyRequests,
-            "RATE_LIMIT_EXCEEDED",
+            PlatformErrorCodes.RateLimitExceeded,
             "Too Many Requests",
             "Rate limit exceeded. Retry after the indicated delay.");
     }
@@ -49,31 +52,31 @@ internal static class ProblemDetailsWriter
         var (errorCode, title, detail) = statusCode switch
         {
             StatusCodes.Status404NotFound => (
-                "NOT_FOUND",
+                PlatformErrorCodes.NotFound,
                 "Not Found",
                 "The requested endpoint or resource was not found."),
             StatusCodes.Status405MethodNotAllowed => (
-                "METHOD_NOT_ALLOWED",
+                PlatformErrorCodes.MethodNotAllowed,
                 "Method Not Allowed",
                 "The HTTP method is not supported for this endpoint."),
             StatusCodes.Status413PayloadTooLarge => (
-                "PAYLOAD_TOO_LARGE",
+                PlatformErrorCodes.PayloadTooLarge,
                 "Payload Too Large",
                 "The request payload exceeds the maximum permitted size."),
             StatusCodes.Status415UnsupportedMediaType => (
-                "UNSUPPORTED_MEDIA_TYPE",
+                PlatformErrorCodes.UnsupportedMediaType,
                 "Unsupported Media Type",
                 "The request Content-Type is not supported for this endpoint."),
             StatusCodes.Status400BadRequest => (
-                "MALFORMED_REQUEST",
+                PlatformErrorCodes.MalformedRequest,
                 "Malformed Request",
                 "The HTTP request payload could not be parsed."),
             >= 500 => (
-                "INTERNAL_ERROR",
+                PlatformErrorCodes.InternalError,
                 "Internal Server Error",
                 "An unexpected error occurred."),
             _ => (
-                "MALFORMED_REQUEST",
+                PlatformErrorCodes.MalformedRequest,
                 "Bad Request",
                 "The HTTP request could not be processed."),
         };
@@ -90,7 +93,7 @@ internal static class ProblemDetailsWriter
         var statusCode = isMalformed
             ? StatusCodes.Status400BadRequest
             : StatusCodes.Status422UnprocessableEntity;
-        var errorCode = isMalformed ? "MALFORMED_REQUEST" : "VALIDATION_FAILED";
+        var errorCode = isMalformed ? PlatformErrorCodes.MalformedRequest : PlatformErrorCodes.ValidationFailed;
         var title = isMalformed ? "Malformed Request" : "Validation Failed";
         var detail = isMalformed
             ? "The HTTP request body is missing or syntactically invalid."
@@ -98,7 +101,7 @@ internal static class ProblemDetailsWriter
 
         var problem = new ProblemDetails
         {
-            Type = "https://errors.smkdoc.internal/" + errorCode.ToLowerInvariant().Replace('_', '-'),
+            Type = BuildProblemTypeUri(errorCode),
             Title = title,
             Status = statusCode,
             Detail = detail,
@@ -118,7 +121,7 @@ internal static class ProblemDetailsWriter
         {
             StatusCode = statusCode,
         };
-        result.ContentTypes.Add("application/problem+json");
+        result.ContentTypes.Add(ProblemJsonMediaType);
         return result;
     }
 
@@ -275,7 +278,7 @@ internal static class ProblemDetailsWriter
         var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
         var problem = new ProblemDetails
         {
-            Type = "https://errors.smkdoc.internal/" + errorCode.ToLowerInvariant().Replace('_', '-'),
+            Type = BuildProblemTypeUri(errorCode),
             Title = title,
             Status = statusCode,
             Detail = detail,
@@ -288,7 +291,10 @@ internal static class ProblemDetailsWriter
         await context.Response.WriteAsJsonAsync(
             problem,
             options: null,
-            contentType: "application/problem+json",
+            contentType: ProblemJsonMediaType,
             cancellationToken: context.RequestAborted);
     }
+
+    private static string BuildProblemTypeUri(string errorCode) =>
+        "https://errors.smkdoc.internal/" + errorCode.ToLowerInvariant().Replace('_', '-');
 }

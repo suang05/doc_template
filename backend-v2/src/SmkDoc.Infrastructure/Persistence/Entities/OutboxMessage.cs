@@ -22,9 +22,9 @@ public sealed class OutboxMessage
 
     public DateTimeOffset OccurredAt { get; private set; }
 
-    public DateTimeOffset? ProcessedAt { get; private set; }
+    public DateTimeOffset? ProcessedAt { get; set; }
 
-    public string? Error { get; private set; }
+    public string? Error { get; set; }
 
     public static OutboxMessage Create(
         Guid? tenantId,
@@ -43,17 +43,4 @@ public sealed class OutboxMessage
             NextAvailableAt = occurredAt,
             OccurredAt = occurredAt,
         };
-
-    public void MarkProcessed(DateTimeOffset processedAt)
-    {
-        ProcessedAt = processedAt;
-        Error = null;
-    }
-
-    public void RecordFailure(string error, DateTimeOffset nextAvailableAt)
-    {
-        AttemptCount++;
-        Error = error;
-        NextAvailableAt = nextAvailableAt;
-    }
 }

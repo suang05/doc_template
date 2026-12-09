@@ -371,10 +371,10 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
         var purged = await purgeStore.PurgeTenantExpiredRecordsAsync(tenantId.Value, 30, FixedTime, CancellationToken.None);
 
         Assert.Equal(3, purged); // 1 log + 1 document (+version cascade) + 1 job (+item cascade)
-        Assert.False(await storage.ExistsAsync(docKey, CancellationToken.None));
-        Assert.False(await storage.ExistsAsync(archiveKey, CancellationToken.None));
-        Assert.False(await storage.ExistsAsync(manifestKey, CancellationToken.None));
-        Assert.False(await storage.ExistsAsync(auditKey, CancellationToken.None));
+        Assert.DoesNotContain(docKey, storage.Keys);
+        Assert.DoesNotContain(archiveKey, storage.Keys);
+        Assert.DoesNotContain(manifestKey, storage.Keys);
+        Assert.DoesNotContain(auditKey, storage.Keys);
     }
 
     [Fact]
@@ -634,8 +634,5 @@ public sealed class DocumentJobQueueAndPartialFailureTests(PostgresIntegrationFi
             _objects.TryRemove(objectKey, out _);
             return Task.CompletedTask;
         }
-
-        public Task<bool> ExistsAsync(string objectKey, CancellationToken ct) =>
-            Task.FromResult(_objects.ContainsKey(objectKey));
     }
 }

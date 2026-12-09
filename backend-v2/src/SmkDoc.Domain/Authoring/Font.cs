@@ -38,9 +38,6 @@ public sealed class Font : AggregateRoot<FontId>, IMustHaveTenant
 
     public Sha256Hash Sha256Hex { get; private init; } = null!;
 
-    public static Font Create(FontCreationInput input, DateTimeOffset now) =>
-        CreateWithId(FontId.New(), input, now);
-
     public static Font CreateWithId(FontId id, FontCreationInput input, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(input);

@@ -7,6 +7,4 @@ public interface IStoragePort
     Task<Stream> DownloadAsync(string objectKey, CancellationToken ct);
 
     Task DeleteAsync(string objectKey, CancellationToken ct);
-
-    Task<bool> ExistsAsync(string objectKey, CancellationToken ct);
 }

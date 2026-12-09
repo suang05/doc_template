@@ -131,12 +131,6 @@ services:
       - Security__Auth__RefreshTokenDays=${SECURITY_AUTH_REFRESH_TOKEN_DAYS:-7}
       - Security__Egress__AllowPrivateNetworkInDev=${SECURITY_EGRESS_ALLOW_PRIVATE_IN_DEV:-false}
       - Security__Egress__MaxDatasetRows=${SECURITY_EGRESS_MAX_DATASET_ROWS:-10000}
-      - Notifications__Smtp__Enabled=${SMTP_ENABLED:-false}
-      - Notifications__Smtp__Host=${SMTP_HOST:-}
-      - Notifications__Smtp__Port=${SMTP_PORT:-587}
-      - Notifications__Smtp__Username=${SMTP_USERNAME:-}
-      - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
-      - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
     depends_on:
       doc-migrator-v2:
         condition: service_completed_successfully
@@ -186,12 +180,6 @@ services:
       - Security__Auth__JwtAudience=${SECURITY_AUTH_JWT_AUDIENCE:-SmkDoc.Portal}
       - Security__Egress__AllowPrivateNetworkInDev=${SECURITY_EGRESS_ALLOW_PRIVATE_IN_DEV:-false}
       - Security__Egress__MaxDatasetRows=${SECURITY_EGRESS_MAX_DATASET_ROWS:-10000}
-      - Notifications__Smtp__Enabled=${SMTP_ENABLED:-false}
-      - Notifications__Smtp__Host=${SMTP_HOST:-}
-      - Notifications__Smtp__Port=${SMTP_PORT:-587}
-      - Notifications__Smtp__Username=${SMTP_USERNAME:-}
-      - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
-      - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
       - Worker__MaxConcurrentJobs=${WORKER_MAX_CONCURRENT_JOBS:-4}
       - Worker__LeaseDurationSeconds=${WORKER_LEASE_DURATION_SECONDS:-60}
     depends_on:

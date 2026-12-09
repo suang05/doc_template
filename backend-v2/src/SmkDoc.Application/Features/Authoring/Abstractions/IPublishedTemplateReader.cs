@@ -9,7 +9,6 @@ public interface IPublishedTemplateReader
         CancellationToken ct);
 
     Task<PublishedTemplateManifest?> GetVersionByIdAsync(
-        Guid tenantId,
         Guid templateId,
         int versionNumber,
         CancellationToken ct);

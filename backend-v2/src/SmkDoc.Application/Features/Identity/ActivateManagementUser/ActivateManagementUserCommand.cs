@@ -1,0 +1,8 @@
+using MediatR;
+using SmkDoc.Application.Common.Models;
+using SmkDoc.Application.Features.Identity.Abstractions;
+
+namespace SmkDoc.Application.Features.Identity.ActivateManagementUser;
+
+[ControlPlaneRequest]
+public sealed record ActivateManagementUserCommand(Guid UserId) : IRequest<UserSummaryDto>;

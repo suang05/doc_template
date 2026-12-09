@@ -261,6 +261,61 @@ public sealed class ApiBoundaryWebApplicationFactoryTests(PostgresIntegrationFix
     }
 
     [Fact]
+    public async Task ManagementUser_DeactivateAndActivate_Should_BlockAndRestoreJwtImmediately()
+    {
+        var now = TimeProvider.System.GetUtcNow();
+        var admin = User.Create(
+            EmailAddress.Create("superadmin-lifecycle@example.com"),
+            "hashed-password-placeholder",
+            "Lifecycle Admin",
+            SystemRole.SuperAdmin,
+            now);
+        var target = User.Create(
+            EmailAddress.Create("target-lifecycle@example.com"),
+            "hashed-password-placeholder",
+            "Lifecycle Target",
+            SystemRole.SuperAdmin,
+            now);
+
+        await using (var migDb = pgFixture.CreateMigratorDbContext())
+        {
+            migDb.Users.AddRange(admin, target);
+            await migDb.SaveChangesAsync();
+        }
+
+        var adminToken = MintPortalJwt(admin.Id.Value);
+        var targetToken = MintPortalJwt(target.Id.Value);
+
+        // 1. Deactivate target user -> 200 OK, isActive == false
+        using var deactivateReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/management/users/{target.Id.Value:D}:deactivate");
+        deactivateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var deactivateResp = await _client.SendAsync(deactivateReq);
+        Assert.Equal(HttpStatusCode.OK, deactivateResp.StatusCode);
+        using var deactivateDoc = await ParseJsonAsync(deactivateResp);
+        Assert.False(deactivateDoc.RootElement.GetProperty("data").GetProperty("isActive").GetBoolean());
+
+        // 2. Target user's existing JWT is immediately blocked (Tier A 0ms staleness) -> 401 UNAUTHORIZED
+        using var blockedReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/management/users");
+        blockedReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", targetToken);
+        using var blockedResp = await _client.SendAsync(blockedReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, blockedResp.StatusCode);
+
+        // 3. Re-activate target user -> 200 OK, isActive == true
+        using var activateReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/management/users/{target.Id.Value:D}:activate");
+        activateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var activateResp = await _client.SendAsync(activateReq);
+        Assert.Equal(HttpStatusCode.OK, activateResp.StatusCode);
+        using var activateDoc = await ParseJsonAsync(activateResp);
+        Assert.True(activateDoc.RootElement.GetProperty("data").GetProperty("isActive").GetBoolean());
+
+        // 4. Target user's JWT works again -> 200 OK
+        using var restoredReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/management/users");
+        restoredReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", targetToken);
+        using var restoredResp = await _client.SendAsync(restoredReq);
+        Assert.Equal(HttpStatusCode.OK, restoredResp.StatusCode);
+    }
+
+    [Fact]
     public async Task Authenticated_DataPlane_Request_Without_TenantId_Returns_400_TenantContextRequired()
     {
         var user = User.Create(

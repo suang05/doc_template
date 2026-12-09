@@ -380,10 +380,10 @@ public sealed class TemplateIngestionSecurityTests
     }
 
     [Fact]
-    public async Task MinioStorageAdapter_ExistsAsync_Should_Translate_HttpRequestException_To_ExternalServiceException()
+    public async Task MinioStorageAdapter_DownloadAsync_Should_Translate_HttpRequestException_To_ExternalServiceException()
     {
         var minioClient = Substitute.For<IMinioClient>();
-        minioClient.StatObjectAsync(Arg.Any<StatObjectArgs>(), Arg.Any<CancellationToken>())
+        minioClient.GetObjectAsync(Arg.Any<GetObjectArgs>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("MinIO unreachable"));
 
         using var adapter = new MinioStorageAdapter(
@@ -393,7 +393,7 @@ public sealed class TemplateIngestionSecurityTests
             NullLogger<MinioStorageAdapter>.Instance);
 
         await Assert.ThrowsAsync<ExternalServiceException>(() =>
-            adapter.ExistsAsync("tenants/t/templates/x/v1.html", CancellationToken.None));
+            adapter.DownloadAsync("tenants/t/templates/x/v1.html", CancellationToken.None));
     }
 
     private static MemoryStream BuildDocxStream(params string[] paragraphs)

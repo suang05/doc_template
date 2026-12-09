@@ -87,6 +87,16 @@ public sealed class MinioStorageAdapter(
             spool.Rewind();
             return spool;
         }
+        catch (ObjectNotFoundException)
+        {
+            await spool.DisposeAsync();
+            throw new ResourceNotFoundException($"Storage object '{objectKey}' was not found.");
+        }
+        catch (BucketNotFoundException)
+        {
+            await spool.DisposeAsync();
+            throw new ResourceNotFoundException($"Storage object '{objectKey}' was not found.");
+        }
         catch (Exception ex) when (IsMappedStorageFault(ex))
         {
             await spool.DisposeAsync();
@@ -121,36 +131,6 @@ public sealed class MinioStorageAdapter(
         catch (Exception ex) when (IsMappedStorageFault(ex))
         {
             throw TranslateStorageFault("Delete", objectKey, ex);
-        }
-    }
-
-    public async Task<bool> ExistsAsync(string objectKey, CancellationToken ct)
-    {
-        try
-        {
-            await ExecuteWithResilienceAsync(
-                async token =>
-                {
-                    var args = new StatObjectArgs()
-                        .WithBucket(options.Value.BucketName)
-                        .WithObject(objectKey);
-
-                    await minioClient.StatObjectAsync(args, token);
-                },
-                ct);
-            return true;
-        }
-        catch (ObjectNotFoundException)
-        {
-            return false;
-        }
-        catch (BucketNotFoundException)
-        {
-            return false;
-        }
-        catch (Exception ex) when (IsMappedStorageFault(ex))
-        {
-            throw TranslateStorageFault("Exists", objectKey, ex);
         }
     }
 

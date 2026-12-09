@@ -32,7 +32,6 @@ public sealed class CachedPublishedTemplateReader(
     }
 
     public async Task<PublishedTemplateManifest?> GetVersionByIdAsync(
-        Guid tenantId,
         Guid templateId,
         int versionNumber,
         CancellationToken ct)

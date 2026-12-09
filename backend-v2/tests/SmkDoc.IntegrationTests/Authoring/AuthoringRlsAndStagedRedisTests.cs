@@ -57,7 +57,8 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
             var fontRepo = new FontRepository(db);
             var uow = new UnitOfWork(db);
 
-            var tplA = Template.Create(
+            var tplA = Template.CreateWithId(
+                TemplateId.New(),
                 new TemplateCreationInput
                 {
                     TenantId = tenantA.Id,
@@ -72,7 +73,8 @@ public sealed class AuthoringRlsAndOpenXmlTests(PostgresIntegrationFixture fixtu
                     },
                 },
                 now);
-            var fontA = SmkDoc.Domain.Authoring.Font.Create(
+            var fontA = SmkDoc.Domain.Authoring.Font.CreateWithId(
+                FontId.New(),
                 new FontCreationInput
                 {
                     TenantId = tenantA.Id,

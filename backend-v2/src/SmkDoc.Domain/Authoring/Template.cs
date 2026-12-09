@@ -26,9 +26,6 @@ public sealed class Template : AggregateRoot<TemplateId>, IMustHaveTenant
 
     public IReadOnlyCollection<TemplateVersion> Versions => _versions.AsReadOnly();
 
-    public static Template Create(TemplateCreationInput input, DateTimeOffset now) =>
-        CreateWithId(TemplateId.New(), input, now);
-
     public static Template CreateWithId(TemplateId id, TemplateCreationInput input, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(input);

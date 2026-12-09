@@ -59,7 +59,8 @@ internal sealed class TemplateBuilder
     }
 
     public Template Build() =>
-        Template.Create(
+        Template.CreateWithId(
+            TemplateId.New(),
             new TemplateCreationInput
             {
                 TenantId = _tenantId,

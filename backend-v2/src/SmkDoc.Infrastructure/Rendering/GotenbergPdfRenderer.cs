@@ -19,6 +19,7 @@ public sealed class GotenbergPdfRenderer(
 {
     private const int CopyBufferSize = 65_536;
     private const decimal MmPerInch = 25.4m;
+    private const string MultipartFilesField = "files";
 
     public async Task<Stream> RenderHtmlToPdfAsync(HtmlPdfRenderRequest request, CancellationToken ct)
     {
@@ -40,7 +41,7 @@ public sealed class GotenbergPdfRenderer(
         try
         {
             using var form = new MultipartFormDataContent();
-            AddPart(form, ownedDisposables, RewindingStreamContent.Create(request.HtmlStream, "text/html"), "files", "index.html");
+            AddPart(form, ownedDisposables, RewindingStreamContent.Create(request.HtmlStream, "text/html"), MultipartFilesField, "index.html");
             AddOptionalHeaderFooter(form, ownedDisposables, request.Profile);
             AddChromiumPageParameters(form, ownedDisposables, request.Profile);
 
@@ -48,7 +49,7 @@ public sealed class GotenbergPdfRenderer(
             {
                 var fs = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize, useAsync: true);
                 openFontStreams.Add(fs);
-                AddPart(form, ownedDisposables, RewindingStreamContent.Create(fs, "application/octet-stream"), "files", fileName);
+                AddPart(form, ownedDisposables, RewindingStreamContent.Create(fs, "application/octet-stream"), MultipartFilesField, fileName);
             }
 
             return await SendGotenbergRequestAsync("/forms/chromium/convert/html", form, ct);
@@ -76,7 +77,7 @@ public sealed class GotenbergPdfRenderer(
 
         using var form = new MultipartFormDataContent();
         using var filePart = RewindingStreamContent.Create(request.OfficeDocumentStream, "application/octet-stream");
-        form.Add(filePart, "files", request.SourceFileName);
+        form.Add(filePart, MultipartFilesField, request.SourceFileName);
 
         return await SendGotenbergRequestAsync("/forms/libreoffice/convert", form, ct);
     }
@@ -150,12 +151,12 @@ public sealed class GotenbergPdfRenderer(
     {
         if (!string.IsNullOrWhiteSpace(profile.HeaderHtml))
         {
-            AddPart(form, ownedDisposables, new StringContent(ThaiTextNormalizer.NormalizeToNfc(profile.HeaderHtml), Encoding.UTF8, "text/html"), "files", "header.html");
+            AddPart(form, ownedDisposables, new StringContent(ThaiTextNormalizer.NormalizeToNfc(profile.HeaderHtml), Encoding.UTF8, "text/html"), MultipartFilesField, "header.html");
         }
 
         if (!string.IsNullOrWhiteSpace(profile.FooterHtml))
         {
-            AddPart(form, ownedDisposables, new StringContent(ThaiTextNormalizer.NormalizeToNfc(profile.FooterHtml), Encoding.UTF8, "text/html"), "files", "footer.html");
+            AddPart(form, ownedDisposables, new StringContent(ThaiTextNormalizer.NormalizeToNfc(profile.FooterHtml), Encoding.UTF8, "text/html"), MultipartFilesField, "footer.html");
         }
     }
 

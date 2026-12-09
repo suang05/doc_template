@@ -22,12 +22,13 @@ csharp_using_directive_placement = outside_namespace:error
 # Namespace style: File-scoped
 csharp_style_namespace_declarations = file_scoped:error
 
-# Code Hygiene: Simplify Names, Unused Usings, Unused Private Symbols
+# Code Hygiene: Simplify Names, Unused Usings, Unused Private Symbols & Unused Parameters
+dotnet_code_quality.unused_parameters = all
 dotnet_diagnostic.IDE0001.severity = warning
 dotnet_diagnostic.IDE0005.severity = warning
 dotnet_diagnostic.IDE0051.severity = error
 dotnet_diagnostic.IDE0052.severity = error
-dotnet_diagnostic.IDE0060.severity = warning
+dotnet_diagnostic.IDE0060.severity = error
 
 # Spec Exemptions (specs/playbooks/01-backend-feature-slice.md & specs/contracts/forbidden-shortcuts.md):
 # - CA2007: ASP.NET Core / Background Workers have no SynchronizationContext
@@ -116,12 +117,28 @@ csharp_preferred_modifier_order = public,private,protected,internal,file,static,
 csharp_style_prefer_primary_constructors = true:suggestion
 csharp_style_expression_bodied_properties = true:suggestion
 
+# Production dead-code, static-member & duplicate-literal hygiene (Phase 5D CI Gates)
+[src/**/*.cs]
+dotnet_diagnostic.CA1812.severity = error
+dotnet_diagnostic.CA1822.severity = error
+dotnet_diagnostic.S1192.severity = error
+
+# Assembly-scanned EF Core entity configurations & FluentValidation validators (instantiated via reflection)
+[src/SmkDoc.Infrastructure/Persistence/Configurations/*.cs]
+dotnet_diagnostic.CA1812.severity = none
+
+[src/SmkDoc.Application/**/*Validator.cs]
+dotnet_diagnostic.CA1812.severity = none
+
 # Test projects: permit Method_Should_Behavior underscores and test helpers
 [tests/**]
 dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1812.severity = none
+dotnet_diagnostic.CA1822.severity = none
 dotnet_diagnostic.CA2007.severity = none
 dotnet_diagnostic.IDE0058.severity = none
 dotnet_diagnostic.IDE1006.severity = warning
+dotnet_diagnostic.S1192.severity = none
 
 # ASP.NET Core MVC Controllers: actions omit Async suffix for routing/OpenAPI stability, and
 # resource controllers dispatch multiple vertical-slice commands/queries via MediatR ISender.

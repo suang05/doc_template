@@ -31,7 +31,7 @@ flowchart LR
     Api --> Gotenberg
     Worker --> Gotenberg
     Api -.->|"SSRF IP-Pinned Read-Only SQL"| TenantDb[("External Tenant DBs")]
-    Worker -.->|"SSRF IP-Pinned SQL / Signed Webhook / SMTP"| Ext["Tenant DBs / Webhooks / Email"]
+    Worker -.->|"SSRF IP-Pinned SQL / Signed Webhook"| Ext["Tenant DBs / Webhooks"]
 ```
 
 - **Network Invariants:** (1) PostgreSQL, Redis, MinIO, and Gotenberg are NEVER exposed to public ingress; (2) `gotenberg-net` has `internal: true` (zero outbound internet egress) with `--chromium-disable-javascript=true` and `--chromium-deny-private-ips=true`; (3) External Tenant DB and Webhook egress MUST pass `IConnectionHostValidator` with IP pinning.
@@ -51,7 +51,6 @@ Every backend subsystem binds a `sealed class {Subsystem}Options` (`public const
 | `EncryptionOptions` | `Security:Encryption` | `Security__Encryption__ActiveKeyId`<br>`Security__Encryption__KeyRing__v1` | Yes | Required; each key in `KeyRing` is 32-byte Base64 (AES-256-GCM). |
 | `AuthOptions` | `Security:Auth` | `Security__Auth__ApiKeyHmacPepper`, `Security__Auth__JwtSigningKey`, `Security__Auth__JwtIssuer`, `Security__Auth__JwtAudience`, `Security__Auth__AccessTokenMinutes`, `Security__Auth__RefreshTokenDays` | Yes | `ApiKeyHmacPepper` & `JwtSigningKey` `>= 32` random bytes (Base64); Access default `15`, Refresh default `7`. |
 | `EgressPolicyOptions` | `Security:Egress` | `Security__Egress__AllowPrivateNetworkInDev`<br>`Security__Egress__MaxDatasetRows` | No | `AllowPrivateNetworkInDev` default `false` in Production; `MaxDatasetRows` `1..10000` (default `10000`). |
-| `SmtpOptions` | `Notifications:Smtp` | `Notifications__Smtp__Enabled`, `Host`, `Port`, `Username`, `Password`, `FromAddress` | Yes | Credentials required when `Enabled=true`. |
 | `WorkerOptions` | `Worker` | `Worker__EnabledRoles`, `Worker__MaxConcurrentJobs`, `Worker__LeaseDurationSeconds` | No | Roles: `BatchJobProcessor,OutboxRelay,RetentionCleanup`; `MaxConcurrentJobs` default `4`; `LeaseDurationSeconds` default `60`. |
 | `BootstrapOptions` | `Bootstrap` (Seeder CLI only) | `Bootstrap__AdminEmail`, `Bootstrap__AdminPassword`, `Bootstrap__AdminDisplayName` | Yes | Consumed strictly by isolated migration/seed job on empty DB; never bound by Production API startup. |
 | **Portal BFF (`frontend-v2`)** | Next.js Server | `API_INTERNAL_URL`, `AUTH_SECRET`, `AUTH_TRUST_HOST`, `AUTH_COOKIE_SECURE` | Yes | Server-only (NEVER prefix with `NEXT_PUBLIC_`). `AUTH_SECRET` `>= 32` bytes; `AUTH_COOKIE_SECURE` defaults `true` in Production HTTPS (`false` allowed strictly on local HTTP dev). |

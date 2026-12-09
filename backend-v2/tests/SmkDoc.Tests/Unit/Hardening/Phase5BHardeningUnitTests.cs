@@ -158,7 +158,7 @@ public sealed class Phase5BHardeningUnitTests
         var datasetId = Guid.CreateVersion7();
         long currentVersion = 1;
         var port = Substitute.For<IDatasetExecutionPort>();
-        port.FindDescriptorByAliasAsync(tenantId, "rates", Arg.Any<CancellationToken>())
+        port.FindDescriptorByAliasAsync("rates", Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromResult<DatasetCacheDescriptor?>(new DatasetCacheDescriptor(datasetId, currentVersion, 60)));
         port.ExecuteByAliasAsync(tenantId, "rates", Arg.Any<IReadOnlyDictionary<string, object?>>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromResult(new DatasetExecutionResult([new Dictionary<string, object?> { ["ver"] = currentVersion }])));
@@ -306,7 +306,7 @@ public sealed class Phase5BHardeningUnitTests
             },
             now);
         job.RecordItemSucceeded(0, Guid.CreateVersion7(), 10, now);
-        job.RecordItemFailed(1, ErrorCodes.SchemaValidationFailed, "Missing field", now);
+        job.RecordItemFailed(1, ErrorCodes.SchemaValidationFailed, "Missing field", 12, now);
         job.Complete("tenants/t/jobs/j/archive.zip", "tenants/t/jobs/j/manifest.json", now);
 
         Assert.NotNull(job.ArchiveStorageKey);
@@ -321,7 +321,8 @@ public sealed class Phase5BHardeningUnitTests
     {
         var now = new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
         var tenantId = TenantId.New();
-        var template = Template.Create(
+        var template = Template.CreateWithId(
+            TemplateId.New(),
             new TemplateCreationInput
             {
                 TenantId = tenantId,

@@ -313,7 +313,7 @@ public sealed class TenantResolutionMiddlewareTests
             new(AuthClaimTypes.SystemRole, systemRole),
             new(ClaimTypes.Role, systemRole),
         ];
-        context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, AuthClaimTypes.BearerScheme));
+        context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"));
         return context;
     }
 

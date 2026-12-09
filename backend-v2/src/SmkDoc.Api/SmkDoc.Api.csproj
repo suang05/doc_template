@@ -6,7 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="SmkDoc.IntegrationTests" />
     <InternalsVisibleTo Include="SmkDoc.Tests" />
   </ItemGroup>
 

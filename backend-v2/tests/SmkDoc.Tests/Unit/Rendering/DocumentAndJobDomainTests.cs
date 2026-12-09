@@ -49,7 +49,7 @@ public sealed class DocumentAndJobDomainTests
         var doc1 = Guid.CreateVersion7();
         job.RecordItemSucceeded(0, doc0, 120, FixedTime.AddSeconds(1));
         job.RecordItemSucceeded(1, doc1, 140, FixedTime.AddSeconds(2));
-        job.RecordItemFailed(2, ErrorCodes.SchemaValidationFailed, "Missing taxId", FixedTime.AddSeconds(3));
+        job.RecordItemFailed(2, ErrorCodes.SchemaValidationFailed, "Missing taxId", 15, FixedTime.AddSeconds(3));
         job.Complete("tenants/t/jobs/j/archive.zip", "tenants/t/jobs/j/manifest.json", FixedTime.AddSeconds(4));
 
         Assert.Equal(DocumentJobStatus.PartiallySucceeded, job.Status);

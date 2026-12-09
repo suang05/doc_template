@@ -35,26 +35,6 @@ public sealed class PlatformOptionsValidationTests
     }
 
     [Fact]
-    public void SmtpOptionsValidator_WhenDisabled_SucceedsWithoutCredentials()
-    {
-        var options = new SmtpOptions { Enabled = false };
-
-        var result = new SmtpOptionsValidator().Validate(null, options);
-
-        Assert.True(result.Succeeded);
-    }
-
-    [Fact]
-    public void SmtpOptionsValidator_WhenEnabledAndIncomplete_Fails()
-    {
-        var options = new SmtpOptions { Enabled = true, Host = string.Empty, Port = 0 };
-
-        var result = new SmtpOptionsValidator().Validate(null, options);
-
-        Assert.True(result.Failed);
-    }
-
-    [Fact]
     public void AuthOptions_WhenSecretsAreShort_ThrowsOptionsValidationException()
     {
         var config = new ConfigurationBuilder()

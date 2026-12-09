@@ -16,7 +16,7 @@ Organize all layers symmetrically into 5 Bounded Contexts: `Tenancy`, `Identity`
 backend-v2/src/
 ├── SmkDoc.Domain/{Common | Tenancy | Identity | Authoring | Integration | Rendering}/
 ├── SmkDoc.Application/
-│   ├── Common/{Behaviors | Exceptions | Interfaces | Models}/       # PagedResult<T>, CursorPagedResult<T>
+│   ├── Common/{Behaviors | Exceptions | Interfaces | Models}/       # PlatformErrorCodes, PagedResult<T>, CursorPagedResult<T>
 │   └── Features/{Module}/{Abstractions | {SliceName}}/              # Command/Query + Validator + Handler + Dto
 ├── SmkDoc.Infrastructure/{Persistence | Messaging | Notifications | Caching | Storage | Rendering | ExternalData | Security}/
 ├── SmkDoc.Api/{Controllers/{Module} | Contracts/{Module} | Middleware | Filters | Binders | Extensions}/
@@ -28,7 +28,7 @@ backend-v2/src/
 |---|---|---|
 | **Zone 1: Write Repositories** | `SmkDoc.Domain/{Module}/I{Aggregate}Repository.cs` | Aggregate Root writes consumed strictly by owning-module Command Handlers. |
 | **Zone 2: Module Contracts** | `SmkDoc.Application/Features/{Module}/Abstractions/` | `I{Module}ReadModel`, cohesive Engines (`ITemplateAssetIngestor`, `IDataBindingEngine`, `IDocumentSynthesizer`), narrow cross-module readers (`ITenantQuotaReader`, `ITenantStatusReader`, `IPublishedTemplateReader`, `IDatasetExecutionPort`). |
-| **Zone 3: Platform Ports** | `SmkDoc.Application/Common/Interfaces/` | Technology-agnostic infra ports ONLY: `ITenantContext`, `ITenantScope`, `IUnitOfWork`, `IIdempotencyScope`, `IStoragePort`, `IDocumentJobQueue`, `IEventBus`, `IEmailSender`, `IWebhookDispatcher`. |
+| **Zone 3: Platform Ports** | `SmkDoc.Application/Common/Interfaces/` | Technology-agnostic infra ports ONLY: `ITenantContext`, `ITenantScope`, `IUnitOfWork`, `IIdempotencyScope`, `IStoragePort`, `IDocumentJobQueue`, `IEventBus`, `IWebhookDispatcher`. |
 
 ---
 

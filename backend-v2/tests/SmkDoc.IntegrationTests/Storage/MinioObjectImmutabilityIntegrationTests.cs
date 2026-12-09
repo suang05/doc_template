@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Minio;
 using Minio.DataModel.Args;
+using SmkDoc.Application.Common.Exceptions;
 using SmkDoc.Application.Common.Models;
 using SmkDoc.Infrastructure.Configuration;
 using SmkDoc.Infrastructure.Storage;
@@ -80,9 +81,6 @@ public sealed class MinioObjectImmutabilityIntegrationTests : IAsyncLifetime
             await adapter.UploadAsync(v2Key, v2Spool, "text/html; charset=utf-8", CancellationToken.None);
         }
 
-        Assert.True(await adapter.ExistsAsync(v1Key, CancellationToken.None));
-        Assert.True(await adapter.ExistsAsync(v2Key, CancellationToken.None));
-
         // Verify x-amz-meta-sha256 header stored on MinIO object (direct SDK stat under InvariantCulture)
         var stat = await StatInInvariantCultureAsync(built, v1Key);
         var allHeaders = stat.MetaData.Concat(stat.ExtraHeaders).ToList();
@@ -96,8 +94,7 @@ public sealed class MinioObjectImmutabilityIntegrationTests : IAsyncLifetime
 
         // Simulate Tx2 rollback orphan compensation deleting v2 -> immutable v1 MUST remain intact!
         await adapter.DeleteAsync(v2Key, CancellationToken.None);
-        Assert.False(await adapter.ExistsAsync(v2Key, CancellationToken.None));
-        Assert.True(await adapter.ExistsAsync(v1Key, CancellationToken.None));
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() => adapter.DownloadAsync(v2Key, CancellationToken.None));
 
         await using var downloaded = await adapter.DownloadAsync(v1Key, CancellationToken.None);
         using var reader = new StreamReader(downloaded, Encoding.UTF8);

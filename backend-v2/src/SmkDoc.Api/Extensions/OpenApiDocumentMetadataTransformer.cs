@@ -57,16 +57,18 @@ internal sealed class OpenApiDocumentMetadataTransformer : IOpenApiDocumentTrans
         return Task.CompletedTask;
     }
 
+    private const string DetailField = "detail";
+
     private static OpenApiSchema BuildProblemDetailsSchema() => new()
     {
         Type = JsonSchemaType.Object,
-        Required = new HashSet<string>(StringComparer.Ordinal) { "type", "title", "status", "detail", "errorCode", "traceId" },
+        Required = new HashSet<string>(StringComparer.Ordinal) { "type", "title", "status", DetailField, "errorCode", "traceId" },
         Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
         {
             ["type"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri" },
             ["title"] = new OpenApiSchema { Type = JsonSchemaType.String },
             ["status"] = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" },
-            ["detail"] = new OpenApiSchema { Type = JsonSchemaType.String },
+            [DetailField] = new OpenApiSchema { Type = JsonSchemaType.String },
             ["instance"] = new OpenApiSchema { Type = JsonSchemaType.String },
             ["errorCode"] = new OpenApiSchema { Type = JsonSchemaType.String },
             ["traceId"] = new OpenApiSchema { Type = JsonSchemaType.String },
@@ -76,12 +78,12 @@ internal sealed class OpenApiDocumentMetadataTransformer : IOpenApiDocumentTrans
                 Items = new OpenApiSchema
                 {
                     Type = JsonSchemaType.Object,
-                    Required = new HashSet<string>(StringComparer.Ordinal) { "pointer", "code", "detail" },
+                    Required = new HashSet<string>(StringComparer.Ordinal) { "pointer", "code", DetailField },
                     Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
                     {
                         ["pointer"] = new OpenApiSchema { Type = JsonSchemaType.String },
                         ["code"] = new OpenApiSchema { Type = JsonSchemaType.String },
-                        ["detail"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                        [DetailField] = new OpenApiSchema { Type = JsonSchemaType.String },
                     },
                 },
             },

@@ -14,7 +14,7 @@ CompanionContracts: `../contracts/domain-model-and-schema.md`, `../contracts/con
 |---|---|---|---|---|
 | **A: Sync Single** | `POST /api/v1/documents` | Spool -> MinIO upload -> `< 5 ms` Tx2 (`Document`, `DocumentVersion`, `GenerationLog`, `IdempotencyRecord`, `Outbox`) | `Idempotency-Key` required; `rendering` bulkhead | `201 Created` + `ApiResponse<GenerateDocumentDto>` |
 | **B: Stateless Preview** | `POST /api/v1/documents/preview` | **100% Ephemeral:** zero DB writes, zero MinIO uploads, zero `GenerationLog` | No `Idempotency-Key`; allowed for `ReadOnly` keys | `200 OK` + `FileStreamResult` (`inline`) |
-| **C: Async Batch** | `POST /api/v1/document-jobs` | Enqueues `DocumentJob` + 1..500 `DocumentJobItem` in `< 10 ms`; Worker renders, zips `archive.zip` + `manifest.json`, triggers Outbox Webhook/Email | `Idempotency-Key` required on `POST`; `:cancel`/`:retry` exempt from `If-Match` | `202 Accepted` + `Location` + `Retry-After: 2` |
+| **C: Async Batch** | `POST /api/v1/document-jobs` | Enqueues `DocumentJob` + 1..500 `DocumentJobItem` in `< 10 ms`; Worker renders, zips `archive.zip` + `manifest.json`, triggers Outbox Webhook | `Idempotency-Key` required on `POST`; `:cancel`/`:retry` exempt from `If-Match` | `202 Accepted` + `Location` + `Retry-After: 2` |
 
 - **Hard Resource Budgets:** Latency P95: Pipeline A `<= 1,500 ms` (P99 `<= 3,000 ms`), Pipeline B `<= 800 ms`, Pipeline C Enqueue `<= 50 ms`; DB Tx hold `<= 5 ms`; RAM stream ceiling `64 KB`; Template upload `<= 20 MB` compressed / `<= 50 MB` uncompressed; JSON body `<= 5 MB` / depth `<= 16`; Batch `<= 500` items; Availability `>= 99.9%`.
 

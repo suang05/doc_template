@@ -19,7 +19,7 @@ Role: Authoritative lookup SSoT for the full REST route catalog, auth/token life
 | Plane / Module | Canonical Endpoints |
 |---|---|
 | **Public & Auth** | `GET /health/live`, `GET /health/ready`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, `GET /api/v1/auth/me/tenants` |
-| **Control Plane (`Tenancy` / `Identity`)** | `GET/POST /api/v1/management/tenants`, `GET/PUT /api/v1/management/tenants/{id}`, `PUT /api/v1/management/tenants/{id}/quotas`, `POST /api/v1/management/tenants/{id}:suspend`, `:activate`, `GET/POST /api/v1/management/users`, `GET /api/v1/management/audit-logs` |
+| **Control Plane (`Tenancy` / `Identity`)** | `GET/POST /api/v1/management/tenants`, `GET/PUT /api/v1/management/tenants/{id}`, `PUT /api/v1/management/tenants/{id}/quotas`, `POST /api/v1/management/tenants/{id}:suspend`, `:activate`, `GET/POST /api/v1/management/users`, `POST /api/v1/management/users/{id}:deactivate`, `:activate`, `GET /api/v1/management/audit-logs` |
 | **Data Plane — `Identity`** | `GET/POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/{id}`, `GET/POST /api/v1/users`, `GET/DELETE /api/v1/users/{id}`, `GET /api/v1/audit-logs` |
 | **Data Plane — `Authoring`** | `GET/POST /api/v1/templates`, `GET/PUT/DELETE /api/v1/templates/{id}`, `GET/POST /api/v1/templates/{id}/versions`, `POST /api/v1/templates/{id}:publish`, `:rollback`, `:deactivate`, `POST /api/v1/templates/{id}/validate-payload`, `POST /api/v1/staged-templates`, `GET/DELETE /api/v1/staged-templates/{id}`, `POST /api/v1/staged-templates/{id}:commit`, `GET/POST /api/v1/fonts`, `GET/DELETE /api/v1/fonts/{id}` |
 | **Data Plane — `Integration`** | `GET/POST /api/v1/data-connections`, `GET/PUT/DELETE /api/v1/data-connections/{id}`, `POST /api/v1/data-connections/{id}:test`, `GET/POST /api/v1/datasets`, `GET/PUT/DELETE /api/v1/datasets/{id}` |
@@ -93,7 +93,7 @@ Role: Authoritative lookup SSoT for the full REST route catalog, auth/token life
 
 ## 5. Exception-to-HTTP & Worker Matrix, RFC 9457 & Logging
 
-Single source mapped by `GlobalExceptionHandler` (HTTP) and `DocumentJobWorker` (Queue). All `4xx`/`5xx` emit bare `application/problem+json` (NEVER wrapped in `ApiResponse<T>`). If `httpContext.Response.HasStarted`, log and call `httpContext.Abort()`.
+Single source mapped by `GlobalExceptionHandler` (HTTP) and `DocumentJobWorker` (Queue), consuming canonical `PlatformErrorCodes` (`SmkDoc.Application.Common.Exceptions`) to preserve `Api -> Application` boundary purity without duplicating wire strings. All `4xx`/`5xx` emit bare `application/problem+json` (NEVER wrapped in `ApiResponse<T>`). If `httpContext.Response.HasStarted`, log and call `httpContext.Abort()`.
 
 | Exception / Condition | Origin | Default `errorCode` | HTTP | Worker Retry | Wire `detail` Exposure |
 |---|---|---|---|---|---|

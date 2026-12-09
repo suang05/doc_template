@@ -20,32 +20,13 @@ public sealed class IdempotencyRecord : IMustHaveTenant
 
     public string Status { get; private set; } = "in_progress";
 
-    public DateTimeOffset LockedUntil { get; private init; }
+    public DateTimeOffset LockedUntil { get; set; }
 
     public string? ResponseJson { get; private set; }
 
-    public DateTimeOffset CreatedAt { get; private init; }
+    public DateTimeOffset CreatedAt { get; set; }
 
-    public DateTimeOffset ExpiresAt { get; private init; }
-
-    public static IdempotencyRecord CreateInProgress(
-        TenantId tenantId,
-        string credentialId,
-        string idempotencyKey,
-        string payloadFingerprint,
-        DateTimeOffset now) =>
-        new()
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            CredentialId = credentialId,
-            IdempotencyKey = idempotencyKey,
-            PayloadFingerprint = payloadFingerprint,
-            Status = "in_progress",
-            LockedUntil = now.AddSeconds(60),
-            CreatedAt = now,
-            ExpiresAt = now.AddHours(24),
-        };
+    public DateTimeOffset ExpiresAt { get; set; }
 
     public static IdempotencyRecord CreateCompletionStub(Guid id, TenantId tenantId) =>
         new()

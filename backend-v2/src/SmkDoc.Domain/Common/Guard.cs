@@ -68,16 +68,4 @@ public static class Guard
 
         return value;
     }
-
-    public static long Positive(
-        long value,
-        [CallerArgumentExpression(nameof(value))] string paramName = "")
-    {
-        if (value <= 0)
-        {
-            throw DomainValidationException.OutOfRange(paramName, 1, long.MaxValue);
-        }
-
-        return value;
-    }
 }

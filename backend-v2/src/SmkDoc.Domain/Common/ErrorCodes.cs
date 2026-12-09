@@ -17,13 +17,11 @@ public static class ErrorCodes
     public const string IdempotencyInProgress = "IDEMPOTENCY_IN_PROGRESS";
     public const string PreconditionFailed = "PRECONDITION_FAILED";
     public const string PayloadTooLarge = "PAYLOAD_TOO_LARGE";
-    public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
     public const string ValidationFailed = "VALIDATION_FAILED";
     public const string SchemaValidationFailed = "SCHEMA_VALIDATION_FAILED";
     public const string UnsupportedFormat = "UNSUPPORTED_FORMAT";
     public const string IdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED";
     public const string PreconditionRequired = "PRECONDITION_REQUIRED";
-    public const string RateLimitExceeded = "RATE_LIMIT_EXCEEDED";
     public const string ClientClosedRequest = "CLIENT_CLOSED_REQUEST";
     public const string InternalError = "INTERNAL_ERROR";
     public const string ExternalServiceUnavailable = "EXTERNAL_SERVICE_UNAVAILABLE";

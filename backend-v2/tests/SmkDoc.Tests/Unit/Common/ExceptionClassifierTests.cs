@@ -11,7 +11,7 @@ public sealed class ExceptionClassifierTests
     public void Classify_SecurityViolationException_CoarsensDetailAndReturns403Terminal()
     {
         var result = ExceptionClassifier.Classify(
-            SecurityViolationException.EgressDenied("169.254.169.254 metadata blocked"));
+            new SecurityViolationException("169.254.169.254 metadata blocked"));
 
         Assert.Equal(403, result.StatusCode);
         Assert.Equal(ErrorCodes.EgressDenied, result.ErrorCode);

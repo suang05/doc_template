@@ -32,7 +32,8 @@ public sealed class OptimisticConcurrencyTests(PostgresIntegrationFixture fixtur
             var repo = new TemplateRepository(db);
             var uow = new UnitOfWork(db);
 
-            var entity = Template.Create(
+            var entity = Template.CreateWithId(
+                TemplateId.New(),
                 new TemplateCreationInput
                 {
                     TenantId = tenant.Id,
@@ -112,7 +113,8 @@ public sealed class OptimisticConcurrencyTests(PostgresIntegrationFixture fixtur
             var dsRepo = new DatasetRepository(db);
             var uow = new UnitOfWork(db);
 
-            var tpl = Template.Create(
+            var tpl = Template.CreateWithId(
+                TemplateId.New(),
                 new TemplateCreationInput
                 {
                     TenantId = tenant.Id,

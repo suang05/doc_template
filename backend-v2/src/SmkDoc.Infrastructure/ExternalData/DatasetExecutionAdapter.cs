@@ -69,7 +69,6 @@ public sealed class DatasetExecutionAdapter(
     }
 
     public Task<DatasetCacheDescriptor?> FindDescriptorByAliasAsync(
-        Guid tenantId,
         string datasetAlias,
         CancellationToken ct)
     {

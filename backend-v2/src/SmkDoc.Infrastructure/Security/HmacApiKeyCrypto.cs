@@ -44,7 +44,7 @@ public sealed class HmacApiKeyCrypto(IOptions<AuthOptions> options) : IApiKeyCry
         return secret.Length >= 16;
     }
 
-    public string ComputeHmac(string secret)
+    private string ComputeHmac(string secret)
     {
         var pepperBytes = Encoding.UTF8.GetBytes(options.Value.ApiKeyHmacPepper);
         var secretBytes = Encoding.UTF8.GetBytes(secret);

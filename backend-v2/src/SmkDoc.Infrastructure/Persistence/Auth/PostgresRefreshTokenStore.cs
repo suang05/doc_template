@@ -41,6 +41,13 @@ public sealed class PostgresRefreshTokenStore(
         WHERE family_id = @FamilyId AND revoked_at IS NULL;
         """;
 
+    private const string RevokeAllForUserSql =
+        """
+        UPDATE refresh_tokens
+        SET revoked_at = @RevokedAt
+        WHERE user_id = @UserId AND revoked_at IS NULL;
+        """;
+
     public async Task<Guid> CreateAsync(
         Guid userId,
         Guid familyId,
@@ -91,6 +98,16 @@ public sealed class PostgresRefreshTokenStore(
             new CommandDefinition(
                 RevokeFamilySql,
                 new { FamilyId = familyId, RevokedAt = revokedAt },
+                cancellationToken: ct));
+    }
+
+    public async Task RevokeAllForUserAsync(Guid userId, DateTimeOffset revokedAt, CancellationToken ct)
+    {
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
+        await conn.ExecuteAsync(
+            new CommandDefinition(
+                RevokeAllForUserSql,
+                new { UserId = userId, RevokedAt = revokedAt },
                 cancellationToken: ct));
     }
 }

@@ -5,7 +5,9 @@ using SmkDoc.Api.Contracts.Common;
 using SmkDoc.Api.Contracts.Identity;
 using SmkDoc.Api.Security;
 using SmkDoc.Application.Features.Identity.Abstractions;
+using SmkDoc.Application.Features.Identity.ActivateManagementUser;
 using SmkDoc.Application.Features.Identity.CreateManagementUser;
+using SmkDoc.Application.Features.Identity.DeactivateManagementUser;
 using SmkDoc.Application.Features.Identity.ListManagementUsers;
 
 namespace SmkDoc.Api.Controllers.Identity;
@@ -43,5 +45,23 @@ public sealed class ManagementUsersController(ISender sender) : ControllerBase
             },
             ct);
         return Created(new Uri($"/api/v1/management/users/{dto.Id}", UriKind.Relative), new ApiResponse<UserSummaryDto>(dto));
+    }
+
+    /// <summary>Deactivates a global platform user, revoking all active refresh tokens and invalidating Tier A status cache.</summary>
+    [HttpPost("{id:guid}:deactivate", Name = "Identity_DeactivateManagementUser")]
+    [ProducesResponseType<ApiResponse<UserSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Deactivate(Guid id, CancellationToken ct)
+    {
+        var dto = await sender.Send(new DeactivateManagementUserCommand(id, User.GetRequiredUserId()), ct);
+        return Ok(new ApiResponse<UserSummaryDto>(dto));
+    }
+
+    /// <summary>Re-activates a previously deactivated global platform user and invalidates Tier A status cache.</summary>
+    [HttpPost("{id:guid}:activate", Name = "Identity_ActivateManagementUser")]
+    [ProducesResponseType<ApiResponse<UserSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Activate(Guid id, CancellationToken ct)
+    {
+        var dto = await sender.Send(new ActivateManagementUserCommand(id), ct);
+        return Ok(new ApiResponse<UserSummaryDto>(dto));
     }
 }

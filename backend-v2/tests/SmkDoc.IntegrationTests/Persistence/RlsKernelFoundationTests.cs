@@ -40,12 +40,7 @@ public sealed class RlsKernelFoundationTests(PostgresIntegrationFixture fixture)
         using (tenantContext.BeginTenantScope(tenantA, "api:keyA", ActorType.ApiKey))
         await using (var ctx = fixture.CreateAppDbContext(tenantContext))
         {
-            ctx.IdempotencyRecords.Add(IdempotencyRecord.CreateInProgress(
-                tenantB,
-                "api:keyA",
-                "cross-tenant-key",
-                SampleFingerprint,
-                TimeProvider.System.GetUtcNow()));
+            ctx.IdempotencyRecords.Add(IdempotencyRecord.CreateCompletionStub(Guid.CreateVersion7(), tenantB));
 
             await Assert.ThrowsAsync<ForbiddenException>(() => new UnitOfWork(ctx).CommitAsync(CancellationToken.None));
         }

@@ -59,12 +59,6 @@ public sealed class DomainValidationException : DomainException
             [new FieldValidationError(pointer, "INVALID_FORMAT", detail)]);
     }
 
-    public static DomainValidationException UnsupportedFormat(string format) =>
-        new(
-            $"Unsupported format '{format}'.",
-            ErrorCodes.UnsupportedFormat,
-            [new FieldValidationError("/format", ErrorCodes.UnsupportedFormat, $"Format '{format}' is not supported.")]);
-
     public static DomainValidationException IdempotencyKeyReused(string idempotencyKey) =>
         new(
             $"Idempotency-Key '{idempotencyKey}' was already used with a different request payload.",

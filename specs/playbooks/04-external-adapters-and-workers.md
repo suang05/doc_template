@@ -2,7 +2,7 @@
 
 <scope>
 DocumentId: playbook-04-external-adapters-and-workers
-Role: Execution guide for Gotenberg, MinIO, Risk-Tiered HybridCache (FusionCache MIT + Redis Backplane), External Tenant SQL SSRF, Outgoing Webhooks, Email, Background Workers, Polly v8 resilience, and Observability.
+Role: Execution guide for Gotenberg, MinIO, Risk-Tiered HybridCache (FusionCache MIT + Redis Backplane), External Tenant SQL SSRF, Outgoing Webhooks, Background Workers, Polly v8 resilience, and Observability.
 CompanionContracts: `../contracts/config-and-env.md`, `../contracts/api-wire-and-errors.md`
 </scope>
 
@@ -91,7 +91,7 @@ private static readonly HybridCacheEntryOptions TierASecurityOptions = new()
 
 ---
 
-## 4. External Tenant SQL (`ISqlDriverStrategy`), Webhooks & Email
+## 4. External Tenant SQL (`ISqlDriverStrategy`) & Outgoing Webhooks
 
 - **5-Step Tenant SQL & SSRF Protocol (`IDatasetExecutionPort`):**
   1. Decrypt `DataConnection.EncryptedConnectionString` (`v{keyId}:...`) via `EncryptionOptions.KeyRing`.
@@ -124,7 +124,6 @@ services.AddHttpClient<IWebhookDispatcher, HttpWebhookDispatcher>()
     })
     .AddResilienceHandler("webhook", ...);
 ```
-- **Email (`IEmailSender`):** Outbox-triggered async TLS SMTP/API (`10s` timeout); never called synchronously in HTTP threads.
 
 ---
 

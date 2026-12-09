@@ -42,8 +42,7 @@ public sealed class RenderingPolicy(
         int versionNumber,
         CancellationToken ct)
     {
-        var tenantId = CurrentTenantId.Value;
-        var manifest = await templateReader.GetVersionByIdAsync(tenantId, templateId, versionNumber, ct)
+        var manifest = await templateReader.GetVersionByIdAsync(templateId, versionNumber, ct)
             ?? throw new ResourceNotFoundException($"Template '{templateId}' version {versionNumber} was not found.");
 
         if (!manifest.IsActive)

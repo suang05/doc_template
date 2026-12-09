@@ -162,9 +162,6 @@ internal static class RenderingServiceExtensions
             })
             .SelectPipelineByAuthority();
 
-        // Async TLS SMTP Email Sender
-        services.AddSingleton<IEmailSender, SmtpEmailSender>();
-
         return services;
     }
 }

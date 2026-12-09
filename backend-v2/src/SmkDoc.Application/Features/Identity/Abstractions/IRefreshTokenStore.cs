@@ -14,4 +14,6 @@ public interface IRefreshTokenStore
     Task<bool> MarkReplacedAsync(Guid tokenId, Guid replacedById, DateTimeOffset revokedAt, CancellationToken ct);
 
     Task RevokeFamilyAsync(Guid familyId, DateTimeOffset revokedAt, CancellationToken ct);
+
+    Task RevokeAllForUserAsync(Guid userId, DateTimeOffset revokedAt, CancellationToken ct);
 }
